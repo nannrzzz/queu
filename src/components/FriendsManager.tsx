@@ -1,0 +1,655 @@
+import { useState, useEffect } from 'react';
+import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical } from 'lucide-react';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Input } from './ui/input';
+import { Badge } from './ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
+import { supabase } from '@/lib/supabase';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { toast } from 'sonner';
+
+interface Member {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string | null;
+  status: 'active' | 'inactive' | 'pending';
+  joined_at: string;
+  groups: string[]; // group ids (joined client-side)
+}
+
+interface Group {
+  id: string;
+  name: string;
+  color: string;
+  description: string | null;
+}
+
+// ─── DB row shapes ────────────────────────────────────────────────────────────
+
+interface DbMember {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string | null;
+  status: 'active' | 'inactive' | 'pending';
+  joined_at: string;
+}
+
+interface DbGroup {
+  id: string;
+  name: string;
+  color: string;
+  description: string | null;
+}
+
+interface DbMemberGroup {
+  member_id: string;
+  group_id: string;
+}
+
+function formatJoinedDate(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const days = Math.floor(diff / 86400000);
+  if (days === 0) return 'Today';
+  if (days < 7) return `${days} days ago`;
+  if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
+  return `${Math.floor(days / 30)} months ago`;
+}
+
+export function FriendsManager() {
+  const { currentWorkspace } = useWorkspaceStore();
+  const activeWorkspace = currentWorkspace();
+  const workspaceId = activeWorkspace?.id ?? 'default';
+
+  const [members, setMembers] = useState<Member[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState<string>('all');
+  const [showInviteDialog, setShowInviteDialog] = useState(false);
+  const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const [inviteGroups, setInviteGroups] = useState<string[]>([]);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupDescription, setNewGroupDescription] = useState('');
+  const [newGroupColor, setNewGroupColor] = useState('bg-blue-500');
+
+  // Edit state
+  const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [editingGroup, setEditingGroup] = useState<Group | null>(null);
+
+  const colorOptions = [
+    'bg-blue-500', 'bg-purple-500', 'bg-green-500', 'bg-orange-500',
+    'bg-red-500', 'bg-pink-500', 'bg-indigo-500', 'bg-teal-500',
+  ];
+
+  // ─── Load ──────────────────────────────────────────────────────────────────
+
+  async function loadAll() {
+    const [membersRes, groupsRes, memberGroupsRes] = await Promise.all([
+      supabase
+        .from('workspace_members')
+        .select('*')
+        .eq('workspace_id', workspaceId)
+        .order('joined_at', { ascending: false }),
+      supabase
+        .from('workspace_groups')
+        .select('*')
+        .eq('workspace_id', workspaceId)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('workspace_member_groups')
+        .select('member_id, group_id'),
+    ]);
+
+    if (membersRes.error) console.error('[FriendsManager] loadMembers:', membersRes.error);
+    if (groupsRes.error) console.error('[FriendsManager] loadGroups:', groupsRes.error);
+    if (memberGroupsRes.error) console.error('[FriendsManager] loadMemberGroups:', memberGroupsRes.error);
+
+    const dbMembers = (membersRes.data ?? []) as DbMember[];
+    const dbGroups = (groupsRes.data ?? []) as DbGroup[];
+    const dbMemberGroups = (memberGroupsRes.data ?? []) as DbMemberGroup[];
+
+    setGroups(dbGroups);
+
+    const membersWithGroups: Member[] = dbMembers.map((m) => ({
+      ...m,
+      groups: dbMemberGroups
+        .filter((mg) => mg.member_id === m.id)
+        .map((mg) => mg.group_id),
+    }));
+    setMembers(membersWithGroups);
+  }
+
+  useEffect(() => {
+    void loadAll();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId]);
+
+  // ─── Members CRUD ──────────────────────────────────────────────────────────
+
+  async function sendInvite() {
+    if (!inviteEmail.trim()) return;
+    const { data, error } = await supabase
+      .from('workspace_members')
+      .insert({
+        workspace_id: workspaceId,
+        name: inviteName.trim() || inviteEmail.split('@')[0],
+        email: inviteEmail.trim(),
+        status: 'pending',
+      })
+      .select()
+      .single();
+
+    if (error) { console.error('[FriendsManager] sendInvite:', error); toast.error('Failed to invite member'); return; }
+
+    // Add group memberships if selected
+    if (inviteGroups.length > 0 && data) {
+      const memberId = (data as DbMember).id;
+      await supabase.from('workspace_member_groups').insert(
+        inviteGroups.map((gid) => ({ member_id: memberId, group_id: gid }))
+      );
+    }
+
+    setInviteEmail('');
+    setInviteName('');
+    setInviteGroups([]);
+    setShowInviteDialog(false);
+    toast.success('Invite sent!');
+    await loadAll();
+  }
+
+  async function updateMember() {
+    if (!editingMember || !editingMember.name.trim()) return;
+    const { error } = await supabase.from('workspace_members').update({
+      name: editingMember.name,
+      email: editingMember.email,
+      status: editingMember.status,
+    }).eq('id', editingMember.id);
+    if (error) { toast.error('Failed to update member'); return; }
+    setEditingMember(null);
+    toast.success('Member updated');
+    await loadAll();
+  }
+
+  async function deleteMember(id: string) {
+    if (!window.confirm('Remove this member? This cannot be undone.')) return;
+    const { error } = await supabase.from('workspace_members').delete().eq('id', id);
+    if (error) { toast.error('Failed to remove member'); return; }
+    toast.success('Member removed');
+    await loadAll();
+  }
+
+  // ─── Groups CRUD ───────────────────────────────────────────────────────────
+
+  async function createGroup() {
+    if (!newGroupName.trim()) return;
+    const { error } = await supabase.from('workspace_groups').insert({
+      workspace_id: workspaceId,
+      name: newGroupName.trim(),
+      description: newGroupDescription.trim() || null,
+      color: newGroupColor,
+    });
+    if (error) { toast.error('Failed to create group'); return; }
+    setNewGroupName('');
+    setNewGroupDescription('');
+    setNewGroupColor('bg-blue-500');
+    setShowCreateGroupDialog(false);
+    toast.success('Group created');
+    await loadAll();
+  }
+
+  async function updateGroup() {
+    if (!editingGroup || !editingGroup.name.trim()) return;
+    const { error } = await supabase.from('workspace_groups').update({
+      name: editingGroup.name,
+      description: editingGroup.description,
+      color: editingGroup.color,
+    }).eq('id', editingGroup.id);
+    if (error) { toast.error('Failed to update group'); return; }
+    setEditingGroup(null);
+    toast.success('Group updated');
+    await loadAll();
+  }
+
+  async function deleteGroup(id: string) {
+    if (!window.confirm('Delete this group? Members will be unassigned.')) return;
+    const { error } = await supabase.from('workspace_groups').delete().eq('id', id);
+    if (error) { toast.error('Failed to delete group'); return; }
+    toast.success('Group deleted');
+    await loadAll();
+  }
+
+  // ─── Filtered members ─────────────────────────────────────────────────────
+
+  const filteredMembers = members.filter((member) => {
+    const matchesSearch =
+      member.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      member.email.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesGroup = selectedGroup === 'all' || member.groups.includes(selectedGroup);
+    return matchesSearch && matchesGroup;
+  });
+
+  const getStatusColor = (status: Member['status']) => {
+    switch (status) {
+      case 'active': return 'bg-green-100 text-green-800';
+      case 'pending': return 'bg-yellow-100 text-yellow-800';
+      case 'inactive': return 'bg-gray-100 text-gray-800';
+      default: return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Friends & Members</h1>
+          <p className="text-gray-600">
+            {activeWorkspace?.name ?? 'Workspace'} — manage members and groups
+          </p>
+        </div>
+
+        <div className="flex gap-3">
+          <Dialog open={showCreateGroupDialog} onOpenChange={setShowCreateGroupDialog}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Users className="w-4 h-4 mr-2" />
+                Create Group
+              </Button>
+            </DialogTrigger>
+          </Dialog>
+
+          <Dialog open={showInviteDialog} onOpenChange={setShowInviteDialog}>
+            <DialogTrigger asChild>
+              <Button>
+                <UserPlus className="w-4 h-4 mr-2" />
+                Invite Member
+              </Button>
+            </DialogTrigger>
+          </Dialog>
+        </div>
+      </div>
+
+      <Tabs defaultValue="members" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-2 max-w-md">
+          <TabsTrigger value="members">Members</TabsTrigger>
+          <TabsTrigger value="groups">Groups</TabsTrigger>
+        </TabsList>
+
+        {/* ─── Members Tab ───────────────────────────────────────────────── */}
+        <TabsContent value="members" className="space-y-6">
+          <div className="flex gap-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Input
+                placeholder="Search members..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+
+            <Select value={selectedGroup} onValueChange={setSelectedGroup}>
+              <SelectTrigger className="w-48">
+                <SelectValue placeholder="Filter by group" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Members</SelectItem>
+                {groups.map((group) => (
+                  <SelectItem key={group.id} value={group.id}>
+                    <div className="flex items-center gap-2">
+                      <div className={`w-3 h-3 ${group.color} rounded-full`} />
+                      {group.name}
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredMembers.map((member) => (
+              <Card key={member.id} className="p-6">
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="w-12 h-12">
+                      <AvatarImage src={member.avatar ?? undefined} alt={member.name} />
+                      <AvatarFallback>{member.name.split(' ').map((n) => n[0]).join('')}</AvatarFallback>
+                    </Avatar>
+                    <div>
+                      <h3 className="font-medium text-gray-900">{member.name}</h3>
+                      <p className="text-sm text-gray-500">{member.email}</p>
+                    </div>
+                  </div>
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0">
+                        <MoreVertical className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setEditingMember(member)}>
+                        <Edit className="w-4 h-4 mr-2" />
+                        Edit Member
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="text-red-600"
+                        onClick={() => deleteMember(member.id)}
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Remove Member
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-gray-500">Status</span>
+                    <Badge variant="secondary" className={getStatusColor(member.status)}>
+                      {member.status}
+                    </Badge>
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="text-sm text-gray-500">Groups</span>
+                    <div className="flex flex-wrap gap-1">
+                      {member.groups.map((groupId) => {
+                        const group = groups.find((g) => g.id === groupId);
+                        return group ? (
+                          <Badge key={groupId} variant="outline" className="text-xs">
+                            <div className={`w-2 h-2 ${group.color} rounded-full mr-1`} />
+                            {group.name}
+                          </Badge>
+                        ) : null;
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-gray-500 pt-2 border-t">
+                    Joined {formatJoinedDate(member.joined_at)}
+                  </div>
+                </div>
+              </Card>
+            ))}
+            {filteredMembers.length === 0 && (
+              <p className="text-sm text-gray-500 col-span-3 py-8 text-center">No members found.</p>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* ─── Groups Tab ────────────────────────────────────────────────── */}
+        <TabsContent value="groups" className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {groups.map((group) => {
+              const groupMembers = members.filter((m) => m.groups.includes(group.id));
+              return (
+                <Card key={group.id} className="p-6">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-12 h-12 ${group.color} rounded-lg flex items-center justify-center`}>
+                        <Users className="w-6 h-6 text-white" />
+                      </div>
+                      <div>
+                        <h3 className="font-medium text-gray-900">{group.name}</h3>
+                        <p className="text-sm text-gray-500">{groupMembers.length} members</p>
+                      </div>
+                    </div>
+
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="sm" className="w-8 h-8 p-0">
+                          <MoreVertical className="w-4 h-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setEditingGroup(group)}>
+                          <Edit className="w-4 h-4 mr-2" />
+                          Edit Group
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="text-red-600"
+                          onClick={() => deleteGroup(group.id)}
+                        >
+                          <Trash2 className="w-4 h-4 mr-2" />
+                          Delete Group
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+
+                  {group.description && (
+                    <p className="text-sm text-gray-600 mb-4">{group.description}</p>
+                  )}
+
+                  <div className="flex -space-x-2">
+                    {groupMembers.slice(0, 4).map((member) => (
+                      <Avatar key={member.id} className="w-8 h-8 border-2 border-white">
+                        <AvatarImage src={member.avatar ?? undefined} alt={member.name} />
+                        <AvatarFallback>{member.name.split(' ').map((n) => n[0]).join('')}</AvatarFallback>
+                      </Avatar>
+                    ))}
+                    {groupMembers.length > 4 && (
+                      <div className="w-8 h-8 bg-gray-200 border-2 border-white rounded-full flex items-center justify-center text-xs font-medium text-gray-600">
+                        +{groupMembers.length - 4}
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+            {groups.length === 0 && (
+              <p className="text-sm text-gray-500 col-span-3 py-8 text-center">No groups yet. Create one to get started.</p>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* ─── Invite Member Dialog ─────────────────────────────────────────── */}
+      <Dialog open={showInviteDialog} onOpenChange={setShowInviteDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Invite New Member</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Name</label>
+              <Input
+                placeholder="Full name"
+                value={inviteName}
+                onChange={(e) => setInviteName(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Email Address</label>
+              <Input
+                type="email"
+                placeholder="colleague@example.com"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Add to Groups (Optional)</label>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {groups.map((group) => (
+                  <label
+                    key={group.id}
+                    className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={inviteGroups.includes(group.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setInviteGroups([...inviteGroups, group.id]);
+                        } else {
+                          setInviteGroups(inviteGroups.filter((id) => id !== group.id));
+                        }
+                      }}
+                      className="rounded"
+                    />
+                    <div className={`w-4 h-4 ${group.color} rounded`} />
+                    <span className="text-sm">{group.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2 pt-4">
+              <Button onClick={sendInvite} className="flex-1">
+                <Mail className="w-4 h-4 mr-2" />
+                Send Invite
+              </Button>
+              <Button variant="outline" onClick={() => setShowInviteDialog(false)}>Cancel</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Create Group Dialog ──────────────────────────────────────────── */}
+      <Dialog open={showCreateGroupDialog} onOpenChange={setShowCreateGroupDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Group</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Group Name</label>
+              <Input
+                placeholder="e.g., Marketing Team, Developers, etc."
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description (Optional)</label>
+              <Input
+                placeholder="Brief description of the group's purpose"
+                value={newGroupDescription}
+                onChange={(e) => setNewGroupDescription(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Color</label>
+              <div className="flex flex-wrap gap-2">
+                {colorOptions.map((color) => (
+                  <button
+                    key={color}
+                    className={`w-8 h-8 ${color} rounded-full border-2 ${
+                      newGroupColor === color ? 'border-gray-800' : 'border-gray-200'
+                    }`}
+                    onClick={() => setNewGroupColor(color)}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2 pt-4">
+              <Button onClick={createGroup} className="flex-1">Create Group</Button>
+              <Button variant="outline" onClick={() => setShowCreateGroupDialog(false)}>Cancel</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Edit Member Dialog ───────────────────────────────────────────── */}
+      <Dialog open={!!editingMember} onOpenChange={(open) => { if (!open) setEditingMember(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Member</DialogTitle>
+          </DialogHeader>
+          {editingMember && (
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">Name</label>
+                <Input
+                  value={editingMember.name}
+                  onChange={(e) => setEditingMember({ ...editingMember, name: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Email</label>
+                <Input
+                  value={editingMember.email}
+                  onChange={(e) => setEditingMember({ ...editingMember, email: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Status</label>
+                <Select
+                  value={editingMember.status}
+                  onValueChange={(v) => setEditingMember({ ...editingMember, status: v as Member['status'] })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="pending">Pending</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex gap-2 pt-4">
+                <Button onClick={updateMember} className="flex-1">Save Changes</Button>
+                <Button variant="outline" onClick={() => setEditingMember(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Edit Group Dialog ────────────────────────────────────────────── */}
+      <Dialog open={!!editingGroup} onOpenChange={(open) => { if (!open) setEditingGroup(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Group</DialogTitle>
+          </DialogHeader>
+          {editingGroup && (
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">Group Name</label>
+                <Input
+                  value={editingGroup.name}
+                  onChange={(e) => setEditingGroup({ ...editingGroup, name: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Description</label>
+                <Input
+                  value={editingGroup.description ?? ''}
+                  onChange={(e) => setEditingGroup({ ...editingGroup, description: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Color</label>
+                <div className="flex flex-wrap gap-2">
+                  {colorOptions.map((color) => (
+                    <button
+                      key={color}
+                      className={`w-8 h-8 ${color} rounded-full border-2 ${
+                        editingGroup.color === color ? 'border-gray-800' : 'border-gray-200'
+                      }`}
+                      onClick={() => setEditingGroup({ ...editingGroup, color })}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2 pt-4">
+                <Button onClick={updateGroup} className="flex-1">Save Changes</Button>
+                <Button variant="outline" onClick={() => setEditingGroup(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -1,0 +1,699 @@
+import { useState, useEffect, useRef } from 'react';
+import {
+  ArrowLeft, FileText, MessageSquare, Upload, Users,
+  Clock, Smile, Loader2, Sparkles, FolderOpen, ChevronDown, StickyNote, Plus, X,
+} from 'lucide-react';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
+import { Textarea } from './ui/textarea';
+import { supabase } from '@/lib/supabase';
+import { useMeetingStore } from '@/store/useMeetingStore';
+import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { ai } from '@/lib/api';
+import { toast } from 'sonner';
+
+interface Reaction {
+  emoji: string;
+  count: number;
+  userReacted: boolean;
+}
+
+interface ActivityItem {
+  id: string;
+  type: 'question' | 'file' | 'note';
+  user: { name: string; avatar: string };
+  content: string;
+  timestamp: string;
+  file_url?: string | null;
+  file_name?: string | null;
+  reactions: Reaction[];
+}
+
+interface DbActivity {
+  id: string;
+  type: 'question' | 'note' | 'file';
+  user_name: string;
+  user_avatar: string | null;
+  content: string;
+  file_url: string | null;
+  file_name: string | null;
+  created_at: string;
+  meeting_activity_reactions: Array<{ emoji: string; user_id: string }>;
+}
+
+interface DbProject {
+  id: string;
+  name: string;
+  color: string;
+}
+
+interface PreMeetingTabProps {
+  meetingId: string;
+  onBack: () => void;
+  onViewTasks: () => void;
+}
+
+function formatTimestamp(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours !== 1 ? 's' : ''} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days !== 1 ? 's' : ''} ago`;
+}
+
+function buildReactions(rows: Array<{ emoji: string; user_id: string }>, currentUserId: string): Reaction[] {
+  const counts: Record<string, { count: number; userReacted: boolean }> = {};
+  for (const r of rows) {
+    if (!counts[r.emoji]) counts[r.emoji] = { count: 0, userReacted: false };
+    counts[r.emoji].count += 1;
+    if (r.user_id === currentUserId) counts[r.emoji].userReacted = true;
+  }
+  return Object.entries(counts).map(([emoji, data]) => ({ emoji, count: data.count, userReacted: data.userReacted }));
+}
+
+function dbRowToActivityItem(row: DbActivity, currentUserId: string): ActivityItem {
+  return {
+    id: row.id,
+    type: row.type,
+    user: { name: row.user_name, avatar: row.user_avatar ?? '' },
+    content: row.content,
+    timestamp: formatTimestamp(row.created_at),
+    file_url: row.file_url,
+    file_name: row.file_name,
+    reactions: buildReactions(row.meeting_activity_reactions, currentUserId),
+  };
+}
+
+export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabProps) {
+  const [showAddQuestion, setShowAddQuestion] = useState(false);
+  const [showAddNote, setShowAddNote] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
+  const [newQuestion, setNewQuestion] = useState('');
+  const [newNote, setNewNote] = useState('');
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [summary, setSummary] = useState('');
+  const [projects, setProjects] = useState<DbProject[]>([]);
+  const [showProjectPicker, setShowProjectPicker] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { getMeeting, assignProject } = useMeetingStore();
+  const { user } = useUserStore();
+  const { currentWorkspace } = useWorkspaceStore();
+  const activeWorkspace = currentWorkspace();
+
+  const meeting = getMeeting(meetingId);
+  const assignedProject = projects.find((p) => p.id === meeting?.projectId);
+
+  // ─── Load projects for picker ───────────────────────────────────────────────
+
+  useEffect(() => {
+    async function loadProjects() {
+      const wsId = activeWorkspace?.id;
+      if (!wsId) return;
+      const { data } = await supabase
+        .from('projects')
+        .select('id, name, color')
+        .eq('workspace_id', wsId)
+        .order('name');
+      setProjects((data ?? []) as DbProject[]);
+    }
+    void loadProjects();
+  }, [activeWorkspace?.id]);
+
+  // ─── Load activity ──────────────────────────────────────────────────────────
+
+  const loadActivity = async () => {
+    const { data, error } = await supabase
+      .from('meeting_activity')
+      .select('*, meeting_activity_reactions(emoji, user_id)')
+      .eq('meeting_id', meetingId)
+      .order('created_at', { ascending: true });
+    if (error) { console.error('[PreMeetingTab] load activity:', error); return; }
+    setActivity((data as DbActivity[]).map((row) => dbRowToActivityItem(row, user.id)));
+  };
+
+  // ─── Real-time subscription ─────────────────────────────────────────────────
+
+  useEffect(() => {
+    if (!meetingId) return;
+    void loadActivity();
+
+    const channel = supabase
+      .channel(`meeting-activity-${meetingId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'meeting_activity',
+          filter: `meeting_id=eq.${meetingId}`,
+        },
+        () => { void loadActivity(); }
+      )
+      .subscribe();
+
+    return () => { void supabase.removeChannel(channel); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetingId]);
+
+  // ─── Add question ───────────────────────────────────────────────────────────
+
+  const handleAddQuestion = async () => {
+    if (!newQuestion.trim()) return;
+    const { error } = await supabase.from('meeting_activity').insert({
+      meeting_id: meetingId, user_id: user.id,
+      user_name: user.name, user_avatar: user.avatar,
+      type: 'question', content: newQuestion.trim(),
+    });
+    if (error) { toast.error('Failed to add question'); return; }
+    setNewQuestion('');
+    setShowAddQuestion(false);
+  };
+
+  // ─── Add note ───────────────────────────────────────────────────────────────
+
+  const handleAddNote = async () => {
+    if (!newNote.trim()) return;
+    const { error } = await supabase.from('meeting_activity').insert({
+      meeting_id: meetingId, user_id: user.id,
+      user_name: user.name, user_avatar: user.avatar,
+      type: 'note', content: newNote.trim(),
+    });
+    if (error) { toast.error('Failed to add note'); return; }
+    setNewNote('');
+    setShowAddNote(false);
+  };
+
+  // ─── File upload ────────────────────────────────────────────────────────────
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploading(true);
+
+    const path = `${user.id}/${meetingId}/${file.name}`;
+    const { error: uploadError } = await supabase.storage
+      .from('meeting-files')
+      .upload(path, file, { upsert: true });
+
+    if (uploadError) {
+      toast.error('Upload failed');
+      setIsUploading(false);
+      return;
+    }
+
+    const { data: signedData } = await supabase.storage
+      .from('meeting-files')
+      .createSignedUrl(path, 60 * 60 * 24 * 7);
+
+    if (!signedData) { setIsUploading(false); return; }
+
+    await supabase.from('meeting_activity').insert({
+      meeting_id: meetingId, user_id: user.id,
+      user_name: user.name, user_avatar: user.avatar,
+      type: 'file', content: file.name,
+      file_url: signedData.signedUrl, file_name: file.name,
+    });
+
+    setIsUploading(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    toast.success('File uploaded');
+  };
+
+  // ─── Reactions ──────────────────────────────────────────────────────────────
+
+  const handleReaction = async (activityId: string, emoji: string) => {
+    const item = activity.find((a) => a.id === activityId);
+    const existing = item?.reactions.find((r) => r.emoji === emoji);
+    if (existing?.userReacted) {
+      await supabase.from('meeting_activity_reactions').delete()
+        .eq('activity_id', activityId).eq('user_id', user.id).eq('emoji', emoji);
+    } else {
+      await supabase.from('meeting_activity_reactions')
+        .upsert({ activity_id: activityId, user_id: user.id, emoji });
+    }
+    await loadActivity();
+  };
+
+  // ─── AI Summary ─────────────────────────────────────────────────────────────
+
+  const handleSummarize = async () => {
+    if (activity.length === 0) {
+      toast.error('No activity to summarize yet');
+      return;
+    }
+    setIsSummarizing(true);
+    setShowSummary(true);
+    setSummary('');
+    try {
+      const activityStrings = activity.map(
+        (a) => `[${a.type}] ${a.user.name}: ${a.content}`
+      );
+      const { summary: result } = await ai.summarize(
+        meeting?.title ?? 'Meeting',
+        activityStrings
+      );
+      setSummary(result);
+    } catch {
+      setSummary('Failed to generate summary. Make sure the API server is running.');
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
+  // ─── Project assign ─────────────────────────────────────────────────────────
+
+  const handleAssignProject = async (projectId: string) => {
+    await assignProject(meetingId, projectId, user.id);
+    setShowProjectPicker(false);
+    toast.success('Project assigned');
+  };
+
+  const getActivityIcon = (type: string) => {
+    switch (type) {
+      case 'question': return <MessageSquare className="w-4 h-4 text-blue-500" />;
+      case 'file': return <FileText className="w-4 h-4 text-green-500" />;
+      case 'note': return <Upload className="w-4 h-4 text-orange-500" />;
+      default: return <MessageSquare className="w-4 h-4" />;
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} />
+
+      {/* Header */}
+      <div className="bg-white shadow-sm sticky top-0 z-10">
+        <div className="px-4 py-4">
+          <div className="flex items-center gap-3 mb-3">
+            <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+            <div className="flex-1 min-w-0">
+              <h1 className="font-bold text-gray-900 truncate">{meeting?.title ?? 'Meeting'}</h1>
+              <div className="flex items-center gap-3 text-sm text-gray-600 flex-wrap">
+                <div className="flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" />
+                  {meeting?.date} • {meeting?.time}
+                </div>
+                {/* Project badge / picker */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowProjectPicker((s) => !s)}
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border transition-colors ${
+                      assignedProject
+                        ? 'border-transparent bg-gray-100 hover:bg-gray-200 text-gray-700'
+                        : 'border-dashed border-gray-300 text-gray-400 hover:border-gray-400 hover:text-gray-600'
+                    }`}
+                  >
+                    {assignedProject ? (
+                      <>
+                        <div className={`w-2 h-2 ${assignedProject.color} rounded-full`} />
+                        {assignedProject.name}
+                      </>
+                    ) : (
+                      <>
+                        <FolderOpen className="w-3 h-3" />
+                        Assign project
+                      </>
+                    )}
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
+
+                  {showProjectPicker && projects.length > 0 && (
+                    <div className="absolute top-full left-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 min-w-40 py-1">
+                      {projects.map((p) => (
+                        <button
+                          key={p.id}
+                          onClick={() => void handleAssignProject(p.id)}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50 text-left"
+                        >
+                          <div className={`w-3 h-3 ${p.color} rounded-full flex-shrink-0`} />
+                          {p.name}
+                        </button>
+                      ))}
+                      {meeting?.projectId && (
+                        <button
+                          onClick={() => { void assignProject(meetingId, null, user.id); setShowProjectPicker(false); }}
+                          className="w-full px-3 py-2 text-xs text-gray-400 hover:bg-gray-50 text-left border-t border-gray-100"
+                        >
+                          Remove assignment
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Live Meeting Banner — reserved for future use */}
+
+          {/* Action Buttons */}
+          <div className="flex gap-2 flex-wrap">
+            <Dialog open={showAddQuestion} onOpenChange={setShowAddQuestion}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="rounded-full">
+                  <MessageSquare className="w-4 h-4 mr-2" />Add Question
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Add Question</DialogTitle></DialogHeader>
+                <div className="space-y-4">
+                  <Textarea
+                    placeholder="What would you like to discuss in the meeting?"
+                    value={newQuestion}
+                    onChange={(e) => setNewQuestion(e.target.value)}
+                    autoFocus
+                  />
+                  <div className="flex gap-2">
+                    <Button onClick={handleAddQuestion} disabled={!newQuestion.trim()}>Add Question</Button>
+                    <Button variant="outline" onClick={() => setShowAddQuestion(false)}>Cancel</Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            <Button
+              variant="outline" size="sm" className="rounded-full"
+              disabled={isUploading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {isUploading
+                ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                : <Upload className="w-4 h-4 mr-2" />}
+              Upload File
+            </Button>
+
+            <Dialog open={showAddNote} onOpenChange={setShowAddNote}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="rounded-full">
+                  <FileText className="w-4 h-4 mr-2" />Add Note
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Add Note</DialogTitle></DialogHeader>
+                <div className="space-y-4">
+                  <Textarea
+                    placeholder="Share a note or reminder for the meeting..."
+                    value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)}
+                    autoFocus
+                  />
+                  <div className="flex gap-2">
+                    <Button onClick={handleAddNote} disabled={!newNote.trim()}>Add Note</Button>
+                    <Button variant="outline" onClick={() => setShowAddNote(false)}>Cancel</Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            <Button
+              variant="outline" size="sm"
+              className="rounded-full text-purple-600 border-purple-200 hover:bg-purple-50"
+              onClick={handleSummarize}
+              disabled={isSummarizing || activity.length === 0}
+            >
+              {isSummarizing
+                ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                : <Sparkles className="w-4 h-4 mr-2" />}
+              AI Summary
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* AI Summary Panel */}
+      {showSummary && (
+        <div className="mx-4 mt-4 p-4 bg-purple-50 border border-purple-200 rounded-xl">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-purple-500" />
+              <span className="font-medium text-purple-900 text-sm">AI Summary</span>
+            </div>
+            <button
+              onClick={() => setShowSummary(false)}
+              className="text-purple-400 hover:text-purple-600 text-xs"
+            >
+              Dismiss
+            </button>
+          </div>
+          {isSummarizing ? (
+            <div className="flex items-center gap-2 text-purple-600 text-sm">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Generating summary…
+            </div>
+          ) : (
+            <p className="text-sm text-purple-800 whitespace-pre-wrap leading-relaxed">{summary}</p>
+          )}
+        </div>
+      )}
+
+      {/* Activity Feed */}
+      <div className="px-4 py-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-medium text-gray-900">Pre-Meeting Activity</h2>
+          <Button variant="outline" size="sm" onClick={onViewTasks} className="rounded-full">
+            <Users className="w-4 h-4 mr-2" />Tasks
+          </Button>
+        </div>
+
+        {activity.length === 0 && (
+          <p className="text-sm text-gray-500 text-center py-8">
+            No activity yet — add a question, note, or file to get started.
+          </p>
+        )}
+
+        {activity.map((item) => (
+          <Card key={item.id} className="bg-white rounded-xl p-4 shadow-sm">
+            <div className="flex gap-3">
+              <Avatar className="w-10 h-10">
+                <AvatarImage src={item.user.avatar} alt={item.user.name} />
+                <AvatarFallback>{item.user.name[0]}</AvatarFallback>
+              </Avatar>
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  {getActivityIcon(item.type)}
+                  <span className="font-medium text-gray-900">{item.user.name}</span>
+                  <span className="text-sm text-gray-500">
+                    {item.type === 'question' ? 'added a question' :
+                     item.type === 'file' ? 'uploaded a file' : 'added a note'}
+                  </span>
+                </div>
+
+                {item.type === 'file' && item.file_url ? (
+                  <a
+                    href={item.file_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:underline mb-3 block"
+                  >
+                    {item.file_name ?? item.content}
+                  </a>
+                ) : (
+                  <p className="text-gray-700 mb-3">{item.content}</p>
+                )}
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-500">{item.timestamp}</span>
+                  <div className="flex items-center gap-2">
+                    {item.reactions.map((reaction) => (
+                      <Button
+                        key={reaction.emoji}
+                        variant="ghost"
+                        size="sm"
+                        className={`h-8 px-2 rounded-full ${reaction.userReacted ? 'bg-primary/10 text-primary' : 'hover:bg-gray-100'}`}
+                        onClick={() => void handleReaction(item.id, reaction.emoji)}
+                      >
+                        <span className="mr-1">{reaction.emoji}</span>
+                        <span className="text-sm">{reaction.count}</span>
+                      </Button>
+                    ))}
+                    <Button variant="ghost" size="sm" className="h-8 px-2 rounded-full">
+                      <Smile className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      {/* Close project picker on outside click */}
+      {showProjectPicker && (
+        <div
+          className="fixed inset-0 z-40"
+          onClick={() => setShowProjectPicker(false)}
+        />
+      )}
+
+      {/* Meeting Notes panel */}
+      <MeetingNotesPanel meetingId={meetingId} userId={user.id} />
+    </div>
+  );
+}
+
+// ─── Meeting Notes Panel ─────────────────────────────────────────────────────
+
+interface MeetingNote {
+  id: string;
+  title: string;
+  content: string;
+  type: 'note' | 'quick-copy';
+}
+
+function MeetingNotesPanel({ meetingId, userId }: { meetingId: string; userId: string }) {
+  const [notes, setNotes] = useState<MeetingNote[]>([]);
+  const [expanded, setExpanded] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newContent, setNewContent] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editContent, setEditContent] = useState('');
+
+  const load = async () => {
+    const { data } = await supabase
+      .from('notes')
+      .select('id, title, content, type')
+      .eq('meeting_id', meetingId)
+      .order('created_at', { ascending: true });
+    setNotes((data ?? []) as MeetingNote[]);
+  };
+
+  useEffect(() => {
+    if (meetingId) void load();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetingId]);
+
+  const handleAdd = async () => {
+    if (!newTitle.trim()) return;
+    await supabase.from('notes').insert({
+      user_id: userId,
+      workspace_id: 'meeting',
+      meeting_id: meetingId,
+      type: 'note',
+      title: newTitle.trim(),
+      content: newContent,
+    });
+    setNewTitle('');
+    setNewContent('');
+    setShowAdd(false);
+    await load();
+  };
+
+  const handleSaveEdit = async (id: string) => {
+    await supabase.from('notes').update({ content: editContent, updated_at: new Date().toISOString() }).eq('id', id);
+    setEditingId(null);
+    await load();
+  };
+
+  const handleDelete = async (id: string) => {
+    await supabase.from('notes').delete().eq('id', id);
+    await load();
+  };
+
+  return (
+    <div className="px-4 pb-8">
+      <button
+        className="w-full flex items-center gap-2 py-3 text-left"
+        onClick={() => setExpanded((e) => !e)}
+      >
+        <StickyNote className="w-4 h-4 text-gray-400" />
+        <span className="text-sm font-medium text-gray-600">Meeting Notes</span>
+        {notes.length > 0 && (
+          <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">{notes.length}</span>
+        )}
+        <ChevronDown className={`w-4 h-4 text-gray-400 ml-auto transition-transform ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+
+      {expanded && (
+        <div className="space-y-3">
+          {notes.map((note) => (
+            <div key={note.id} className="bg-white rounded-lg border border-gray-100 p-3 group">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-sm font-medium text-gray-800">{note.title}</span>
+                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={() => { setEditingId(note.id); setEditContent(note.content); }}
+                    className="p-1 text-gray-300 hover:text-gray-600 rounded"
+                  >
+                    <FileText className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() => void handleDelete(note.id)}
+                    className="p-1 text-gray-300 hover:text-red-500 rounded"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+              {editingId === note.id ? (
+                <div className="space-y-2">
+                  <textarea
+                    className="w-full text-sm border border-gray-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-primary"
+                    rows={4}
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    autoFocus
+                  />
+                  <div className="flex gap-2">
+                    <button onClick={() => void handleSaveEdit(note.id)} className="text-xs text-primary font-medium">Save</button>
+                    <button onClick={() => setEditingId(null)} className="text-xs text-gray-400">Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-gray-600 whitespace-pre-wrap">{note.content}</p>
+              )}
+            </div>
+          ))}
+
+          {showAdd ? (
+            <div className="bg-white rounded-lg border border-gray-100 p-3 space-y-2">
+              <input
+                className="w-full text-sm border border-gray-200 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary"
+                placeholder="Note title"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                autoFocus
+              />
+              <textarea
+                className="w-full text-sm border border-gray-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-primary"
+                rows={3}
+                placeholder="Write your note…"
+                value={newContent}
+                onChange={(e) => setNewContent(e.target.value)}
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={() => void handleAdd()}
+                  disabled={!newTitle.trim()}
+                  className="text-xs bg-primary text-white px-3 py-1.5 rounded font-medium disabled:opacity-50"
+                >
+                  Add Note
+                </button>
+                <button onClick={() => setShowAdd(false)} className="text-xs text-gray-400">Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => setShowAdd(true)}
+              className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-primary transition-colors py-1"
+            >
+              <Plus className="w-3.5 h-3.5" />Add meeting note
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

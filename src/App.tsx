@@ -1,0 +1,192 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useAuth, useUser, useSession } from '@clerk/clerk-react';
+import { Sidebar } from './components/Sidebar';
+import { WorkspaceSwitcher } from './components/WorkspaceSwitcher';
+import { HomeFeed } from './components/HomeFeed';
+import { PreMeetingTab } from './components/PreMeetingTab';
+import { GroupTodoList } from './components/GroupTodoList';
+import { ProjectAIChatbot } from './components/ProjectAIChatbot';
+import { FriendsManager } from './components/FriendsManager';
+import { Settings } from './components/Settings';
+import { ProjectsView } from './components/ProjectsView';
+import { NotesView } from './components/NotesView';
+import { Onboarding } from './components/Onboarding';
+import { AuthGate } from './components/AuthGate';
+import { useUserStore } from './store/useUserStore';
+import { useTaskStore } from './store/useTaskStore';
+import { useWorkspaceStore } from './store/useWorkspaceStore';
+import { useCalendarSync } from './hooks/useCalendarSync';
+
+const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+
+type Screen =
+  | 'home' | 'friends' | 'tasks' | 'projects' | 'notes'
+  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot';
+
+interface AppShellProps {
+  getGoogleToken?: () => Promise<string | null>;
+}
+
+export function AppShell({ getGoogleToken }: AppShellProps = {}) {
+  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
+  const [selectedMeetingId, setSelectedMeetingId] = useState('');
+
+  const { workspaces } = useWorkspaceStore();
+
+  const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
+    useCalendarSync({ getGoogleToken });
+
+  // Listen for navigate events dispatched from child components (e.g. ProjectsView)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const screen = (e as CustomEvent<string>).detail as Screen;
+      setCurrentScreen(screen);
+    };
+    window.addEventListener('navigate', handler);
+    return () => window.removeEventListener('navigate', handler);
+  }, []);
+
+  const handleMeetingSelect = (id: string) => {
+    setSelectedMeetingId(id);
+    setCurrentScreen('pre-meeting');
+  };
+  const handleBackToHome = () => {
+    setCurrentScreen('home');
+    setSelectedMeetingId('');
+  };
+  const handleNavigate = (screen: string) => setCurrentScreen(screen as Screen);
+
+  // First-run: no workspaces yet
+  if (workspaces.length === 0) {
+    return <Onboarding />;
+  }
+
+  const renderContent = () => {
+    switch (currentScreen) {
+      case 'home':
+        return <HomeFeed onMeetingSelect={handleMeetingSelect} />;
+      case 'friends':
+        return <FriendsManager />;
+      case 'tasks':
+        return <GroupTodoList onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} />;
+      case 'projects':
+        return <ProjectsView onMeetingSelect={handleMeetingSelect} />;
+      case 'notes':
+        return <NotesView />;
+      case 'ai-chat':
+        return <ProjectAIChatbot onBack={handleBackToHome} />;
+      case 'settings':
+        return <Settings getGoogleToken={getGoogleToken} />;
+      case 'pre-meeting':
+        return (
+          <PreMeetingTab
+            meetingId={selectedMeetingId}
+            onBack={handleBackToHome}
+            onViewTasks={() => setCurrentScreen('todo-list')}
+          />
+        );
+      case 'todo-list':
+        return (
+          <GroupTodoList
+            onBack={() => setCurrentScreen('pre-meeting')}
+            onAIHelp={() => setCurrentScreen('ai-chatbot')}
+          />
+        );
+      case 'ai-chatbot':
+        return <ProjectAIChatbot onBack={() => setCurrentScreen('todo-list')} />;
+      default:
+        return <HomeFeed onMeetingSelect={handleMeetingSelect} />;
+    }
+  };
+
+  const calendarLabel = calendarLoading ? '⟳ Syncing...'
+    : calendarError ? '⚠ Calendar'
+    : lastSynced ? '⟳ Calendar'
+    : '⟳ Calendar';
+
+  return (
+    <div className="flex h-screen bg-gray-50">
+      <Sidebar currentScreen={currentScreen} onNavigate={handleNavigate} />
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="bg-white border-b border-gray-200 p-4">
+          <div className="flex items-center justify-between">
+            <WorkspaceSwitcher />
+            <div className="flex items-center gap-4">
+              <div className="text-sm text-gray-600">
+                {new Date().toLocaleDateString('en-US', {
+                  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+                })}
+              </div>
+              {getGoogleToken && (
+                <button
+                  onClick={sync}
+                  disabled={calendarLoading}
+                  title={calendarError ?? (lastSynced ? `Last synced: ${lastSynced.toLocaleTimeString()}` : 'Sync calendar')}
+                  className="text-xs text-gray-400 hover:text-primary transition-colors disabled:opacity-50"
+                >
+                  {calendarLabel}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="flex-1 overflow-auto">{renderContent()}</div>
+      </div>
+    </div>
+  );
+}
+
+function AuthenticatedApp() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
+  const { session } = useSession();
+  const { setUser } = useUserStore();
+  const { loadFromSupabase: loadTasksFromSupabase } = useTaskStore();
+
+  const cachedTokenRef = useRef<{ token: string; expiresAt: number } | null>(null);
+  const getGoogleToken = useCallback(async (): Promise<string | null> => {
+    try {
+      if (!session) return null;
+      const now = Date.now();
+      if (cachedTokenRef.current && cachedTokenRef.current.expiresAt > now) {
+        return cachedTokenRef.current.token;
+      }
+      const clerkToken = await session.getToken();
+      if (!clerkToken) return null;
+      cachedTokenRef.current = { token: clerkToken, expiresAt: now + 50000 };
+      return clerkToken;
+    } catch (e) {
+      console.error('[getGoogleToken]', e);
+      return null;
+    }
+  }, [session]);
+
+  useEffect(() => {
+    if (user) {
+      setUser({
+        id: user.id,
+        name: user.fullName ?? 'User',
+        email: user.primaryEmailAddress?.emailAddress ?? '',
+        avatar: user.imageUrl,
+      });
+      void loadTasksFromSupabase(user.id);
+    }
+  }, [user, setUser, loadTasksFromSupabase]);
+
+  if (!isLoaded) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isSignedIn) return <AuthGate />;
+
+  return <AppShell getGoogleToken={getGoogleToken} />;
+}
+
+export default function App() {
+  if (PUBLISHABLE_KEY) return <AuthenticatedApp />;
+  return <AppShell />;
+}

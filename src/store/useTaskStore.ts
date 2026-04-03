@@ -1,0 +1,171 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { supabase } from '@/lib/supabase';
+import type { Task } from './types';
+
+// ─── DB ↔ store mapping ───────────────────────────────────────────────────────
+
+interface DbTask {
+  id: string;
+  user_id: string;
+  workspace_id: string;
+  meeting_id: string | null;
+  title: string;
+  description: string | null;
+  assigned_by_name: string | null;
+  assigned_by_avatar: string | null;
+  assignee_name: string | null;
+  assignee_avatar: string | null;
+  due_date: string | null;
+  priority: 'low' | 'medium' | 'high';
+  status: 'backlog' | 'not-started' | 'in-progress' | 'completed';
+  category: string | null;
+  project: string | null;
+}
+
+function dbRowToTask(row: DbTask): Task {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description ?? undefined,
+    assignedBy: {
+      name: row.assigned_by_name ?? 'Unknown',
+      avatar: row.assigned_by_avatar ?? '',
+    },
+    assignee: row.assignee_name
+      ? { name: row.assignee_name, avatar: row.assignee_avatar ?? '' }
+      : undefined,
+    dueDate: row.due_date ?? '',
+    priority: row.priority,
+    status: row.status,
+    category: row.category ?? undefined,
+    project: row.project ?? undefined,
+    meetingId: row.meeting_id ?? undefined,
+    workspaceId: row.workspace_id,
+  };
+}
+
+function taskToDbRow(task: Task, userId: string, workspaceId: string) {
+  return {
+    id: task.id,
+    user_id: userId,
+    workspace_id: workspaceId,
+    meeting_id: task.meetingId ?? null,
+    title: task.title,
+    description: task.description ?? null,
+    assigned_by_name: task.assignedBy.name,
+    assigned_by_avatar: task.assignedBy.avatar,
+    assignee_name: task.assignee?.name ?? null,
+    assignee_avatar: task.assignee?.avatar ?? null,
+    due_date: task.dueDate,
+    priority: task.priority,
+    status: task.status,
+    category: task.category ?? null,
+    project: task.project ?? null,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+// ─── Store ────────────────────────────────────────────────────────────────────
+
+interface TaskStore {
+  tasks: Task[];
+  loadFromSupabase: (userId: string) => Promise<void>;
+  addTask: (task: Omit<Task, 'id'>, userId?: string, workspaceId?: string) => Promise<void>;
+  updateTask: (id: string, updates: Partial<Task>, userId?: string) => Promise<void>;
+  toggleTaskStatus: (id: string, userId?: string) => Promise<void>;
+  deleteTask: (id: string) => Promise<void>;
+  getTasksByMeeting: (meetingId: string) => Task[];
+  getTasksByWorkspace: (workspaceId: string) => Task[];
+}
+
+export const useTaskStore = create<TaskStore>()(
+  persist(
+    (set, get) => ({
+      tasks: [],
+
+      loadFromSupabase: async (userId) => {
+        const { data, error } = await supabase
+          .from('tasks')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          console.error('[useTaskStore] loadFromSupabase error:', error);
+          return;
+        }
+
+        set({ tasks: (data as DbTask[]).map(dbRowToTask) });
+      },
+
+      addTask: async (task, userId, workspaceId = 'default') => {
+        const newTask: Task = { ...task, id: crypto.randomUUID(), workspaceId };
+        // Optimistic update
+        set((state) => ({ tasks: [newTask, ...state.tasks] }));
+
+        if (userId) {
+          const { error } = await supabase
+            .from('tasks')
+            .insert(taskToDbRow(newTask, userId, workspaceId));
+          if (error) {
+            console.error('[useTaskStore] addTask error:', error);
+          }
+        }
+      },
+
+      updateTask: async (id, updates, userId) => {
+        set((state) => ({
+          tasks: state.tasks.map((t) => (t.id === id ? { ...t, ...updates } : t)),
+        }));
+
+        if (userId) {
+          const { error } = await supabase
+            .from('tasks')
+            .update({ ...updates, updated_at: new Date().toISOString() })
+            .eq('id', id);
+          if (error) {
+            console.error('[useTaskStore] updateTask error:', error);
+          }
+        }
+      },
+
+      toggleTaskStatus: async (id, userId) => {
+        let nextStatus: Task['status'] = 'not-started';
+        set((state) => ({
+          tasks: state.tasks.map((t) => {
+            if (t.id !== id) return t;
+            nextStatus = t.status === 'completed' ? 'not-started' : 'completed';
+            return { ...t, status: nextStatus };
+          }),
+        }));
+        // Note: backlog → completed is valid; completed → not-started on uncheck
+
+        if (userId) {
+          const { error } = await supabase
+            .from('tasks')
+            .update({ status: nextStatus, updated_at: new Date().toISOString() })
+            .eq('id', id);
+          if (error) {
+            console.error('[useTaskStore] toggleTaskStatus error:', error);
+          }
+        }
+      },
+
+      deleteTask: async (id) => {
+        set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id) }));
+        const { error } = await supabase.from('tasks').delete().eq('id', id);
+        if (error) {
+          console.error('[useTaskStore] deleteTask error:', error);
+        }
+      },
+
+      getTasksByMeeting: (meetingId) =>
+        get().tasks.filter((t) => t.meetingId === meetingId),
+
+      getTasksByWorkspace: (workspaceId) =>
+        get().tasks.filter((t) => t.workspaceId === workspaceId),
+    }),
+    { name: 'queu-tasks', version: 2 }
+  )
+);

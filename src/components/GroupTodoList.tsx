@@ -1,0 +1,592 @@
+import { useState, useEffect } from 'react';
+import { ArrowLeft, Plus, Calendar, MoreVertical, Bot, Trash2, Edit, Search, Filter, LayoutList, LayoutGrid, AlertCircle } from 'lucide-react';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Progress } from './ui/progress';
+import { Checkbox } from './ui/checkbox';
+import { Badge } from './ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { Input } from './ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
+import { useTaskStore } from '@/store/useTaskStore';
+import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { supabase } from '@/lib/supabase';
+import { toast } from 'sonner';
+import { KanbanBoard } from './KanbanBoard';
+import { HorizonPicker } from './HorizonPicker';
+import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
+import type { Task } from '@/store/types';
+
+interface WorkspaceMember {
+  id: string;
+  name: string;
+  avatar: string | null;
+}
+
+interface Category {
+  id: string;
+  name: string;
+  color: string;
+}
+
+interface GroupTodoListProps {
+  onBack: () => void;
+  onAIHelp: () => void;
+}
+
+export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
+  const { tasks, addTask, updateTask, toggleTaskStatus, deleteTask } = useTaskStore();
+  const { user } = useUserStore();
+  const { currentWorkspace } = useWorkspaceStore();
+  const activeWorkspace = currentWorkspace();
+
+  const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
+  const [showAddTask, setShowAddTask] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterStatus, setFilterStatus] = useState<'all' | Task['status']>('all');
+  const [filterPriority, setFilterPriority] = useState<'all' | Task['priority']>('all');
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskAssigneeId, setNewTaskAssigneeId] = useState('');
+  const [newTaskDueDate, setNewTaskDueDate] = useState('');
+  const [newTaskStatus, setNewTaskStatus] = useState<Task['status']>('not-started');
+  const [newTaskPriority, setNewTaskPriority] = useState<Task['priority']>('medium');
+  const [newTaskCategory, setNewTaskCategory] = useState('');
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+  // Tasks scoped to active workspace
+  const workspaceTasks = activeWorkspace?.id
+    ? tasks.filter((t) => t.workspaceId === activeWorkspace.id)
+    : tasks;
+
+  // Apply search + filters
+  const filteredTasks = workspaceTasks.filter((t) => {
+    const matchesSearch = !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
+    const matchesPriority = filterPriority === 'all' || t.priority === filterPriority;
+    return matchesSearch && matchesStatus && matchesPriority;
+  });
+
+  const completed = workspaceTasks.filter((t) => t.status === 'completed').length;
+  const progress = workspaceTasks.length > 0 ? (completed / workspaceTasks.length) * 100 : 0;
+
+  // Load workspace members and categories
+  useEffect(() => {
+    async function load() {
+      const wsId = activeWorkspace?.id ?? 'default';
+      const [membersRes, categoriesRes] = await Promise.all([
+        supabase
+          .from('workspace_members')
+          .select('id, name, avatar')
+          .eq('workspace_id', wsId)
+          .eq('status', 'active'),
+        supabase
+          .from('categories')
+          .select('id, name, color')
+          .eq('workspace_id', wsId)
+          .order('name'),
+      ]);
+      if (!membersRes.error) setMembers((membersRes.data ?? []) as WorkspaceMember[]);
+      if (!categoriesRes.error) setCategories((categoriesRes.data ?? []) as Category[]);
+    }
+    void load();
+  }, [activeWorkspace?.id]);
+
+  const selectedMember = members.find((m) => m.id === newTaskAssigneeId);
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'completed': return 'text-green-600 bg-green-100';
+      case 'in-progress': return 'text-yellow-600 bg-yellow-100';
+      default: return 'text-gray-600 bg-gray-100';
+    }
+  };
+
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'high': return 'border-l-red-500';
+      case 'medium': return 'border-l-yellow-500';
+      default: return 'border-l-green-500';
+    }
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingTask || !editingTask.title.trim()) return;
+    void updateTask(editingTask.id, {
+      title: editingTask.title,
+      description: editingTask.description,
+      dueDate: editingTask.dueDate,
+      priority: editingTask.priority,
+      status: editingTask.status,
+      category: editingTask.category,
+    }, user.id);
+    toast.success('Task updated');
+    setEditingTask(null);
+  };
+
+  const handleAddTask = () => {
+    if (!newTaskTitle.trim()) return;
+    void addTask(
+      {
+        title: newTaskTitle,
+        assignedBy: { name: user.name, avatar: user.avatar },
+        assignee: selectedMember
+          ? { name: selectedMember.name, avatar: selectedMember.avatar ?? '' }
+          : undefined,
+        dueDate: newTaskDueDate || '',
+        priority: newTaskPriority,
+        status: newTaskStatus,
+        category: newTaskCategory || undefined,
+        workspaceId: activeWorkspace?.id,
+      },
+      user.id,
+      activeWorkspace?.id
+    );
+    setNewTaskTitle('');
+    setNewTaskAssigneeId('');
+    setNewTaskDueDate('');
+    setNewTaskPriority('medium');
+    setNewTaskCategory('');
+    setNewTaskStatus('not-started');
+    setShowAddTask(false);
+    toast.success('Task added');
+  };
+
+  const handleDelete = (id: string, title: string) => {
+    if (!window.confirm(`Delete "${title}"?`)) return;
+    void deleteTask(id);
+    toast.success('Task deleted');
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <div className="bg-white shadow-sm sticky top-0 z-10">
+        <div className="px-4 py-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+            <div className="flex-1">
+              <h1 className="font-bold text-gray-900">
+                {activeWorkspace?.name ?? 'All'} Tasks
+              </h1>
+              <p className="text-sm text-gray-600">
+                {workspaceTasks.length} tasks
+              </p>
+            </div>
+            <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg">
+              <button
+                onClick={() => setViewMode('list')}
+                className={`p-1.5 rounded ${viewMode === 'list' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
+                title="List view"
+              >
+                <LayoutList className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setViewMode('kanban')}
+                className={`p-1.5 rounded ${viewMode === 'kanban' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
+                title="Kanban view"
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+            </div>
+            <Button variant="outline" size="sm" onClick={onAIHelp} className="rounded-full">
+              <Bot className="w-4 h-4 mr-2" />AI Help
+            </Button>
+          </div>
+
+          {/* Progress */}
+          <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-0 p-4 mb-4">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="font-medium text-gray-900">Progress</h3>
+                <p className="text-sm text-gray-600">
+                  {completed} of {workspaceTasks.length} tasks complete
+                </p>
+              </div>
+              <span className="text-2xl font-bold text-primary">{Math.round(progress)}%</span>
+            </div>
+            <Progress value={progress} className="h-2" />
+          </Card>
+
+          {/* Active members */}
+          {members.length > 0 && (
+            <div className="flex items-center gap-3">
+              <span className="text-sm font-medium text-gray-700">Team:</span>
+              <div className="flex -space-x-2">
+                {members.slice(0, 5).map((m) => (
+                  <Avatar key={m.id} className="w-8 h-8 border-2 border-white">
+                    <AvatarImage src={m.avatar ?? undefined} alt={m.name} />
+                    <AvatarFallback>{m.name[0]}</AvatarFallback>
+                  </Avatar>
+                ))}
+                {members.length > 5 && (
+                  <div className="w-8 h-8 bg-gray-200 border-2 border-white rounded-full flex items-center justify-center text-xs font-medium text-gray-600">
+                    +{members.length - 5}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Search + Filters */}
+      <div className="px-4 pt-4 pb-2 bg-white border-b border-gray-100">
+        <div className="flex items-center gap-2 mb-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search tasks..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Filter className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+          {(['all', 'not-started', 'in-progress', 'completed'] as const).map((s) => (
+            <button
+              key={s}
+              onClick={() => setFilterStatus(s)}
+              className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                filterStatus === s
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              {s === 'all' ? 'All' : s === 'not-started' ? 'Not Started' : s === 'in-progress' ? 'In Progress' : 'Completed'}
+            </button>
+          ))}
+          <span className="text-gray-300">|</span>
+          {(['all', 'high', 'medium', 'low'] as const).map((p) => (
+            <button
+              key={p}
+              onClick={() => setFilterPriority(p)}
+              className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                filterPriority === p
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              {p === 'all' ? 'All Priority' : p.charAt(0).toUpperCase() + p.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Kanban view */}
+      {viewMode === 'kanban' && (
+        <div className="px-4 py-4">
+          {workspaceTasks.length === 0 ? (
+            <p className="text-gray-400 text-sm text-center py-10">No tasks yet - tap + to add one.</p>
+          ) : (
+            <KanbanBoard
+              tasks={filteredTasks}
+              onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
+              onTaskClick={(task) => setEditingTask({ ...task })}
+            />
+          )}
+        </div>
+      )}
+
+      {/* List view */}
+      {viewMode === 'list' && (
+      <div className="px-4 py-4 space-y-3">
+        {workspaceTasks.length === 0 && (
+          <p className="text-gray-400 text-sm text-center py-10">
+            No tasks yet - tap + to add one.
+          </p>
+        )}
+        {workspaceTasks.length > 0 && filteredTasks.length === 0 && (
+          <p className="text-gray-400 text-sm text-center py-10">
+            No tasks match your filters.
+          </p>
+        )}
+        {filteredTasks.map((task) => {
+          const displayDate = isoToDisplayLabel(task.dueDate);
+          const overdue = isOverdue(task.dueDate) && task.status !== 'completed';
+          return (
+          <Card
+            key={task.id}
+            className={`bg-white rounded-xl p-4 shadow-sm border-l-4 ${getPriorityColor(task.priority)} transition-all duration-200 hover:shadow-md`}
+          >
+            <div className="flex items-start gap-3">
+              <Checkbox
+                checked={task.status === 'completed'}
+                onCheckedChange={() => void toggleTaskStatus(task.id, user.id)}
+                className="mt-1"
+              />
+              <div className="flex-1">
+                <div className="flex items-start justify-between mb-2">
+                  <h3
+                    className={`font-medium ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}
+                  >
+                    {task.title}
+                  </h3>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0 flex-shrink-0">
+                        <MoreVertical className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setEditingTask({ ...task })}>
+                        <Edit className="w-4 h-4 mr-2" />
+                        Edit Task
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="text-red-600"
+                        onClick={() => handleDelete(task.id, task.title)}
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Delete Task
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                <div className="flex items-center gap-4 mb-2 flex-wrap">
+                  {task.assignee && (
+                    <div className="flex items-center gap-2">
+                      <Avatar className="w-6 h-6">
+                        <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
+                        <AvatarFallback>{task.assignee.name[0]}</AvatarFallback>
+                      </Avatar>
+                      <span className="text-sm text-gray-600">{task.assignee.name}</span>
+                    </div>
+                  )}
+                  <div className={`flex items-center gap-1 text-sm ${overdue ? 'text-red-500' : 'text-gray-600'}`}>
+                    {overdue ? <AlertCircle className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
+                    <span>{displayDate || 'No due date'}</span>
+                  </div>
+                  <Badge variant="secondary" className={`text-xs ${getStatusColor(task.status)}`}>
+                    {task.status.replace('-', ' ')}
+                  </Badge>
+                  {task.category && (
+                    <Badge variant="outline" className="text-xs">{task.category}</Badge>
+                  )}
+                </div>
+              </div>
+            </div>
+          </Card>
+        );
+        })}
+      </div>
+      )}
+
+      {/* FAB + Dialog */}
+      <Dialog open={showAddTask} onOpenChange={setShowAddTask}>
+        <Button
+          size="lg"
+          onClick={() => setShowAddTask(true)}
+          className="fixed bottom-6 right-6 w-14 h-14 rounded-full shadow-lg bg-primary hover:bg-primary/90"
+        >
+          <Plus className="w-6 h-6" />
+        </Button>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Add New Task</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Task Title</label>
+              <Input
+                placeholder="Enter task title..."
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddTask()}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Assign to</label>
+              <Select value={newTaskAssigneeId} onValueChange={setNewTaskAssigneeId}>
+                <SelectTrigger>
+                  <SelectValue placeholder={members.length > 0 ? 'Select member' : 'No members yet'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {members.length === 0 && (
+                    <SelectItem value="_none" disabled>
+                      Add members in Friends & Members
+                    </SelectItem>
+                  )}
+                  {members.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="w-6 h-6">
+                          <AvatarImage src={m.avatar ?? undefined} />
+                          <AvatarFallback>{m.name[0]}</AvatarFallback>
+                        </Avatar>
+                        {m.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">When</label>
+              <HorizonPicker value={newTaskDueDate} onChange={setNewTaskDueDate} />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">Priority</label>
+                <Select
+                  value={newTaskPriority}
+                  onValueChange={(v: Task['priority']) => setNewTaskPriority(v)}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">Low</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Column</label>
+                <Select
+                  value={newTaskStatus}
+                  onValueChange={(v: Task['status']) => setNewTaskStatus(v)}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="backlog">Backlog</SelectItem>
+                    <SelectItem value="not-started">To Do</SelectItem>
+                    <SelectItem value="in-progress">In Progress</SelectItem>
+                    <SelectItem value="completed">Done</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Category</label>
+              <Select value={newTaskCategory} onValueChange={setNewTaskCategory}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select category (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.length === 0 && (
+                    <SelectItem value="_none" disabled>
+                      No categories - add some in Settings
+                    </SelectItem>
+                  )}
+                  {categories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.name}>
+                      <div className="flex items-center gap-2">
+                        <div className={`w-3 h-3 ${cat.color} rounded-full`} />
+                        {cat.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex gap-2 pt-4">
+              <Button onClick={handleAddTask} className="flex-1" disabled={!newTaskTitle.trim()}>
+                Add Task
+              </Button>
+              <Button variant="outline" onClick={() => setShowAddTask(false)}>Cancel</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Task Dialog */}
+      <Dialog open={!!editingTask} onOpenChange={(open) => { if (!open) setEditingTask(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Edit Task</DialogTitle></DialogHeader>
+          {editingTask && (
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">Title</label>
+                <Input
+                  value={editingTask.title}
+                  onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Description</label>
+                <Input
+                  value={editingTask.description ?? ''}
+                  onChange={(e) => setEditingTask({ ...editingTask, description: e.target.value })}
+                  placeholder="Optional details..."
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">When</label>
+                <HorizonPicker
+                  value={editingTask.dueDate && editingTask.dueDate !== 'No due date' ? editingTask.dueDate : ''}
+                  onChange={(iso) => setEditingTask({ ...editingTask, dueDate: iso || '' })}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium mb-2 block">Priority</label>
+                  <Select
+                    value={editingTask.priority}
+                    onValueChange={(v: Task['priority']) => setEditingTask({ ...editingTask, priority: v })}
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="low">Low</SelectItem>
+                      <SelectItem value="medium">Medium</SelectItem>
+                      <SelectItem value="high">High</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Status</label>
+                <Select
+                  value={editingTask.status}
+                  onValueChange={(v: Task['status']) => setEditingTask({ ...editingTask, status: v })}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="backlog">Backlog</SelectItem>
+                    <SelectItem value="not-started">To Do</SelectItem>
+                    <SelectItem value="in-progress">In Progress</SelectItem>
+                    <SelectItem value="completed">Done</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Category</label>
+                <Select
+                  value={editingTask.category ?? ''}
+                  onValueChange={(v) => setEditingTask({ ...editingTask, category: v || undefined })}
+                >
+                  <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
+                  <SelectContent>
+                    {categories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.name}>
+                        <div className="flex items-center gap-2">
+                          <div className={`w-3 h-3 ${cat.color} rounded-full`} />
+                          {cat.name}
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button onClick={handleSaveEdit} className="flex-1" disabled={!editingTask.title.trim()}>Save Changes</Button>
+                <Button variant="outline" onClick={() => setEditingTask(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

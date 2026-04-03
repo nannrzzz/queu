@@ -1,0 +1,34 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Always resolve .env.local relative to the project root (one level up from server/)
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
+
+import { aiRouter } from './routes/ai.ts';
+import { calendarRouter } from './routes/calendar.ts';
+
+const app = express();
+const PORT = Number(process.env.PORT ?? 3001);
+
+app.use(cors({ origin: ['http://localhost:3000', 'http://localhost:5173'] }));
+app.use(express.json());
+
+app.use('/api/ai', aiRouter);
+app.use('/api/calendar', calendarRouter);
+
+app.get('/api/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    ts: new Date().toISOString(),
+    hasOpenAIKey: !!process.env.OPENAI_API_KEY,
+    cwd: process.cwd(),
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`✅ Queu API server running on http://localhost:${PORT}`);
+  console.log(`   OpenAI key loaded: ${!!process.env.OPENAI_API_KEY}`);
+  console.log(`   CWD: ${process.cwd()}`);
+});

@@ -1,0 +1,225 @@
+import { useState, useRef, useEffect } from 'react';
+import { ArrowLeft, Send, Bot, FileText } from 'lucide-react';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Input } from './ui/input';
+import { Badge } from './ui/badge';
+import { ai, type ChatMessage, type ChatContext } from '@/lib/api';
+import { useUserStore } from '@/store/useUserStore';
+import { useTaskStore } from '@/store/useTaskStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+
+interface ProjectAIChatbotProps {
+  onBack: () => void;
+  context?: ChatContext;
+}
+
+const QUICK_ACTIONS = [
+  { label: 'Next Action Items', prompt: 'What are my most important action items right now?' },
+  { label: 'Summarize Tasks', prompt: 'Give me a quick summary of current task status across the team.' },
+  { label: 'What am I missing?', prompt: 'Based on current tasks and meetings, what important things might I be missing or forgetting?' },
+];
+
+export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
+  const { user } = useUserStore();
+  const { tasks } = useTaskStore();
+  const { currentWorkspace } = useWorkspaceStore();
+  const activeWorkspace = currentWorkspace();
+
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      role: 'assistant',
+      content: `Hey ${user.name.split(' ')[0]} 👋 I'm your Queu AI assistant. Ask me anything about your meetings, tasks, or what to prep for next.`,
+    },
+  ]);
+  const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isLoading]);
+
+  const buildContext = (): ChatContext => ({
+    ...context,
+    // Pass workspace name + description as project context so AI knows the user's goals
+    project: context?.project ?? activeWorkspace?.name,
+    meetingTitle: context?.meetingTitle,
+    workspaceDescription: activeWorkspace?.description,
+    tasks: tasks
+      // Scope to active workspace
+      .filter((t) => t.status !== 'completed' && (!t.workspaceId || t.workspaceId === activeWorkspace?.id))
+      .slice(0, 15)
+      .map((t) => `[${t.priority}] ${t.title} — due ${t.dueDate}`),
+  });
+
+  const sendMessage = async (content: string) => {
+    if (!content.trim() || isLoading) return;
+
+    const userMsg: ChatMessage = { role: 'user', content };
+    const updatedMessages = [...messages, userMsg];
+    setMessages(updatedMessages);
+    setInput('');
+    setIsLoading(true);
+
+    try {
+      const { reply } = await ai.chat(
+        updatedMessages.filter((m) => m.role !== 'system'),
+        buildContext()
+      );
+      setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: '⚠️ Something went wrong connecting to the AI. Make sure the API server is running (`npm run server`).',
+        },
+      ]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage(input);
+    }
+  };
+
+  const projectInfo = {
+    name: context?.meetingTitle ?? 'Your Workspace',
+    category: context?.project ?? 'General',
+    taskCount: tasks.filter((t) => t.status !== 'completed').length,
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      {/* Header */}
+      <div className="bg-white shadow-sm">
+        <div className="px-4 py-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+            <div className="flex-1">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                  <Bot className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h1 className="font-bold text-gray-900">Queu AI Assistant</h1>
+                  <p className="text-sm text-gray-500">Powered by GPT-4o mini</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-0 p-4">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-medium text-gray-900">{projectInfo.name}</h3>
+              <Badge variant="secondary" className="bg-blue-500 text-white">{projectInfo.category}</Badge>
+            </div>
+            <div className="flex items-center gap-4 text-sm text-gray-600">
+              <div className="flex items-center gap-1">
+                <FileText className="w-4 h-4" />
+                <span>{projectInfo.taskCount} open tasks</span>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 px-4 py-6 overflow-y-auto">
+        <div className="space-y-4 max-w-3xl mx-auto">
+          {messages.map((msg, i) => (
+            <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
+              <Avatar className="w-8 h-8 flex-shrink-0">
+                {msg.role === 'assistant' ? (
+                  <div className="w-full h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                    <Bot className="w-4 h-4 text-white" />
+                  </div>
+                ) : (
+                  <>
+                    <AvatarImage src={user.avatar} />
+                    <AvatarFallback>{user.name[0]}</AvatarFallback>
+                  </>
+                )}
+              </Avatar>
+
+              <div className={`flex-1 max-w-lg ${msg.role === 'user' ? 'flex flex-col items-end' : ''}`}>
+                <Card className={`p-4 ${msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-white shadow-sm'}`}>
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+                </Card>
+              </div>
+            </div>
+          ))}
+
+          {isLoading && (
+            <div className="flex gap-3">
+              <Avatar className="w-8 h-8">
+                <div className="w-full h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                  <Bot className="w-4 h-4 text-white" />
+                </div>
+              </Avatar>
+              <Card className="bg-white shadow-sm p-4">
+                <div className="flex items-center gap-1">
+                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                </div>
+              </Card>
+            </div>
+          )}
+
+          <div ref={bottomRef} />
+        </div>
+      </div>
+
+      {/* Quick actions */}
+      <div className="px-4 py-2">
+        <div className="flex gap-2 overflow-x-auto pb-2 max-w-3xl mx-auto">
+          {QUICK_ACTIONS.map((action) => (
+            <Button
+              key={action.label}
+              variant="outline"
+              size="sm"
+              className="rounded-full whitespace-nowrap flex-shrink-0"
+              onClick={() => sendMessage(action.prompt)}
+              disabled={isLoading}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {/* Input */}
+      <div className="bg-white border-t p-4">
+        <div className="flex items-center gap-3 max-w-3xl mx-auto">
+          <div className="flex-1 relative">
+            <Input
+              placeholder="Ask about your meetings, tasks, next steps..."
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              disabled={isLoading}
+              className="pr-12 rounded-full bg-gray-100 border-0"
+            />
+            <Button
+              size="sm"
+              onClick={() => sendMessage(input)}
+              disabled={!input.trim() || isLoading}
+              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full w-8 h-8 p-0"
+            >
+              <Send className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

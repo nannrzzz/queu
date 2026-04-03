@@ -1,0 +1,764 @@
+import { useState, useEffect } from 'react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check } from 'lucide-react';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
+import { Badge } from './ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { supabase } from '@/lib/supabase';
+import { toast } from 'sonner';
+import { calendar, type CalendarListItem, type CalendarEvent } from '@/lib/api';
+import { useMeetingStore } from '@/store/useMeetingStore';
+import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { AlertCircle } from 'lucide-react';
+import type { Meeting } from '@/store/types';
+
+const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
+
+interface Category {
+  id: string;
+  name: string;
+  color: string;
+  description?: string;
+}
+
+interface Project {
+  id: string;
+  name: string;
+  description?: string;
+  category_id: string | null;
+  color: string;
+  status: 'active' | 'completed' | 'on-hold';
+}
+
+const colorOptions = [
+  'bg-blue-500', 'bg-purple-500', 'bg-green-500', 'bg-orange-500',
+  'bg-red-500', 'bg-pink-500', 'bg-indigo-500', 'bg-teal-500',
+];
+
+// ─── Profile Tab ──────────────────────────────────────────────────────────────
+
+function ProfileTab() {
+  const { user, setUser } = useUserStore();
+  const [displayName, setDisplayName] = useState(user.name);
+  const [saved, setSaved] = useState(false);
+
+  const handleSave = () => {
+    if (!displayName.trim()) return;
+    setUser({ name: displayName.trim() });
+    setSaved(true);
+    toast.success('Profile updated');
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  return (
+    <div className="space-y-6 max-w-lg">
+      <Card className="p-6">
+        <h3 className="font-medium text-gray-900 mb-4">Profile</h3>
+        <div className="space-y-4">
+          {/* Avatar — display only, comes from Clerk */}
+          <div className="flex items-center gap-4">
+            <Avatar className="w-16 h-16">
+              <AvatarImage src={user.avatar} alt={user.name} />
+              <AvatarFallback className="text-lg">
+                {user.name.split(' ').map((n) => n[0]).join('')}
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <p className="font-medium text-gray-900">{user.name}</p>
+              <p className="text-sm text-gray-500">{user.email}</p>
+              <p className="text-xs text-gray-400 mt-1">
+                Profile photo managed via your Google account
+              </p>
+            </div>
+          </div>
+
+          {/* Display name override */}
+          <div>
+            <label className="text-sm font-medium mb-2 block">Display Name</label>
+            <Input
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              This is how your name appears inside Queu
+            </p>
+          </div>
+
+          {/* Email — read only */}
+          <div>
+            <label className="text-sm font-medium mb-2 block">Email</label>
+            <Input value={user.email || '—'} disabled className="bg-gray-50" />
+          </div>
+
+          <Button onClick={handleSave} disabled={!displayName.trim()}>
+            <Save className="w-4 h-4 mr-2" />
+            {saved ? 'Saved!' : 'Save Changes'}
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ─── Calendar Tab ─────────────────────────────────────────────────────────────
+
+interface CalendarTabProps {
+  getGoogleToken?: () => Promise<string | null>;
+}
+
+function CalendarTab({ getGoogleToken }: CalendarTabProps) {
+  const [calendars, setCalendars] = useState<CalendarListItem[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const stored = localStorage.getItem(SELECTED_CALENDARS_KEY);
+    return stored ? (JSON.parse(stored) as string[]) : [];
+  });
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  useEffect(() => {
+    async function fetchCalendars() {
+      if (!getGoogleToken) return;
+      const token = await getGoogleToken();
+      if (!token) return;
+      setIsLoading(true);
+      try {
+        const { calendars: list } = await calendar.listCalendars(token);
+        setCalendars(list);
+      } catch (err) {
+        console.error('[CalendarTab] fetchCalendars error:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    void fetchCalendars();
+  }, [getGoogleToken]);
+
+  function toggleCalendar(id: string) {
+    setSelectedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      localStorage.setItem(SELECTED_CALENDARS_KEY, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async function handleSyncNow() {
+    if (!getGoogleToken) return;
+    setIsSyncing(true);
+    try {
+      const token = await getGoogleToken();
+      if (!token) return;
+      const stored = localStorage.getItem(SELECTED_CALENDARS_KEY);
+      const calendarIds: string[] | undefined = stored ? (JSON.parse(stored) as string[]) : undefined;
+      const { events } = await calendar.getEvents(token, 14, 7, calendarIds);
+      const { setMeetings } = useMeetingStore.getState();
+      const { user } = useUserStore.getState();
+      setMeetings(events.map((e: CalendarEvent): Meeting => ({
+        id: e.id, title: e.title, date: e.date, time: e.time,
+        project: e.project, projectColor: e.projectColor,
+        isPast: e.isPast, attendees: e.attendees,
+        additionalAttendees: e.additionalAttendees, rawStart: e.rawStart,
+      })), user.id);
+    } catch (err) {
+      console.error('[CalendarTab] handleSyncNow error:', err);
+    } finally {
+      setIsSyncing(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">Calendar Sync</h2>
+          <p className="text-sm text-gray-600">Select which calendars to include in your meeting sync</p>
+        </div>
+        <Button onClick={handleSyncNow} disabled={isSyncing || !getGoogleToken}>
+          <Calendar className="w-4 h-4 mr-2" />
+          {isSyncing ? 'Syncing…' : 'Sync Now'}
+        </Button>
+      </div>
+
+      {!getGoogleToken && (
+        <Card className="p-6">
+          <p className="text-sm text-gray-500">Connect Google Calendar in your account to manage calendars.</p>
+        </Card>
+      )}
+      {getGoogleToken && isLoading && <p className="text-sm text-gray-500">Loading calendars…</p>}
+      {getGoogleToken && !isLoading && calendars.length === 0 && (
+        <Card className="p-6">
+          <p className="text-sm text-gray-500">No calendars found. Make sure Google Calendar is connected.</p>
+        </Card>
+      )}
+
+      {calendars.length > 0 && (
+        <Card className="p-6">
+          <div className="space-y-3">
+            {calendars.map((cal) => (
+              <label key={cal.id} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(cal.id)}
+                  onChange={() => toggleCalendar(cal.id)}
+                  className="rounded"
+                />
+                <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: cal.backgroundColor }} />
+                <span className="text-sm flex-1">{cal.summary}</span>
+                {cal.selected && <Check className="w-3 h-3 text-gray-400" />}
+              </label>
+            ))}
+          </div>
+          {selectedIds.length > 0 && (
+            <p className="text-xs text-gray-500 mt-4">
+              {selectedIds.length} calendar{selectedIds.length !== 1 ? 's' : ''} selected for sync
+            </p>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+// ─── Main Settings ────────────────────────────────────────────────────────────
+
+interface SettingsProps {
+  getGoogleToken?: () => Promise<string | null>;
+}
+
+export function Settings({ getGoogleToken }: SettingsProps = {}) {
+  const { currentWorkspace } = useWorkspaceStore();
+  const activeWorkspace = currentWorkspace();
+  const workspaceId = activeWorkspace?.id ?? 'default';
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+
+  const [showCreateCategoryDialog, setShowCreateCategoryDialog] = useState(false);
+  const [showCreateProjectDialog, setShowCreateProjectDialog] = useState(false);
+
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryDescription, setNewCategoryDescription] = useState('');
+  const [newCategoryColor, setNewCategoryColor] = useState('bg-blue-500');
+
+  const [newProjectName, setNewProjectName] = useState('');
+  const [newProjectDescription, setNewProjectDescription] = useState('');
+  const [newProjectCategory, setNewProjectCategory] = useState('');
+  const [newProjectColor, setNewProjectColor] = useState('bg-blue-500');
+
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
+
+  // ─── Load (re-runs when active workspace changes) ─────────────────────────
+
+  async function loadCategories() {
+    const { data, error } = await supabase
+      .from('categories')
+      .select('*')
+      .eq('workspace_id', workspaceId)
+      .order('created_at', { ascending: true });
+    if (error) { console.error('[Settings] loadCategories:', error); return; }
+    setCategories((data ?? []) as Category[]);
+  }
+
+  async function loadProjects() {
+    const { data, error } = await supabase
+      .from('projects')
+      .select('*')
+      .eq('workspace_id', workspaceId)
+      .order('created_at', { ascending: true });
+    if (error) { console.error('[Settings] loadProjects:', error); return; }
+    setProjects((data ?? []) as Project[]);
+  }
+
+  useEffect(() => {
+    void loadCategories();
+    void loadProjects();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId]);
+
+  // ─── Categories CRUD ──────────────────────────────────────────────────────
+
+  async function createCategory() {
+    if (!newCategoryName.trim()) return;
+    const { error } = await supabase.from('categories').insert({
+      workspace_id: workspaceId,
+      name: newCategoryName.trim(),
+      description: newCategoryDescription.trim() || null,
+      color: newCategoryColor,
+    });
+    if (error) { toast.error('Failed to create category'); return; }
+    setNewCategoryName(''); setNewCategoryDescription(''); setNewCategoryColor('bg-blue-500');
+    setShowCreateCategoryDialog(false);
+    toast.success('Category created');
+    await loadCategories();
+  }
+
+  async function updateCategory() {
+    if (!editingCategory || !editingCategory.name.trim()) return;
+    const { error } = await supabase.from('categories').update({
+      name: editingCategory.name,
+      description: editingCategory.description ?? null,
+      color: editingCategory.color,
+    }).eq('id', editingCategory.id);
+    if (error) { toast.error('Failed to update category'); return; }
+    setEditingCategory(null);
+    toast.success('Category updated');
+    await loadCategories();
+  }
+
+  async function deleteCategory(id: string) {
+    if (!window.confirm('Delete this category? This cannot be undone.')) return;
+    const { error } = await supabase.from('categories').delete().eq('id', id);
+    if (error) { toast.error('Failed to delete category'); return; }
+    toast.success('Category deleted');
+    await loadCategories();
+  }
+
+  // ─── Projects CRUD ────────────────────────────────────────────────────────
+
+  async function createProject() {
+    if (!newProjectName.trim()) return;
+    const { error } = await supabase.from('projects').insert({
+      workspace_id: workspaceId,
+      name: newProjectName.trim(),
+      description: newProjectDescription.trim() || null,
+      category_id: newProjectCategory || null,
+      color: newProjectColor,
+      status: 'active',
+    });
+    if (error) { toast.error('Failed to create project'); return; }
+    setNewProjectName(''); setNewProjectDescription(''); setNewProjectCategory(''); setNewProjectColor('bg-blue-500');
+    setShowCreateProjectDialog(false);
+    toast.success('Project created');
+    await loadProjects();
+  }
+
+  async function updateProject() {
+    if (!editingProject || !editingProject.name.trim()) return;
+    const { error } = await supabase.from('projects').update({
+      name: editingProject.name,
+      description: editingProject.description ?? null,
+      category_id: editingProject.category_id,
+      color: editingProject.color,
+      status: editingProject.status,
+    }).eq('id', editingProject.id);
+    if (error) { toast.error('Failed to update project'); return; }
+    setEditingProject(null);
+    toast.success('Project updated');
+    await loadProjects();
+  }
+
+  async function deleteProject(id: string) {
+    if (!window.confirm('Delete this project? This cannot be undone.')) return;
+    const { error } = await supabase.from('projects').delete().eq('id', id);
+    if (error) { toast.error('Failed to delete project'); return; }
+    toast.success('Project deleted');
+    await loadProjects();
+  }
+
+  const getStatusColor = (status: Project['status']) => {
+    switch (status) {
+      case 'active': return 'bg-green-100 text-green-800';
+      case 'completed': return 'bg-blue-100 text-blue-800';
+      case 'on-hold': return 'bg-yellow-100 text-yellow-800';
+      default: return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
+        <p className="text-gray-600">
+          {activeWorkspace?.id
+            ? `Managing: ${activeWorkspace.name}`
+            : 'Manage your profile and workspace'}
+        </p>
+      </div>
+
+      <Tabs defaultValue="profile" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-5 max-w-xl">
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="categories">Categories</TabsTrigger>
+          <TabsTrigger value="projects">Projects</TabsTrigger>
+          <TabsTrigger value="calendar">Calendar</TabsTrigger>
+          <TabsTrigger value="workspace">Workspace</TabsTrigger>
+        </TabsList>
+
+        {/* ─── Profile Tab ────────────────────────────────────────────────── */}
+        <TabsContent value="profile">
+          <ProfileTab />
+        </TabsContent>
+
+        {/* ─── Categories Tab ─────────────────────────────────────────────── */}
+        <TabsContent value="categories" className="space-y-6">
+          {!activeWorkspace?.id && (
+            <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+              <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0" />
+              <p className="text-sm text-amber-700">Create a workspace first to add categories.</p>
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">Categories</h2>
+              <p className="text-sm text-gray-600">
+                Organize tasks in <strong>{activeWorkspace?.name ?? 'this workspace'}</strong>
+              </p>
+            </div>
+            <Dialog open={showCreateCategoryDialog} onOpenChange={setShowCreateCategoryDialog}>
+              <DialogTrigger asChild>
+                <Button disabled={!activeWorkspace?.id}><Plus className="w-4 h-4 mr-2" />Add Category</Button>
+              </DialogTrigger>
+            </Dialog>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {categories.map((category) => (
+              <Card key={category.id} className="p-6">
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-12 h-12 ${category.color} rounded-lg flex items-center justify-center`}>
+                      <Tag className="w-6 h-6 text-white" />
+                    </div>
+                    <div>
+                      <h3 className="font-medium text-gray-900">{category.name}</h3>
+                      {category.description && (
+                        <p className="text-sm text-gray-500 mt-0.5">{category.description}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => setEditingCategory(category)}>
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => deleteCategory(category.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            ))}
+            {categories.length === 0 && (
+              <div className="col-span-3 text-center py-10">
+                <Tag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                <p className="text-sm text-gray-500">No categories yet for this workspace.</p>
+                <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateCategoryDialog(true)}>
+                  <Plus className="w-4 h-4 mr-2" />Add your first category
+                </Button>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* ─── Projects Tab ───────────────────────────────────────────────── */}
+        <TabsContent value="projects" className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">Projects</h2>
+              <p className="text-sm text-gray-600">
+                Projects in <strong>{activeWorkspace?.name ?? 'this workspace'}</strong>
+              </p>
+            </div>
+            <Dialog open={showCreateProjectDialog} onOpenChange={setShowCreateProjectDialog}>
+              <DialogTrigger asChild>
+                <Button><Plus className="w-4 h-4 mr-2" />Add Project</Button>
+              </DialogTrigger>
+            </Dialog>
+          </div>
+
+          <div className="space-y-4">
+            {projects.map((project) => {
+              const category = categories.find((c) => c.id === project.category_id);
+              return (
+                <Card key={project.id} className="p-6">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-start gap-4 flex-1">
+                      <div className={`w-12 h-12 ${project.color} rounded-lg flex items-center justify-center flex-shrink-0`}>
+                        <FolderOpen className="w-6 h-6 text-white" />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-3 mb-2 flex-wrap">
+                          <h3 className="font-medium text-gray-900">{project.name}</h3>
+                          <Badge variant="secondary" className={getStatusColor(project.status)}>
+                            {project.status.replace('-', ' ')}
+                          </Badge>
+                          {category && (
+                            <Badge variant="outline">
+                              <div className={`w-2 h-2 ${category.color} rounded-full mr-1`} />
+                              {category.name}
+                            </Badge>
+                          )}
+                        </div>
+                        {project.description && (
+                          <p className="text-sm text-gray-600">{project.description}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => setEditingProject(project)}>
+                        <Edit className="w-4 h-4" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => deleteProject(project.id)}>
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+            {projects.length === 0 && (
+              <div className="text-center py-10">
+                <FolderOpen className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                <p className="text-sm text-gray-500">No projects yet for this workspace.</p>
+                <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateProjectDialog(true)}>
+                  <Plus className="w-4 h-4 mr-2" />Add your first project
+                </Button>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* ─── Calendar Tab ───────────────────────────────────────────────── */}
+        <TabsContent value="calendar" className="space-y-6">
+          <CalendarTab getGoogleToken={getGoogleToken} />
+        </TabsContent>
+
+        {/* ─── Workspace Tab ──────────────────────────────────────────────── */}
+        <TabsContent value="workspace" className="space-y-6">
+          <WorkspaceSettingsTab workspaceId={workspaceId} workspaceName={activeWorkspace?.name} />
+        </TabsContent>
+      </Tabs>
+
+      {/* ─── Dialogs ──────────────────────────────────────────────────────── */}
+
+      {/* Create Category */}
+      <Dialog open={showCreateCategoryDialog} onOpenChange={setShowCreateCategoryDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Create Category</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Name</label>
+              <Input placeholder="e.g., Marketing, Engineering…" value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && createCategory()} />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description (optional)</label>
+              <Textarea placeholder="What this category is for…" value={newCategoryDescription} onChange={(e) => setNewCategoryDescription(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Color</label>
+              <ColorPicker value={newCategoryColor} onChange={setNewCategoryColor} />
+            </div>
+            <div className="flex gap-2 pt-2">
+              <Button onClick={createCategory} className="flex-1" disabled={!newCategoryName.trim()}>Create Category</Button>
+              <Button variant="outline" onClick={() => setShowCreateCategoryDialog(false)}>Cancel</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Category */}
+      <Dialog open={!!editingCategory} onOpenChange={(open) => { if (!open) setEditingCategory(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Edit Category</DialogTitle></DialogHeader>
+          {editingCategory && (
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">Name</label>
+                <Input value={editingCategory.name} onChange={(e) => setEditingCategory({ ...editingCategory, name: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Description</label>
+                <Textarea value={editingCategory.description ?? ''} onChange={(e) => setEditingCategory({ ...editingCategory, description: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Color</label>
+                <ColorPicker value={editingCategory.color} onChange={(c) => setEditingCategory({ ...editingCategory, color: c })} />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button onClick={updateCategory} className="flex-1">Save Changes</Button>
+                <Button variant="outline" onClick={() => setEditingCategory(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Project */}
+      <Dialog open={showCreateProjectDialog} onOpenChange={setShowCreateProjectDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Create Project</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Name</label>
+              <Input placeholder="e.g., Website Redesign…" value={newProjectName} onChange={(e) => setNewProjectName(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description (optional)</label>
+              <Textarea placeholder="What this project is about…" value={newProjectDescription} onChange={(e) => setNewProjectDescription(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Category</label>
+              <Select value={newProjectCategory} onValueChange={setNewProjectCategory}>
+                <SelectTrigger><SelectValue placeholder="Select a category (optional)" /></SelectTrigger>
+                <SelectContent>
+                  {categories.length === 0 && <SelectItem value="_none" disabled>No categories yet</SelectItem>}
+                  {categories.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      <div className="flex items-center gap-2"><div className={`w-3 h-3 ${c.color} rounded-full`} />{c.name}</div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Color</label>
+              <ColorPicker value={newProjectColor} onChange={setNewProjectColor} />
+            </div>
+            <div className="flex gap-2 pt-2">
+              <Button onClick={createProject} className="flex-1" disabled={!newProjectName.trim()}>Create Project</Button>
+              <Button variant="outline" onClick={() => setShowCreateProjectDialog(false)}>Cancel</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Project */}
+      <Dialog open={!!editingProject} onOpenChange={(open) => { if (!open) setEditingProject(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Edit Project</DialogTitle></DialogHeader>
+          {editingProject && (
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-medium mb-2 block">Name</label>
+                <Input value={editingProject.name} onChange={(e) => setEditingProject({ ...editingProject, name: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Description</label>
+                <Textarea value={editingProject.description ?? ''} onChange={(e) => setEditingProject({ ...editingProject, description: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Status</label>
+                <Select value={editingProject.status} onValueChange={(v) => setEditingProject({ ...editingProject, status: v as Project['status'] })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="completed">Completed</SelectItem>
+                    <SelectItem value="on-hold">On Hold</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Color</label>
+                <ColorPicker value={editingProject.color} onChange={(c) => setEditingProject({ ...editingProject, color: c })} />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button onClick={updateProject} className="flex-1">Save Changes</Button>
+                <Button variant="outline" onClick={() => setEditingProject(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ─── Workspace Settings Tab ───────────────────────────────────────────────────
+
+interface WorkspaceSettingsTabProps {
+  workspaceId: string;
+  workspaceName?: string;
+}
+
+function WorkspaceSettingsTab({ workspaceId, workspaceName }: WorkspaceSettingsTabProps) {
+  const { updateWorkspace, currentWorkspace } = useWorkspaceStore();
+  const active = currentWorkspace();
+  const [name, setName] = useState(active?.name ?? '');
+  const [description, setDescription] = useState(active?.description ?? '');
+  const [saved, setSaved] = useState(false);
+
+  // Re-sync when workspace switches
+  useEffect(() => {
+    setName(active?.name ?? '');
+    setDescription(active?.description ?? '');
+  }, [active?.id, active?.name, active?.description]);
+
+  const handleSave = () => {
+    if (!name.trim() || !active?.id) return;
+    updateWorkspace(active.id, { name: name.trim(), description: description.trim() || undefined });
+    setSaved(true);
+    toast.success('Workspace updated');
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  return (
+    <div className="space-y-6 max-w-lg">
+      <Card className="p-6">
+        <h3 className="font-medium text-gray-900 mb-4">
+          Workspace: {workspaceName ?? '—'}
+        </h3>
+        <div className="space-y-4">
+          <div>
+            <label className="text-sm font-medium mb-2 block">Workspace Name</label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              To change type or color, use the workspace switcher in the top bar
+            </p>
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">
+              Description
+              <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
+                ✦ AI context
+              </span>
+            </label>
+            <Textarea
+              placeholder="What is this workspace for? Goals, team, context… The AI will use this to give better answers."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              className="resize-none"
+            />
+          </div>
+          <Button onClick={handleSave} disabled={!name.trim()}>
+            <Save className="w-4 h-4 mr-2" />
+            {saved ? 'Saved!' : 'Save Changes'}
+          </Button>
+        </div>
+      </Card>
+
+      <Card className="p-6">
+        <h3 className="font-medium text-gray-900 mb-4">Workspace ID</h3>
+        <p className="text-xs font-mono text-gray-500 bg-gray-50 p-2 rounded">{workspaceId}</p>
+        <p className="text-xs text-gray-400 mt-2">Use this ID when filtering data in Supabase</p>
+      </Card>
+    </div>
+  );
+}
+
+// ─── Shared color picker ──────────────────────────────────────────────────────
+
+function ColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {colorOptions.map((color) => (
+        <button
+          key={color}
+          className={`w-8 h-8 ${color} rounded-full border-2 transition-transform ${
+            value === color ? 'border-gray-800 scale-110' : 'border-transparent'
+          }`}
+          onClick={() => onChange(color)}
+        />
+      ))}
+    </div>
+  );
+}

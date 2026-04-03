@@ -1,0 +1,366 @@
+import { useState, useEffect } from 'react';
+import { Calendar, Users, Plus, ChevronRight, Clock, User, Globe, Building, AlertCircle } from 'lucide-react';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Badge } from './ui/badge';
+import { Checkbox } from './ui/checkbox';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { useMeetingStore } from '@/store/useMeetingStore';
+import { useTaskStore } from '@/store/useTaskStore';
+import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { supabase } from '@/lib/supabase';
+import { HorizonPicker } from './HorizonPicker';
+import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
+import type { Task } from '@/store/types';
+
+interface HomeFeedProps {
+  onMeetingSelect: (meetingId: string) => void;
+}
+
+interface Category {
+  id: string;
+  name: string;
+  color: string;
+}
+
+function getGreeting(name: string): string {
+  const hour = new Date().getHours();
+  const first = name.split(' ')[0];
+  if (hour < 12) return `Good morning, ${first}! 👋`;
+  if (hour < 17) return `Good afternoon, ${first}! 👋`;
+  return `Good evening, ${first}! 👋`;
+}
+
+export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
+  const [viewMode, setViewMode] = useState<'upcoming' | 'past'>('upcoming');
+  const [scopeMode, setScopeMode] = useState<'workspace' | 'all'>('workspace');
+  const [showCreateTaskDialog, setShowCreateTaskDialog] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDescription, setNewTaskDescription] = useState('');
+  const [newTaskDueDate, setNewTaskDueDate] = useState('');
+  const [newTaskPriority, setNewTaskPriority] = useState<Task['priority']>('medium');
+  const [newTaskCategory, setNewTaskCategory] = useState('');
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  const { getUpcoming, getPast } = useMeetingStore();
+  const { tasks, addTask, toggleTaskStatus } = useTaskStore();
+  const { user } = useUserStore();
+  const { currentWorkspace } = useWorkspaceStore();
+  const activeWorkspace = currentWorkspace();
+
+  // Load categories for the active workspace
+  useEffect(() => {
+    async function loadCategories() {
+      const wsId = activeWorkspace?.id ?? 'default';
+      const { data, error } = await supabase
+        .from('categories')
+        .select('id, name, color')
+        .eq('workspace_id', wsId)
+        .order('name');
+      if (error) {
+        console.error('[HomeFeed] loadCategories:', error);
+        return;
+      }
+      setCategories((data ?? []) as Category[]);
+    }
+    void loadCategories();
+  }, [activeWorkspace?.id]);
+
+  const allMeetings = viewMode === 'upcoming' ? getUpcoming() : getPast();
+  const meetings = allMeetings; // meetings aren't workspace-scoped yet (they come from Google Calendar)
+
+  // Scope tasks by workspace or show all
+  const visibleTasks =
+    scopeMode === 'all'
+      ? tasks
+      : tasks.filter((t) => t.workspaceId === activeWorkspace?.id);
+
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'high': return 'border-l-red-500';
+      case 'medium': return 'border-l-yellow-500';
+      default: return 'border-l-green-500';
+    }
+  };
+
+  const createTask = () => {
+    if (!newTaskTitle.trim()) return;
+    void addTask(
+      {
+        title: newTaskTitle,
+        description: newTaskDescription,
+        assignedBy: { name: 'You', avatar: user.avatar },
+        dueDate: newTaskDueDate || '',
+        priority: newTaskPriority,
+        status: 'not-started',
+        category: newTaskCategory || undefined,
+        workspaceId: activeWorkspace?.id,
+      },
+      user.id,
+      activeWorkspace?.id
+    );
+    setNewTaskTitle('');
+    setNewTaskDescription('');
+    setNewTaskDueDate('');
+    setNewTaskPriority('medium');
+    setNewTaskCategory('');
+    setShowCreateTaskDialog(false);
+  };
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="mb-8 flex items-start justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">{getGreeting(user.name)}</h1>
+          <p className="text-gray-600">
+            {scopeMode === 'workspace' && activeWorkspace?.name
+              ? `Showing ${activeWorkspace.name}`
+              : 'Showing all workspaces'}
+          </p>
+        </div>
+        {/* All / Current workspace toggle */}
+        <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-lg">
+          <Button
+            variant={scopeMode === 'workspace' ? 'default' : 'ghost'}
+            size="sm"
+            className="gap-2"
+            onClick={() => setScopeMode('workspace')}
+          >
+            <Building className="w-3 h-3" />
+            {activeWorkspace?.name ?? 'Workspace'}
+          </Button>
+          <Button
+            variant={scopeMode === 'all' ? 'default' : 'ghost'}
+            size="sm"
+            className="gap-2"
+            onClick={() => setScopeMode('all')}
+          >
+            <Globe className="w-3 h-3" />
+            All
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Meetings */}
+        <div className="lg:col-span-2 space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-semibold text-gray-900">
+              {viewMode === 'upcoming' ? 'Upcoming Meetings' : 'Past Meetings'}
+            </h2>
+            <div className="flex gap-2">
+              <Button
+                variant={viewMode === 'upcoming' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('upcoming')}
+              >
+                Upcoming
+              </Button>
+              <Button
+                variant={viewMode === 'past' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('past')}
+              >
+                Past
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {meetings.length === 0 && (
+              <p className="text-gray-500 text-sm py-4">No {viewMode} meetings.</p>
+            )}
+            {meetings.map((meeting) => (
+              <Card
+                key={meeting.id}
+                className="p-6 cursor-pointer hover:shadow-md transition-shadow"
+                onClick={() => onMeetingSelect(meeting.id)}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <h3 className="font-medium text-gray-900 mb-2">{meeting.title}</h3>
+                    <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
+                      <div className="flex items-center gap-1">
+                        <Calendar className="w-4 h-4" />
+                        <span>{meeting.date} • {meeting.time}</span>
+                      </div>
+                      <Badge
+                        variant="secondary"
+                        className={`${meeting.projectColor} text-white border-0`}
+                      >
+                        {meeting.project}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Users className="w-4 h-4 text-gray-500" />
+                      <div className="flex -space-x-2">
+                        {meeting.attendees.map((a) => (
+                          <Avatar key={a.id} className="w-6 h-6 border-2 border-white">
+                            <AvatarImage src={a.avatar} alt={a.name} />
+                            <AvatarFallback>{a.name[0]}</AvatarFallback>
+                          </Avatar>
+                        ))}
+                        {meeting.additionalAttendees && (
+                          <div className="w-6 h-6 bg-gray-200 border-2 border-white rounded-full flex items-center justify-center text-xs font-medium text-gray-600">
+                            +{meeting.additionalAttendees}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-gray-400" />
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+
+        {/* Tasks */}
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-semibold text-gray-900">
+              {scopeMode === 'all' ? 'All Tasks' : 'Tasks'}
+            </h2>
+            <Button size="sm" onClick={() => setShowCreateTaskDialog(true)}>
+              <Plus className="w-4 h-4 mr-2" />Add Task
+            </Button>
+          </div>
+
+          <div className="space-y-3">
+            {visibleTasks.length === 0 && (
+              <p className="text-gray-400 text-sm text-center py-6">No tasks yet.</p>
+            )}
+            {visibleTasks.slice(0, 8).map((task) => (
+              <Card
+                key={task.id}
+                className={`p-4 border-l-4 ${getPriorityColor(task.priority)} transition-all duration-200 hover:shadow-sm`}
+              >
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    checked={task.status === 'completed'}
+                    onCheckedChange={() => void toggleTaskStatus(task.id, user.id)}
+                    className="mt-1"
+                  />
+                  <div className="flex-1">
+                    <h4
+                      className={`font-medium mb-1 ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}
+                    >
+                      {task.title}
+                    </h4>
+                    {task.description && (
+                      <p className="text-sm text-gray-500 mb-2 line-clamp-1">{task.description}</p>
+                    )}
+                    <div className="flex items-center gap-3 text-xs text-gray-500 flex-wrap">
+                      <div className="flex items-center gap-1">
+                        <User className="w-3 h-3" />
+                        <span>{task.assignedBy.name}</span>
+                      </div>
+                      <div className={`flex items-center gap-1 ${isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-red-500' : ''}`}>
+                        {isOverdue(task.dueDate) && task.status !== 'completed'
+                          ? <AlertCircle className="w-3 h-3" />
+                          : <Clock className="w-3 h-3" />}
+                        <span>{isoToDisplayLabel(task.dueDate)}</span>
+                      </div>
+                      {task.category && (
+                        <Badge variant="outline" className="text-xs">{task.category}</Badge>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            ))}
+            {visibleTasks.length > 8 && (
+              <p className="text-xs text-gray-400 text-center">
+                +{visibleTasks.length - 8} more — go to All Tasks
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Create Task Dialog */}
+      <Dialog open={showCreateTaskDialog} onOpenChange={setShowCreateTaskDialog}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Create New Task</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Task Name *</label>
+              <Input
+                placeholder="Enter task title..."
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && createTask()}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description</label>
+              <Textarea
+                placeholder="Provide details..."
+                value={newTaskDescription}
+                onChange={(e) => setNewTaskDescription(e.target.value)}
+                rows={3}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">When</label>
+              <HorizonPicker value={newTaskDueDate} onChange={setNewTaskDueDate} />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Priority</label>
+              <Select
+                value={newTaskPriority}
+                onValueChange={(v: Task['priority']) => setNewTaskPriority(v)}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="low">Low</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Category</label>
+              <Select value={newTaskCategory} onValueChange={setNewTaskCategory}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select category (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.length === 0 && (
+                    <SelectItem value="_none" disabled>
+                      No categories yet — add some in Settings
+                    </SelectItem>
+                  )}
+                  {categories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.name}>
+                      <div className="flex items-center gap-2">
+                        <div className={`w-3 h-3 ${cat.color} rounded-full`} />
+                        {cat.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex gap-3 pt-2">
+              <Button onClick={createTask} className="flex-1" disabled={!newTaskTitle.trim()}>
+                Create Task
+              </Button>
+              <Button variant="outline" onClick={() => setShowCreateTaskDialog(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -1,0 +1,122 @@
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { calendar, type CalendarEvent } from '@/lib/api';
+import { useMeetingStore } from '@/store/useMeetingStore';
+import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { supabase } from '@/lib/supabase';
+import type { Meeting } from '@/store/types';
+
+const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
+
+interface MeetingRule {
+  id: string;
+  name_pattern: string;
+  project_id: string;
+}
+
+interface CalendarSyncOptions {
+  getGoogleToken?: () => Promise<string | null>;
+}
+
+export function useCalendarSync(options: CalendarSyncOptions = {}) {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const { setMeetings, meetings, loadFromSupabase, assignProject } = useMeetingStore();
+  const { user } = useUserStore();
+  const { currentWorkspace } = useWorkspaceStore();
+
+  const hasSynced = useRef(false);
+  const getTokenRef = useRef(options.getGoogleToken);
+  getTokenRef.current = options.getGoogleToken;
+
+  // Apply saved rules to a list of meetings — exact title match (case-insensitive)
+  const applyRules = useCallback(async (mapped: Meeting[]) => {
+    const wsId = currentWorkspace()?.id;
+    if (!wsId || !user.id) return;
+
+    const { data, error: rulesError } = await supabase
+      .from('meeting_rules')
+      .select('id, name_pattern, project_id')
+      .eq('user_id', user.id)
+      .eq('workspace_id', wsId);
+
+    if (rulesError || !data?.length) return;
+
+    const rules = data as MeetingRule[];
+
+    for (const meeting of mapped) {
+      if (meeting.projectId) continue; // already assigned, skip
+      const match = rules.find(
+        (r) => r.name_pattern.toLowerCase() === meeting.title.toLowerCase()
+      );
+      if (match) {
+        await assignProject(meeting.id, match.project_id, user.id);
+      }
+    }
+  }, [user.id, currentWorkspace, assignProject]);
+
+  const sync = useCallback(async () => {
+    if (!getTokenRef.current) return;
+    if (isLoading) return;
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const token = await getTokenRef.current();
+      if (!token) {
+        setError('Google Calendar not connected. Enable Google in Settings.');
+        return;
+      }
+
+      const stored = localStorage.getItem(SELECTED_CALENDARS_KEY);
+      const calendarIds: string[] | undefined = stored
+        ? (JSON.parse(stored) as string[])
+        : undefined;
+
+      const { events } = await calendar.getEvents(token, 14, 7, calendarIds);
+      const mapped = events.map(calendarEventToMeeting);
+      setMeetings(mapped, user.id);
+      setLastSynced(new Date());
+
+      // Auto-apply rules after sync
+      await applyRules(mapped);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to sync calendar.';
+      console.error('[useCalendarSync]', err);
+      setError(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [setMeetings, user.id, applyRules, isLoading]);
+
+  useEffect(() => {
+    if (hasSynced.current) return;
+    hasSynced.current = true;
+
+    if (getTokenRef.current) {
+      void sync();
+    } else if (meetings.length === 0 && user.id) {
+      void loadFromSupabase(user.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sync]);
+
+  return { sync, isLoading, error, lastSynced };
+}
+
+function calendarEventToMeeting(event: CalendarEvent): Meeting {
+  return {
+    id: event.id,
+    title: event.title,
+    date: event.date,
+    time: event.time,
+    project: event.project,
+    projectColor: event.projectColor,
+    isPast: event.isPast,
+    attendees: event.attendees,
+    additionalAttendees: event.additionalAttendees,
+    rawStart: event.rawStart,
+  };
+}
