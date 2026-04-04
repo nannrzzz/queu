@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Plus, Calendar, MoreVertical, Bot, Trash2, Edit, Search, Filter, LayoutList, LayoutGrid, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Plus, Calendar, MoreVertical, Bot, Trash2, Edit, Search, Filter, List, LayoutGrid, AlertCircle, ChevronDown, ChevronUp, Zap, Copy, StickyNote, CheckSquare } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -8,6 +8,7 @@ import { Checkbox } from './ui/checkbox';
 import { Badge } from './ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import {
   DropdownMenu,
@@ -61,6 +62,11 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
   const [newTaskStatus, setNewTaskStatus] = useState<Task['status']>('not-started');
   const [newTaskPriority, setNewTaskPriority] = useState<Task['priority']>('medium');
   const [newTaskCategory, setNewTaskCategory] = useState('');
+  const [newTaskDescription, setNewTaskDescription] = useState('');
+  const [newTaskProject, setNewTaskProject] = useState('');
+  const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [fabOpen, setFabOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
 
   // Tasks scoped to active workspace
@@ -79,11 +85,11 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
   const completed = workspaceTasks.filter((t) => t.status === 'completed').length;
   const progress = workspaceTasks.length > 0 ? (completed / workspaceTasks.length) * 100 : 0;
 
-  // Load workspace members and categories
+  // Load workspace members, categories, and projects
   useEffect(() => {
     async function load() {
       const wsId = activeWorkspace?.id ?? 'default';
-      const [membersRes, categoriesRes] = await Promise.all([
+      const [membersRes, categoriesRes, projectsRes] = await Promise.all([
         supabase
           .from('workspace_members')
           .select('id, name, avatar')
@@ -94,9 +100,15 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
           .select('id, name, color')
           .eq('workspace_id', wsId)
           .order('name'),
+        supabase
+          .from('projects')
+          .select('id, name')
+          .eq('workspace_id', wsId)
+          .order('name'),
       ]);
       if (!membersRes.error) setMembers((membersRes.data ?? []) as WorkspaceMember[]);
       if (!categoriesRes.error) setCategories((categoriesRes.data ?? []) as Category[]);
+      if (!projectsRes.error) setProjects((projectsRes.data ?? []) as {id: string, name: string}[]);
     }
     void load();
   }, [activeWorkspace?.id]);
@@ -128,6 +140,7 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
       priority: editingTask.priority,
       status: editingTask.status,
       category: editingTask.category,
+      project: editingTask.project,
     }, user.id);
     toast.success('Task updated');
     setEditingTask(null);
@@ -138,6 +151,7 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
     void addTask(
       {
         title: newTaskTitle,
+        description: newTaskDescription || undefined,
         assignedBy: { name: user.name, avatar: user.avatar },
         assignee: selectedMember
           ? { name: selectedMember.name, avatar: selectedMember.avatar ?? '' }
@@ -146,16 +160,19 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
         priority: newTaskPriority,
         status: newTaskStatus,
         category: newTaskCategory || undefined,
+        project: newTaskProject || undefined,
         workspaceId: activeWorkspace?.id,
       },
       user.id,
       activeWorkspace?.id
     );
     setNewTaskTitle('');
+    setNewTaskDescription('');
     setNewTaskAssigneeId('');
     setNewTaskDueDate('');
     setNewTaskPriority('medium');
     setNewTaskCategory('');
+    setNewTaskProject('');
     setNewTaskStatus('not-started');
     setShowAddTask(false);
     toast.success('Task added');
@@ -184,20 +201,18 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
                 {workspaceTasks.length} tasks
               </p>
             </div>
-            <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg">
+            <div className="flex items-center bg-gray-100 rounded-lg p-1 gap-1">
               <button
                 onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded ${viewMode === 'list' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
-                title="List view"
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${viewMode === 'list' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
               >
-                <LayoutList className="w-4 h-4" />
+                <List className="w-4 h-4" /> List
               </button>
               <button
                 onClick={() => setViewMode('kanban')}
-                className={`p-1.5 rounded ${viewMode === 'kanban' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-400 hover:text-gray-600'}`}
-                title="Kanban view"
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${viewMode === 'kanban' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
               >
-                <LayoutGrid className="w-4 h-4" />
+                <LayoutGrid className="w-4 h-4" /> Board
               </button>
             </div>
             <Button variant="outline" size="sm" onClick={onAIHelp} className="rounded-full">
@@ -332,9 +347,15 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
               <div className="flex-1">
                 <div className="flex items-start justify-between mb-2">
                   <h3
-                    className={`font-medium ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}
+                    className={`font-medium flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}
+                    onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
                   >
                     {task.title}
+                    {task.description && (
+                      expandedTaskId === task.id
+                        ? <ChevronUp className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+                        : <ChevronDown className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+                    )}
                   </h3>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -377,7 +398,15 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
                   {task.category && (
                     <Badge variant="outline" className="text-xs">{task.category}</Badge>
                   )}
+                  {task.project && (
+                    <Badge variant="outline" className="text-xs text-blue-600 border-blue-200">{task.project}</Badge>
+                  )}
                 </div>
+                {expandedTaskId === task.id && task.description && (
+                  <div className="mt-2 pt-2 border-t border-gray-100 text-sm text-gray-600 whitespace-pre-wrap">
+                    {task.description}
+                  </div>
+                )}
               </div>
             </div>
           </Card>
@@ -386,15 +415,8 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
       </div>
       )}
 
-      {/* FAB + Dialog */}
+      {/* Add Task Dialog */}
       <Dialog open={showAddTask} onOpenChange={setShowAddTask}>
-        <Button
-          size="lg"
-          onClick={() => setShowAddTask(true)}
-          className="fixed bottom-6 right-6 w-14 h-14 rounded-full shadow-lg bg-primary hover:bg-primary/90"
-        >
-          <Plus className="w-6 h-6" />
-        </Button>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Add New Task</DialogTitle></DialogHeader>
           <div className="space-y-4">
@@ -405,6 +427,15 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAddTask()}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description</label>
+              <Textarea
+                placeholder="Add details (optional)..."
+                value={newTaskDescription}
+                onChange={(e) => setNewTaskDescription(e.target.value)}
+                rows={3}
               />
             </div>
             <div>
@@ -491,6 +522,18 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
                 </SelectContent>
               </Select>
             </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Project</label>
+              <Select value={newTaskProject} onValueChange={setNewTaskProject}>
+                <SelectTrigger><SelectValue placeholder="Assign to project (optional)" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none">No project</SelectItem>
+                  {projects.map((p) => (
+                    <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="flex gap-2 pt-4">
               <Button onClick={handleAddTask} className="flex-1" disabled={!newTaskTitle.trim()}>
                 Add Task
@@ -500,6 +543,49 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* FAB overlay */}
+      {fabOpen && (
+        <div className="fixed inset-0 z-40" onClick={() => setFabOpen(false)} />
+      )}
+
+      {/* FAB quick-action menu */}
+      {fabOpen && (
+        <div className="fixed bottom-24 right-6 flex flex-col gap-2 items-end z-50">
+          <button
+            onClick={() => { setFabOpen(false); toast('Brain Dump coming soon!'); }}
+            className="flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 border"
+          >
+            <Zap className="w-4 h-4 text-yellow-500" /> Brain Dump
+          </button>
+          <button
+            onClick={() => { window.dispatchEvent(new CustomEvent('navigate', { detail: 'notes' })); setFabOpen(false); }}
+            className="flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 border"
+          >
+            <Copy className="w-4 h-4 text-green-500" /> Quick Copy
+          </button>
+          <button
+            onClick={() => { window.dispatchEvent(new CustomEvent('navigate', { detail: 'notes' })); setFabOpen(false); }}
+            className="flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 border"
+          >
+            <StickyNote className="w-4 h-4 text-blue-500" /> New Note
+          </button>
+          <button
+            onClick={() => { setFabOpen(false); setShowAddTask(true); }}
+            className="flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 border"
+          >
+            <CheckSquare className="w-4 h-4 text-primary" /> New Task
+          </button>
+        </div>
+      )}
+
+      {/* FAB button */}
+      <button
+        onClick={() => setFabOpen(!fabOpen)}
+        className={`fixed bottom-6 right-6 w-14 h-14 rounded-full shadow-lg bg-primary hover:bg-primary/90 flex items-center justify-center z-50 transition-transform duration-200 ${fabOpen ? 'rotate-45' : ''}`}
+      >
+        <Plus className="w-6 h-6 text-white" />
+      </button>
 
       {/* Edit Task Dialog */}
       <Dialog open={!!editingTask} onOpenChange={(open) => { if (!open) setEditingTask(null); }}>
@@ -575,6 +661,21 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
                           {cat.name}
                         </div>
                       </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Project</label>
+                <Select
+                  value={editingTask.project ?? '_none'}
+                  onValueChange={(v) => setEditingTask({ ...editingTask, project: v === '_none' ? undefined : v })}
+                >
+                  <SelectTrigger><SelectValue placeholder="Assign to project (optional)" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">No project</SelectItem>
+                    {projects.map((p) => (
+                      <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

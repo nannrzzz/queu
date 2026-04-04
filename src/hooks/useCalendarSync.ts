@@ -107,7 +107,7 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
 }
 
 function calendarEventToMeeting(event: CalendarEvent): Meeting {
-  return {
+  const meeting: Meeting = {
     id: event.id,
     title: event.title,
     date: event.date,
@@ -119,4 +119,15 @@ function calendarEventToMeeting(event: CalendarEvent): Meeting {
     additionalAttendees: event.additionalAttendees,
     rawStart: event.rawStart,
   };
+
+  // Detect Zoom meeting from event location or description
+  const zoomUrlPattern = /https:\/\/[\w.]*zoom\.us\/j\/(\d+)/;
+  const textToSearch = `${(event as CalendarEvent & { location?: string }).location ?? ""} ${(event as CalendarEvent & { description?: string }).description ?? ""}`;
+  const zoomMatch = textToSearch.match(zoomUrlPattern);
+  if (zoomMatch) {
+    meeting.zoomMeetingId = zoomMatch[1];
+    meeting.zoomJoinUrl = zoomMatch[0];
+  }
+
+  return meeting;
 }

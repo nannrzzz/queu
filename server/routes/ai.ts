@@ -85,6 +85,57 @@ aiRouter.post('/extract-actions', async (req: Request<object, object, { text: st
   }
 });
 
+// POST /api/ai/debrief — processes meeting notes/transcript into structured debrief
+aiRouter.post('/debrief', async (req: Request<object, object, { meetingTitle: string; meetingDate: string; input: string }>, res: Response) => {
+  const { meetingTitle, meetingDate, input } = req.body;
+
+  if (!input?.trim()) {
+    res.status(400).json({ error: 'input is required' });
+    return;
+  }
+
+  try {
+    const openai = getOpenAI();
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'system',
+          content: `You are a meeting debrief assistant. Given meeting notes or a transcript, extract structured information.
+
+Return ONLY valid JSON with this exact structure:
+{
+  "topics": [{"id": "uuid", "title": "string", "summary": "string", "outcome": "string"}],
+  "broadSummary": "string",
+  "openLoops": [{"id": "uuid", "text": "string", "status": "open"}],
+  "actionItems": [{"id": "uuid", "text": "string", "status": "open"}]
+}
+
+Guidelines:
+- topics: each distinct subject discussed, with what was said and what was decided/concluded
+- broadSummary: 2-3 sentence high-level summary suitable for sharing with people not in the meeting
+- openLoops: questions raised or issues discussed where NO clear decision or resolution was reached
+- actionItems: clear next steps or tasks that were explicitly or implicitly assigned
+- Use short readable UUIDs like "t1", "t2", "l1", "l2", "a1", "a2" for ids
+- No commentary, no markdown, only the JSON object`,
+        },
+        {
+          role: 'user',
+          content: `Meeting: ${meetingTitle}\nDate: ${meetingDate}\n\nNotes/Transcript:\n${input}`,
+        },
+      ],
+      temperature: 0.3,
+    });
+
+    const raw = completion.choices[0]?.message?.content ?? '{}';
+    const parsed = JSON.parse(raw) as unknown;
+    res.json(parsed);
+  } catch (err) {
+    console.error('[ai/debrief]', err);
+    res.status(500).json({ error: 'AI debrief failed' });
+  }
+});
+
 function buildSystemPrompt(context?: ChatRequestBody['context']): string {
   let p = `You are Queu's AI meeting assistant. You help users prepare for and debrief meetings. Be concise and action-oriented.`;
   if (context?.project) p += `\n\nWorkspace: ${context.project}`;

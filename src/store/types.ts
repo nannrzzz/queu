@@ -16,6 +16,8 @@ export interface Meeting {
   isPast: boolean;
   rawStart?: string;
   projectId?: string; // FK to projects.id
+  zoomMeetingId?: string;
+  zoomJoinUrl?: string;
 }
 
 export interface Task {
@@ -53,4 +55,36 @@ export interface User {
   name: string;
   email: string;
   avatar: string;
+}
+
+export interface DebriefTopic {
+  id: string;
+  title: string;
+  summary: string;
+  outcome: string;
+}
+
+export interface DebriefLoop {
+  id: string;
+  text: string;
+  status: "open" | "ignored" | "task";
+}
+
+export interface DebriefActionItem {
+  id: string;
+  text: string;
+  status: "open" | "task";
+}
+
+export interface MeetingDebrief {
+  id: string;
+  meetingId: string;
+  userId: string;
+  workspaceId: string;
+  entryType: "notes" | "topics" | "ai";
+  rawInput?: string;
+  topics: DebriefTopic[];
+  broadSummary: string;
+  openLoops: DebriefLoop[];
+  actionItems: DebriefActionItem[];
 }

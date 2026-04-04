@@ -3,6 +3,23 @@ import { persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
 import type { Meeting } from './types';
 
+interface DbMeeting {
+  id: string;
+  user_id: string;
+  title: string;
+  date_label: string | null;
+  time_label: string | null;
+  raw_start: string | null;
+  project: string | null;
+  project_color: string | null;
+  is_past: boolean | null;
+  attendees: Meeting['attendees'] | null;
+  additional_attendees: number | null;
+  project_id: string | null;
+  zoom_meeting_id: string | null;
+  zoom_join_url: string | null;
+}
+
 interface MeetingStore {
   meetings: Meeting[];
   addMeeting: (meeting: Omit<Meeting, 'id'>) => void;
@@ -67,18 +84,20 @@ export const useMeetingStore = create<MeetingStore>()(
 
         if (!data || data.length === 0) return;
 
-        const meetings: Meeting[] = data.map((row) => ({
-          id: row.id as string,
-          title: row.title as string,
-          date: (row.date_label ?? '') as string,
-          time: (row.time_label ?? '') as string,
-          project: (row.project ?? 'Calendar') as string,
-          projectColor: (row.project_color ?? 'bg-blue-500') as string,
-          isPast: (row.is_past ?? false) as boolean,
-          attendees: (row.attendees as Meeting['attendees']) ?? [],
-          additionalAttendees: row.additional_attendees as number | undefined,
-          rawStart: row.raw_start as string | undefined,
-          projectId: (row.project_id as string | null) ?? undefined,
+        const meetings: Meeting[] = (data as DbMeeting[]).map((row) => ({
+          id: row.id,
+          title: row.title,
+          date: row.date_label ?? '',
+          time: row.time_label ?? '',
+          project: row.project ?? 'Calendar',
+          projectColor: row.project_color ?? 'bg-blue-500',
+          isPast: row.is_past ?? false,
+          attendees: row.attendees ?? [],
+          additionalAttendees: row.additional_attendees ?? undefined,
+          rawStart: row.raw_start ?? undefined,
+          projectId: row.project_id ?? undefined,
+          zoomMeetingId: row.zoom_meeting_id ?? undefined,
+          zoomJoinUrl: row.zoom_join_url ?? undefined,
         }));
 
         set({ meetings });
@@ -104,6 +123,8 @@ async function upsertMeetingsToSupabase(meetings: Meeting[], userId: string) {
     attendees: m.attendees,
     additional_attendees: m.additionalAttendees ?? null,
     project_id: m.projectId ?? null,
+    zoom_meeting_id: m.zoomMeetingId ?? null,
+    zoom_join_url: m.zoomJoinUrl ?? null,
     updated_at: new Date().toISOString(),
   }));
 

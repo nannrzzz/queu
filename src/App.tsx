@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useTheme } from 'next-themes';
+import { Sun, Moon } from 'lucide-react';
 import { useAuth, useUser, useSession } from '@clerk/clerk-react';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceSwitcher } from './components/WorkspaceSwitcher';
@@ -10,18 +12,20 @@ import { FriendsManager } from './components/FriendsManager';
 import { Settings } from './components/Settings';
 import { ProjectsView } from './components/ProjectsView';
 import { NotesView } from './components/NotesView';
+import { DebriefView } from './components/DebriefView';
 import { Onboarding } from './components/Onboarding';
 import { AuthGate } from './components/AuthGate';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
+import { useMeetingStore } from './store/useMeetingStore';
 import { useCalendarSync } from './hooks/useCalendarSync';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
 type Screen =
   | 'home' | 'friends' | 'tasks' | 'projects' | 'notes'
-  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot';
+  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief';
 
 interface AppShellProps {
   getGoogleToken?: () => Promise<string | null>;
@@ -30,8 +34,10 @@ interface AppShellProps {
 export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [selectedMeetingId, setSelectedMeetingId] = useState('');
+  const { theme, setTheme } = useTheme();
 
   const { workspaces } = useWorkspaceStore();
+  const { getMeeting } = useMeetingStore();
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
     useCalendarSync({ getGoogleToken });
@@ -48,7 +54,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   const handleMeetingSelect = (id: string) => {
     setSelectedMeetingId(id);
-    setCurrentScreen('pre-meeting');
+    const meeting = getMeeting(id);
+    setCurrentScreen(meeting?.isPast ? 'debrief' : 'pre-meeting');
   };
   const handleBackToHome = () => {
     setCurrentScreen('home');
@@ -77,6 +84,13 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         return <ProjectAIChatbot onBack={handleBackToHome} />;
       case 'settings':
         return <Settings getGoogleToken={getGoogleToken} />;
+      case 'debrief':
+        return (
+          <DebriefView
+            meetingId={selectedMeetingId}
+            onBack={handleBackToHome}
+          />
+        );
       case 'pre-meeting':
         return (
           <PreMeetingTab
@@ -127,6 +141,13 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
                   {calendarLabel}
                 </button>
               )}
+              <button
+                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                title="Toggle theme"
+                className="text-gray-400 hover:text-gray-600 transition-colors"
+              >
+                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
             </div>
           </div>
         </div>

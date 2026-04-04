@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Users, Plus, ChevronRight, Clock, User, Globe, Building, AlertCircle } from 'lucide-react';
+import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, Globe, Building, AlertCircle } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -45,7 +45,10 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const [newTaskDueDate, setNewTaskDueDate] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<Task['priority']>('medium');
   const [newTaskCategory, setNewTaskCategory] = useState('');
+  const [newTaskProject, setNewTaskProject] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
+  const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
   const { getUpcoming, getPast } = useMeetingStore();
   const { tasks, addTask, toggleTaskStatus } = useTaskStore();
@@ -53,22 +56,18 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
 
-  // Load categories for the active workspace
+  // Load categories and projects for the active workspace
   useEffect(() => {
-    async function loadCategories() {
+    async function loadCategoriesAndProjects() {
       const wsId = activeWorkspace?.id ?? 'default';
-      const { data, error } = await supabase
-        .from('categories')
-        .select('id, name, color')
-        .eq('workspace_id', wsId)
-        .order('name');
-      if (error) {
-        console.error('[HomeFeed] loadCategories:', error);
-        return;
-      }
-      setCategories((data ?? []) as Category[]);
+      const [catRes, projRes] = await Promise.all([
+        supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
+        supabase.from('projects').select('id, name').eq('workspace_id', wsId).order('name'),
+      ]);
+      if (!catRes.error) setCategories((catRes.data ?? []) as Category[]);
+      if (!projRes.error) setProjects((projRes.data ?? []) as {id: string, name: string}[]);
     }
-    void loadCategories();
+    void loadCategoriesAndProjects();
   }, [activeWorkspace?.id]);
 
   const allMeetings = viewMode === 'upcoming' ? getUpcoming() : getPast();
@@ -99,6 +98,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
         priority: newTaskPriority,
         status: 'not-started',
         category: newTaskCategory || undefined,
+        project: newTaskProject || undefined,
         workspaceId: activeWorkspace?.id,
       },
       user.id,
@@ -109,6 +109,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
     setNewTaskDueDate('');
     setNewTaskPriority('medium');
     setNewTaskCategory('');
+    setNewTaskProject('');
     setShowCreateTaskDialog(false);
   };
 
@@ -184,7 +185,13 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
-                    <h3 className="font-medium text-gray-900 mb-2">{meeting.title}</h3>
+                    <div className="flex items-center gap-2 mb-2">
+                      <h3 className="font-medium text-gray-900">{meeting.title}</h3>
+                      {meeting.isPast
+                        ? <Badge className="text-xs bg-purple-100 text-purple-700 border-0">Debrief</Badge>
+                        : <Badge className="text-xs bg-blue-100 text-blue-700 border-0">Prep</Badge>
+                      }
+                    </div>
                     <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
                       <div className="flex items-center gap-1">
                         <Calendar className="w-4 h-4" />
@@ -249,12 +256,18 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                   />
                   <div className="flex-1">
                     <h4
-                      className={`font-medium mb-1 ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}
+                      className={`font-medium mb-1 flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}
+                      onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
                     >
                       {task.title}
+                      {task.description && (
+                        expandedTaskId === task.id
+                          ? <ChevronUp className="w-3 h-3 text-gray-400 flex-shrink-0" />
+                          : <ChevronDown className="w-3 h-3 text-gray-400 flex-shrink-0" />
+                      )}
                     </h4>
-                    {task.description && (
-                      <p className="text-sm text-gray-500 mb-2 line-clamp-1">{task.description}</p>
+                    {expandedTaskId === task.id && task.description && (
+                      <p className="text-sm text-gray-500 mb-2 whitespace-pre-wrap">{task.description}</p>
                     )}
                     <div className="flex items-center gap-3 text-xs text-gray-500 flex-wrap">
                       <div className="flex items-center gap-1">
@@ -346,6 +359,20 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                         {cat.name}
                       </div>
                     </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Project</label>
+              <Select value={newTaskProject} onValueChange={setNewTaskProject}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Assign to project (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none">No project</SelectItem>
+                  {projects.map((p) => (
+                    <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

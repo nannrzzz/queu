@@ -83,3 +83,41 @@ export const ai = {
       { text }
     ),
 };
+
+// ─── Zoom integration ─────────────────────────────────────────────────────────
+
+export const zoom = {
+  getStatus: async (userId: string): Promise<{ connected: boolean; displayName?: string; email?: string }> => {
+    const res = await fetch(`/api/zoom/status?userId=${encodeURIComponent(userId)}`);
+    return res.json() as Promise<{ connected: boolean; displayName?: string; email?: string }>;
+  },
+  disconnect: async (userId: string): Promise<{ success: boolean }> => {
+    const res = await fetch('/api/zoom/disconnect', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    });
+    return res.json() as Promise<{ success: boolean }>;
+  },
+  getConnectUrl: (userId: string) =>
+    `/api/zoom/connect?state=${encodeURIComponent(userId)}`,
+};
+
+// ─── AI Debrief ───────────────────────────────────────────────────────────────
+
+export interface DebriefAIResult {
+  topics: Array<{ id: string; title: string; summary: string; outcome: string }>;
+  broadSummary: string;
+  openLoops: Array<{ id: string; text: string; status: string }>;
+  actionItems: Array<{ id: string; text: string; status: string }>;
+}
+
+export async function aiDebrief(meetingTitle: string, meetingDate: string, input: string): Promise<DebriefAIResult> {
+  const res = await fetch('/api/ai/debrief', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ meetingTitle, meetingDate, input }),
+  });
+  if (!res.ok) throw new Error('AI debrief failed');
+  return res.json() as Promise<DebriefAIResult>;
+}

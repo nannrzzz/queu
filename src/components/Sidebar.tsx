@@ -89,8 +89,9 @@ export function Sidebar({ currentScreen, onNavigate }: SidebarProps) {
               <Button
                 key={item.id}
                 variant={isActive ? 'default' : 'ghost'}
+                title={item.label}
                 className={`w-full justify-start gap-3 h-11 ${
-                  isActive ? 'bg-primary text-primary-foreground' : 'text-gray-700 hover:bg-gray-100'
+                  isActive ? 'bg-primary/10 text-primary font-semibold' : 'text-gray-700 hover:bg-gray-100'
                 }`}
                 onClick={() => onNavigate(item.id)}
               >

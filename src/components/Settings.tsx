@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check } from 'lucide-react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import { calendar, type CalendarListItem, type CalendarEvent } from '@/lib/api';
+import { calendar, zoom, type CalendarListItem, type CalendarEvent } from '@/lib/api';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -225,6 +225,102 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
   );
 }
 
+// ─── Integrations Tab ─────────────────────────────────────────────────────────
+
+function IntegrationsTab() {
+  const { user } = useUserStore();
+  const [zoomStatus, setZoomStatus] = useState<{ connected: boolean; displayName?: string; email?: string }>({ connected: false });
+  const [loadingStatus, setLoadingStatus] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+
+  useEffect(() => {
+    if (!user.id) return;
+    setLoadingStatus(true);
+    zoom.getStatus(user.id)
+      .then((status) => setZoomStatus(status))
+      .catch(() => setZoomStatus({ connected: false }))
+      .finally(() => setLoadingStatus(false));
+  }, [user.id]);
+
+  async function handleConnect() {
+    const url = zoom.getConnectUrl(user.id);
+    try {
+      window.location.href = url;
+    } catch {
+      toast.error('Zoom integration not configured yet.');
+    }
+  }
+
+  async function handleDisconnect() {
+    setDisconnecting(true);
+    try {
+      await zoom.disconnect(user.id);
+      setZoomStatus({ connected: false });
+      toast.success('Zoom disconnected');
+    } catch {
+      toast.error('Failed to disconnect Zoom');
+    } finally {
+      setDisconnecting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6 max-w-lg">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">Integrations</h2>
+        <p className="text-sm text-gray-600">Connect third-party services to enhance your meeting workflow</p>
+      </div>
+
+      <Card className="p-6">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 bg-blue-500 rounded-lg flex items-center justify-center flex-shrink-0">
+              <Video className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-medium text-gray-900">Zoom</h3>
+                {loadingStatus ? (
+                  <span className="text-xs text-gray-400">Checking…</span>
+                ) : zoomStatus.connected ? (
+                  <Badge variant="secondary" className="bg-green-100 text-green-700 text-xs">Connected</Badge>
+                ) : null}
+              </div>
+              {zoomStatus.connected ? (
+                <div className="text-sm text-gray-500 mt-0.5">
+                  {zoomStatus.displayName && <span>{zoomStatus.displayName}</span>}
+                  {zoomStatus.displayName && zoomStatus.email && <span> · </span>}
+                  {zoomStatus.email && <span>{zoomStatus.email}</span>}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500 mt-0.5">
+                  Connect Zoom to pull meeting transcripts for AI-powered debriefs.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex-shrink-0">
+            {zoomStatus.connected ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDisconnect}
+                disabled={disconnecting}
+              >
+                {disconnecting ? 'Disconnecting…' : 'Disconnect'}
+              </Button>
+            ) : (
+              <Button size="sm" onClick={handleConnect} disabled={loadingStatus}>
+                Connect Zoom
+              </Button>
+            )}
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 // ─── Main Settings ────────────────────────────────────────────────────────────
 
 interface SettingsProps {
@@ -383,11 +479,12 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       </div>
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-5 max-w-xl">
+        <TabsList className="grid w-full grid-cols-6 max-w-2xl">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           <TabsTrigger value="projects">Projects</TabsTrigger>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
+          <TabsTrigger value="integrations">Integrations</TabsTrigger>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
         </TabsList>
 
@@ -527,6 +624,11 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         {/* ─── Calendar Tab ───────────────────────────────────────────────── */}
         <TabsContent value="calendar" className="space-y-6">
           <CalendarTab getGoogleToken={getGoogleToken} />
+        </TabsContent>
+
+        {/* ─── Integrations Tab ───────────────────────────────────────────── */}
+        <TabsContent value="integrations" className="space-y-6">
+          <IntegrationsTab />
         </TabsContent>
 
         {/* ─── Workspace Tab ──────────────────────────────────────────────── */}
