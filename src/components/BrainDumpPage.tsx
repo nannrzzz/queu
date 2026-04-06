@@ -1,0 +1,381 @@
+import { useEffect, useState } from 'react';
+import {
+  Zap, CheckSquare, StickyNote, ChevronDown, ChevronUp,
+  Loader2, Check, Trash2, Edit2, X,
+} from 'lucide-react';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Badge } from './ui/badge';
+import { Input } from './ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { HorizonPicker } from './HorizonPicker';
+import { useBrainDumpStore } from '@/store/useBrainDumpStore';
+import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { type BrainDumpItem } from '@/lib/api';
+import { toast } from 'sonner';
+import { isoToDisplayLabel } from '@/lib/horizons';
+
+export function BrainDumpPage() {
+  const { sessions, isLoading, loadPending, updateItem, commitItem, deleteItem } = useBrainDumpStore();
+  const { user } = useUserStore();
+  const { workspaces, currentWorkspace } = useWorkspaceStore();
+  const [expandedTranscripts, setExpandedTranscripts] = useState<Set<string>>(new Set());
+  const [committingIds, setCommittingIds] = useState<Set<string>>(new Set());
+  const [committingAll, setCommittingAll] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user.id) void loadPending(user.id);
+  }, [user.id, loadPending]);
+
+  const toggleTranscript = (sessionId: string) => {
+    setExpandedTranscripts((prev) => {
+      const next = new Set(prev);
+      next.has(sessionId) ? next.delete(sessionId) : next.add(sessionId);
+      return next;
+    });
+  };
+
+  const handleCommit = async (itemId: string) => {
+    setCommittingIds((s) => new Set(s).add(itemId));
+    try {
+      await commitItem(itemId, user.id);
+      toast.success('Saved!');
+    } catch {
+      toast.error('Failed to save item');
+    } finally {
+      setCommittingIds((s) => { const n = new Set(s); n.delete(itemId); return n; });
+    }
+  };
+
+  const handleCommitAll = async () => {
+    const allPending = sessions.flatMap((s) => s.brain_dump_items.filter((i) => !i.committed));
+    if (!allPending.length) return;
+    setCommittingAll(true);
+    try {
+      for (const item of allPending) {
+        await commitItem(item.id, user.id);
+      }
+      toast.success(`Saved ${allPending.length} item${allPending.length !== 1 ? 's' : ''}!`);
+    } catch {
+      toast.error('Some items failed to save');
+    } finally {
+      setCommittingAll(false);
+    }
+  };
+
+  const handleDelete = async (itemId: string) => {
+    await deleteItem(itemId);
+    toast('Item removed');
+  };
+
+  const allPendingItems = sessions.flatMap((s) => s.brain_dump_items.filter((i) => !i.committed));
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-6 h-6 text-primary animate-spin" />
+      </div>
+    );
+  }
+
+  if (sessions.length === 0) {
+    return (
+      <div className="p-6 max-w-3xl mx-auto flex flex-col items-center justify-center py-24 text-center">
+        <div className="w-16 h-16 rounded-full bg-yellow-500/10 flex items-center justify-center mb-4">
+          <Zap className="w-8 h-8 text-yellow-500" />
+        </div>
+        <h2 className="text-xl font-semibold text-foreground mb-2">No pending brain dumps</h2>
+        <p className="text-muted-foreground text-sm max-w-xs">
+          Hit the <span className="font-medium text-foreground">+</span> button anywhere in the app to start a Brain Dump.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 max-w-3xl mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+            <Zap className="w-6 h-6 text-yellow-500" />
+            Brain Dump
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            {allPendingItems.length} item{allPendingItems.length !== 1 ? 's' : ''} waiting to be committed
+          </p>
+        </div>
+        {allPendingItems.length > 1 && (
+          <Button onClick={handleCommitAll} disabled={committingAll}>
+            {committingAll
+              ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</>
+              : <><Check className="w-4 h-4 mr-2" />Commit All</>
+            }
+          </Button>
+        )}
+      </div>
+
+      {/* Sessions */}
+      <div className="space-y-8">
+        {sessions.map((session) => {
+          const pending = session.brain_dump_items.filter((i) => !i.committed);
+          if (!pending.length) return null;
+
+          const transcriptExpanded = expandedTranscripts.has(session.id);
+          const tasks = pending.filter((i) => i.type === 'task');
+          const notes = pending.filter((i) => i.type === 'note');
+
+          return (
+            <div key={session.id}>
+              {/* Transcript toggle */}
+              <button
+                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-4 w-full text-left"
+                onClick={() => toggleTranscript(session.id)}
+              >
+                {transcriptExpanded
+                  ? <ChevronUp className="w-4 h-4 flex-shrink-0" />
+                  : <ChevronDown className="w-4 h-4 flex-shrink-0" />}
+                <span className="font-medium">Transcript</span>
+                <span className="text-xs text-muted-foreground/60 ml-auto">
+                  {new Date(session.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                </span>
+              </button>
+              {transcriptExpanded && (
+                <div className="mb-5 p-4 bg-muted/30 rounded-xl border border-border/50 text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
+                  {session.transcript}
+                </div>
+              )}
+
+              {/* Tasks */}
+              {tasks.length > 0 && (
+                <div className="mb-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <CheckSquare className="w-4 h-4 text-primary" />
+                    <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">Tasks</h3>
+                    <span className="text-xs text-muted-foreground/60 bg-muted px-2 py-0.5 rounded-full">{tasks.length}</span>
+                  </div>
+                  <div className="space-y-3">
+                    {tasks.map((item) => (
+                      <BrainDumpItemCard
+                        key={item.id}
+                        item={item}
+                        workspaces={workspaces}
+                        defaultWorkspaceId={currentWorkspace()?.id ?? ''}
+                        isCommitting={committingIds.has(item.id)}
+                        isEditing={editingId === item.id}
+                        onEdit={() => setEditingId(editingId === item.id ? null : item.id)}
+                        onCommit={() => void handleCommit(item.id)}
+                        onDelete={() => void handleDelete(item.id)}
+                        onUpdate={(updates) => void updateItem(item.id, updates)}
+                        onEditDone={() => setEditingId(null)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Notes */}
+              {notes.length > 0 && (
+                <div>
+                  <div className="flex items-center gap-2 mb-3">
+                    <StickyNote className="w-4 h-4 text-blue-400" />
+                    <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">Notes</h3>
+                    <span className="text-xs text-muted-foreground/60 bg-muted px-2 py-0.5 rounded-full">{notes.length}</span>
+                  </div>
+                  <div className="space-y-3">
+                    {notes.map((item) => (
+                      <BrainDumpItemCard
+                        key={item.id}
+                        item={item}
+                        workspaces={workspaces}
+                        defaultWorkspaceId={currentWorkspace()?.id ?? ''}
+                        isCommitting={committingIds.has(item.id)}
+                        isEditing={editingId === item.id}
+                        onEdit={() => setEditingId(editingId === item.id ? null : item.id)}
+                        onCommit={() => void handleCommit(item.id)}
+                        onDelete={() => void handleDelete(item.id)}
+                        onUpdate={(updates) => void updateItem(item.id, updates)}
+                        onEditDone={() => setEditingId(null)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── Item card ────────────────────────────────────────────────────────────────
+
+interface ItemCardProps {
+  item: BrainDumpItem;
+  workspaces: { id: string; name: string }[];
+  defaultWorkspaceId: string;
+  isCommitting: boolean;
+  isEditing: boolean;
+  onEdit: () => void;
+  onEditDone: () => void;
+  onCommit: () => void;
+  onDelete: () => void;
+  onUpdate: (updates: Partial<BrainDumpItem>) => void;
+}
+
+function BrainDumpItemCard({
+  item, workspaces, defaultWorkspaceId, isCommitting,
+  isEditing, onEdit, onEditDone, onCommit, onDelete, onUpdate,
+}: ItemCardProps) {
+  const [localTitle, setLocalTitle] = useState(item.title);
+  const [localDesc, setLocalDesc] = useState(item.description ?? '');
+
+  const priorityColors: Record<string, string> = {
+    high: 'bg-red-500/10 text-red-400 border-red-500/20',
+    medium: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
+    low: 'bg-green-500/10 text-green-400 border-green-500/20',
+  };
+
+  const handleSaveEdit = () => {
+    onUpdate({ title: localTitle, description: localDesc });
+    onEditDone();
+  };
+
+  return (
+    <Card className={`p-4 border-l-4 ${item.type === 'task' ? 'border-l-primary' : 'border-l-blue-400'}`}>
+      {isEditing ? (
+        <div className="space-y-3">
+          {/* Type toggle */}
+          <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg w-fit">
+            <button
+              onClick={() => onUpdate({ type: 'task' })}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${item.type === 'task' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground'}`}
+            >
+              <CheckSquare className="w-3 h-3" />Task
+            </button>
+            <button
+              onClick={() => onUpdate({ type: 'note' })}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${item.type === 'note' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground'}`}
+            >
+              <StickyNote className="w-3 h-3" />Note
+            </button>
+          </div>
+
+          <Input
+            value={localTitle}
+            onChange={(e) => setLocalTitle(e.target.value)}
+            placeholder="Title"
+            className="text-sm"
+            autoFocus
+          />
+
+          <Input
+            value={localDesc}
+            onChange={(e) => setLocalDesc(e.target.value)}
+            placeholder="Description (optional)"
+            className="text-sm"
+          />
+
+          {item.type === 'task' && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Priority</label>
+                <Select
+                  value={item.priority ?? 'medium'}
+                  onValueChange={(v: BrainDumpItem['priority']) => onUpdate({ priority: v })}
+                >
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">Low</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Due</label>
+                <HorizonPicker
+                  value={item.due_date ?? ''}
+                  onChange={(v) => onUpdate({ due_date: v || null })}
+                />
+              </div>
+            </div>
+          )}
+
+          {workspaces.length > 1 && (
+            <div>
+              <label className="text-xs text-muted-foreground mb-1 block">Workspace</label>
+              <Select
+                value={item.workspace_id || defaultWorkspaceId}
+                onValueChange={(v) => onUpdate({ workspace_id: v })}
+              >
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {workspaces.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <Button size="sm" onClick={handleSaveEdit} className="h-7 text-xs">Save</Button>
+            <Button size="sm" variant="ghost" onClick={onEditDone} className="h-7 text-xs">Cancel</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-foreground text-sm">{item.title}</p>
+            {item.description && (
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{item.description}</p>
+            )}
+            {item.type === 'task' && (
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                {item.priority && (
+                  <Badge variant="outline" className={`text-xs border ${priorityColors[item.priority]}`}>
+                    {item.priority}
+                  </Badge>
+                )}
+                {item.due_date && (
+                  <span className="text-xs text-muted-foreground">{isoToDisplayLabel(item.due_date)}</span>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <button
+              onClick={onEdit}
+              className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground hover:bg-muted transition-colors"
+              title="Edit"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={onDelete}
+              className="p-1.5 rounded text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-colors"
+              title="Discard"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+            <Button
+              size="sm"
+              className="h-7 px-3 text-xs ml-1"
+              onClick={onCommit}
+              disabled={isCommitting}
+            >
+              {isCommitting
+                ? <Loader2 className="w-3 h-3 animate-spin" />
+                : <><Check className="w-3 h-3 mr-1" />Save</>
+              }
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}

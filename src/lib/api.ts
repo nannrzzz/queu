@@ -103,6 +103,76 @@ export const zoom = {
     `/api/zoom/connect?state=${encodeURIComponent(userId)}`,
 };
 
+// ─── Brain Dump ──────────────────────────────────────────────────────────────
+
+export interface BrainDumpItem {
+  id: string;
+  session_id: string;
+  user_id: string;
+  type: 'task' | 'note';
+  title: string;
+  description: string | null;
+  priority: 'low' | 'medium' | 'high';
+  due_date: string | null;
+  workspace_id: string;
+  committed: boolean;
+}
+
+export interface BrainDumpSession {
+  id: string;
+  user_id: string;
+  workspace_id: string;
+  transcript: string;
+  status: 'pending' | 'committed';
+  created_at: string;
+  brain_dump_items: BrainDumpItem[];
+}
+
+export const brainDump = {
+  transcribe: async (audioBlob: Blob): Promise<{ transcript: string }> => {
+    const form = new FormData();
+    form.append('audio', audioBlob, 'audio.webm');
+    const res = await fetch('/api/brain-dump/transcribe', { method: 'POST', body: form });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Transcription failed' }));
+      throw new Error((err as { error?: string }).error ?? 'Transcription failed');
+    }
+    return res.json() as Promise<{ transcript: string }>;
+  },
+
+  extract: (transcript: string, workspaceId: string) =>
+    post<{ items: Omit<BrainDumpItem, 'id' | 'session_id' | 'user_id' | 'committed'>[] }>(
+      '/brain-dump/extract',
+      { transcript, workspaceId }
+    ),
+
+  saveSession: (payload: {
+    userId: string;
+    workspaceId: string;
+    transcript: string;
+    items: Omit<BrainDumpItem, 'id' | 'session_id' | 'user_id' | 'committed'>[];
+  }) => post<{ sessionId: string }>('/brain-dump/session', payload),
+
+  getPending: async (userId: string): Promise<{ sessions: BrainDumpSession[] }> => {
+    const res = await fetch(`/api/brain-dump/pending?userId=${encodeURIComponent(userId)}`);
+    if (!res.ok) throw new Error('Failed to load pending dumps');
+    return res.json() as Promise<{ sessions: BrainDumpSession[] }>;
+  },
+
+  updateItem: (itemId: string, updates: Partial<BrainDumpItem>) =>
+    fetch(`/api/brain-dump/item/${itemId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    }).then((r) => r.json()),
+
+  commitItem: (itemId: string, userId: string) =>
+    post<{ ok: boolean }>('/brain-dump/commit', { itemId, userId }),
+
+  deleteItem: (itemId: string) =>
+    fetch(`/api/brain-dump/item/${itemId}`, { method: 'DELETE' }).then((r) => r.json()),
+};
+
 // ─── AI Debrief ───────────────────────────────────────────────────────────────
 
 export interface DebriefAIResult {

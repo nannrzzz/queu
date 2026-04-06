@@ -41,9 +41,10 @@ interface Category {
 interface GroupTodoListProps {
   onBack: () => void;
   onAIHelp: () => void;
+  onBrainDump?: () => void;
 }
 
-export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
+export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListProps) {
   const { tasks, addTask, updateTask, toggleTaskStatus, deleteTask } = useTaskStore();
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
@@ -559,7 +560,7 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
       {fabOpen && (
         <div className="fixed bottom-24 right-6 flex flex-col gap-2 items-end z-50">
           <button
-            onClick={() => { setFabOpen(false); toast('Brain Dump coming soon!'); }}
+            onClick={() => { setFabOpen(false); onBrainDump?.(); }}
             className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
           >
             <Zap className="w-4 h-4 text-yellow-500" /> Brain Dump

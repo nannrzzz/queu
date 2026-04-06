@@ -15,17 +15,20 @@ import { NotesView } from './components/NotesView';
 import { DebriefView } from './components/DebriefView';
 import { Onboarding } from './components/Onboarding';
 import { AuthGate } from './components/AuthGate';
+import { BrainDumpCapture } from './components/BrainDumpCapture';
+import { BrainDumpPage } from './components/BrainDumpPage';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
 import { useMeetingStore } from './store/useMeetingStore';
+import { useBrainDumpStore } from './store/useBrainDumpStore';
 import { useCalendarSync } from './hooks/useCalendarSync';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
 type Screen =
   | 'home' | 'friends' | 'tasks' | 'projects' | 'notes'
-  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief';
+  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump';
 
 interface AppShellProps {
   getGoogleToken?: () => Promise<string | null>;
@@ -34,7 +37,9 @@ interface AppShellProps {
 export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [selectedMeetingId, setSelectedMeetingId] = useState('');
+  const [showBrainDumpCapture, setShowBrainDumpCapture] = useState(false);
   const { theme, setTheme } = useTheme();
+  const { pendingCount } = useBrainDumpStore();
 
   const { workspaces } = useWorkspaceStore();
   const { getMeeting } = useMeetingStore();
@@ -50,6 +55,13 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     };
     window.addEventListener('navigate', handler);
     return () => window.removeEventListener('navigate', handler);
+  }, []);
+
+  // Listen for global brain-dump open event (from any FAB)
+  useEffect(() => {
+    const handler = () => setShowBrainDumpCapture(true);
+    window.addEventListener('open-brain-dump', handler);
+    return () => window.removeEventListener('open-brain-dump', handler);
   }, []);
 
   const handleMeetingSelect = (id: string) => {
@@ -75,7 +87,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'friends':
         return <FriendsManager />;
       case 'tasks':
-        return <GroupTodoList onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} />;
+        return <GroupTodoList onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} onBrainDump={() => setShowBrainDumpCapture(true)} />;
       case 'projects':
         return <ProjectsView onMeetingSelect={handleMeetingSelect} />;
       case 'notes':
@@ -84,6 +96,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         return <ProjectAIChatbot onBack={handleBackToHome} />;
       case 'settings':
         return <Settings getGoogleToken={getGoogleToken} />;
+      case 'brain-dump':
+        return <BrainDumpPage />;
       case 'debrief':
         return (
           <DebriefView
@@ -104,6 +118,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
           <GroupTodoList
             onBack={() => setCurrentScreen('pre-meeting')}
             onAIHelp={() => setCurrentScreen('ai-chatbot')}
+            onBrainDump={() => setShowBrainDumpCapture(true)}
           />
         );
       case 'ai-chatbot':
@@ -120,7 +135,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   return (
     <div className="flex h-screen bg-background">
-      <Sidebar currentScreen={currentScreen} onNavigate={handleNavigate} />
+      <Sidebar currentScreen={currentScreen} onNavigate={handleNavigate} brainDumpPendingCount={pendingCount} />
       <div className="flex-1 flex flex-col overflow-hidden">
         <div className="bg-background border-b border-border p-4">
           <div className="flex items-center justify-between">
@@ -153,6 +168,12 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         </div>
         <div className="flex-1 overflow-auto">{renderContent()}</div>
       </div>
+
+      <BrainDumpCapture
+        open={showBrainDumpCapture}
+        onClose={() => setShowBrainDumpCapture(false)}
+        onComplete={() => { setShowBrainDumpCapture(false); setCurrentScreen('brain-dump'); }}
+      />
     </div>
   );
 }

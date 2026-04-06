@@ -3,20 +3,22 @@ import { createClient } from "@supabase/supabase-js";
 
 const router = Router();
 
-const ZOOM_CLIENT_ID = process.env.ZOOM_CLIENT_ID;
-const ZOOM_CLIENT_SECRET = process.env.ZOOM_CLIENT_SECRET;
-const ZOOM_REDIRECT_URI =
-  process.env.ZOOM_REDIRECT_URI ||
-  "http://localhost:3001/api/zoom/callback";
+// Lazy getters — read env at call time, not at module load time (ESM hoisting)
+const getZoomClientId = () => process.env.ZOOM_CLIENT_ID;
+const getZoomClientSecret = () => process.env.ZOOM_CLIENT_SECRET;
+const getZoomRedirectUri = () =>
+  process.env.ZOOM_REDIRECT_URI ?? "http://localhost:3001/api/zoom/callback";
 
-const supabase = createClient(
-  process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "",
-  process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ""
-);
+function getSupabase() {
+  return createClient(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "",
+    process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ""
+  );
+}
 
 // GET /api/zoom/connect — redirects to Zoom OAuth consent
 router.get("/connect", (req: Request, res: Response) => {
-  if (!ZOOM_CLIENT_ID) {
+  if (!getZoomClientId()) {
     res.status(503).json({
       error: "Zoom integration not configured. Add ZOOM_CLIENT_ID and ZOOM_CLIENT_SECRET to .env.local",
     });
@@ -24,8 +26,8 @@ router.get("/connect", (req: Request, res: Response) => {
   }
   const params = new URLSearchParams({
     response_type: "code",
-    client_id: ZOOM_CLIENT_ID,
-    redirect_uri: ZOOM_REDIRECT_URI,
+    client_id: getZoomClientId()!,
+    redirect_uri: getZoomRedirectUri(),
   });
   res.redirect(`https://zoom.us/oauth/authorize?${params.toString()}`);
 });
@@ -39,13 +41,13 @@ router.get("/callback", async (req: Request, res: Response) => {
     res.status(400).json({ error: "Missing code or state" });
     return;
   }
-  if (!ZOOM_CLIENT_ID || !ZOOM_CLIENT_SECRET) {
+  if (!getZoomClientId() || !getZoomClientSecret()) {
     res.status(503).json({ error: "Zoom not configured" });
     return;
   }
 
   try {
-    const credentials = Buffer.from(`${ZOOM_CLIENT_ID}:${ZOOM_CLIENT_SECRET}`).toString("base64");
+    const credentials = Buffer.from(`${getZoomClientId()}:${getZoomClientSecret()}`).toString("base64");
     const tokenRes = await fetch("https://zoom.us/oauth/token", {
       method: "POST",
       headers: {
@@ -55,7 +57,7 @@ router.get("/callback", async (req: Request, res: Response) => {
       body: new URLSearchParams({
         grant_type: "authorization_code",
         code,
-        redirect_uri: ZOOM_REDIRECT_URI,
+        redirect_uri: getZoomRedirectUri(),
       }),
     });
 
@@ -77,7 +79,7 @@ router.get("/callback", async (req: Request, res: Response) => {
 
     const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
 
-    await supabase.from("user_integrations").upsert({
+    await getSupabase().from("user_integrations").upsert({
       user_id: userId,
       provider: "zoom",
       access_token: tokens.access_token,
@@ -131,7 +133,7 @@ router.delete("/disconnect", async (req: Request, res: Response) => {
 
 // GET /api/zoom/transcript/:meetingId — fetches transcript (stubbed until credentials available)
 router.get("/transcript/:meetingId", async (req: Request, res: Response) => {
-  if (!ZOOM_CLIENT_ID) {
+  if (!getZoomClientId()) {
     res.status(503).json({
       error: "Zoom not configured",
       stub: true,
