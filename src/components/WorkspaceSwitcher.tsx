@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { ConfirmDialog } from './ui/confirm-dialog';
 import type { Workspace } from '@/store/types';
 
 const workspaceIcons = {
@@ -79,11 +80,12 @@ export function WorkspaceSwitcher() {
     setEditTarget(null);
   };
 
+  const [confirmDeleteWs, setConfirmDeleteWs] = useState<Workspace | null>(null);
+
   const handleDelete = (ws: Workspace, e: React.MouseEvent) => {
     e.stopPropagation();
     if (workspaces.length <= 1) return;
-    if (!window.confirm(`Delete "${ws.name}"? This cannot be undone.`)) return;
-    deleteWorkspace(ws.id);
+    setConfirmDeleteWs(ws);
   };
 
   // Fallback when no workspaces exist yet
@@ -244,6 +246,16 @@ export function WorkspaceSwitcher() {
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!confirmDeleteWs}
+        title={`Delete "${confirmDeleteWs?.name ?? ''}"?`}
+        description="This cannot be undone. All workspace data will be lost."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => { if (confirmDeleteWs) deleteWorkspace(confirmDeleteWs.id); setConfirmDeleteWs(null); }}
+        onCancel={() => setConfirmDeleteWs(null)}
+      />
     </>
   );
 }

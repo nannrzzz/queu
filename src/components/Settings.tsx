@@ -17,6 +17,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { AlertCircle } from 'lucide-react';
 import type { Meeting } from '@/store/types';
+import { ConfirmDialog } from './ui/confirm-dialog';
 
 const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
 
@@ -337,6 +338,8 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
 
   const [showCreateCategoryDialog, setShowCreateCategoryDialog] = useState(false);
   const [showCreateProjectDialog, setShowCreateProjectDialog] = useState(false);
+  const [confirmDeleteCategory, setConfirmDeleteCategory] = useState<Category | null>(null);
+  const [confirmDeleteProject, setConfirmDeleteProject] = useState<Project | null>(null);
 
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryDescription, setNewCategoryDescription] = useState('');
@@ -409,7 +412,6 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
   }
 
   async function deleteCategory(id: string) {
-    if (!window.confirm('Delete this category? This cannot be undone.')) return;
     const { error } = await supabase.from('categories').delete().eq('id', id);
     if (error) { toast.error('Failed to delete category'); return; }
     toast.success('Category deleted');
@@ -451,7 +453,6 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
   }
 
   async function deleteProject(id: string) {
-    if (!window.confirm('Delete this project? This cannot be undone.')) return;
     const { error } = await supabase.from('projects').delete().eq('id', id);
     if (error) { toast.error('Failed to delete project'); return; }
     toast.success('Project deleted');
@@ -534,7 +535,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
                     <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => setEditingCategory(category)}>
                       <Edit className="w-4 h-4" />
                     </Button>
-                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => deleteCategory(category.id)}>
+                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => setConfirmDeleteCategory(category)}>
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
@@ -601,7 +602,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
                       <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => setEditingProject(project)}>
                         <Edit className="w-4 h-4" />
                       </Button>
-                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => deleteProject(project.id)}>
+                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => setConfirmDeleteProject(project)}>
                         <Trash2 className="w-4 h-4" />
                       </Button>
                     </div>
@@ -767,6 +768,25 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!confirmDeleteCategory}
+        title={`Delete "${confirmDeleteCategory?.name ?? ''}"?`}
+        description="This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => { if (confirmDeleteCategory) void deleteCategory(confirmDeleteCategory.id); setConfirmDeleteCategory(null); }}
+        onCancel={() => setConfirmDeleteCategory(null)}
+      />
+      <ConfirmDialog
+        open={!!confirmDeleteProject}
+        title={`Delete "${confirmDeleteProject?.name ?? ''}"?`}
+        description="This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => { if (confirmDeleteProject) void deleteProject(confirmDeleteProject.id); setConfirmDeleteProject(null); }}
+        onCancel={() => setConfirmDeleteProject(null)}
+      />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { toast } from 'sonner';
+import { ConfirmDialog } from './ui/confirm-dialog';
 
 interface Member {
   id: string;
@@ -74,6 +75,8 @@ export function FriendsManager() {
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false);
+  const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
+  const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [inviteGroups, setInviteGroups] = useState<string[]>([]);
@@ -180,7 +183,6 @@ export function FriendsManager() {
   }
 
   async function deleteMember(id: string) {
-    if (!window.confirm('Remove this member? This cannot be undone.')) return;
     const { error } = await supabase.from('workspace_members').delete().eq('id', id);
     if (error) { toast.error('Failed to remove member'); return; }
     toast.success('Member removed');
@@ -220,7 +222,6 @@ export function FriendsManager() {
   }
 
   async function deleteGroup(id: string) {
-    if (!window.confirm('Delete this group? Members will be unassigned.')) return;
     const { error } = await supabase.from('workspace_groups').delete().eq('id', id);
     if (error) { toast.error('Failed to delete group'); return; }
     toast.success('Group deleted');
@@ -342,7 +343,7 @@ export function FriendsManager() {
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         className="text-red-600"
-                        onClick={() => deleteMember(member.id)}
+                        onClick={() => setConfirmDeleteMemberId(member.id)}
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
                         Remove Member
@@ -417,7 +418,7 @@ export function FriendsManager() {
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           className="text-red-600"
-                          onClick={() => deleteGroup(group.id)}
+                          onClick={() => setConfirmDeleteGroupId(group.id)}
                         >
                           <Trash2 className="w-4 h-4 mr-2" />
                           Delete Group
@@ -650,6 +651,25 @@ export function FriendsManager() {
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!confirmDeleteMemberId}
+        title="Remove this member?"
+        description="They will lose access to this workspace."
+        confirmLabel="Remove"
+        destructive
+        onConfirm={() => { if (confirmDeleteMemberId) void deleteMember(confirmDeleteMemberId); setConfirmDeleteMemberId(null); }}
+        onCancel={() => setConfirmDeleteMemberId(null)}
+      />
+      <ConfirmDialog
+        open={!!confirmDeleteGroupId}
+        title="Delete this group?"
+        description="Members will be unassigned."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => { if (confirmDeleteGroupId) void deleteGroup(confirmDeleteGroupId); setConfirmDeleteGroupId(null); }}
+        onCancel={() => setConfirmDeleteGroupId(null)}
+      />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { useTaskStore } from '@/store/useTaskStore';
+import { ConfirmDialog } from './ui/confirm-dialog';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { supabase } from '@/lib/supabase';
@@ -69,6 +70,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListPr
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [fabOpen, setFabOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null);
 
   // Tasks scoped to active workspace
   const workspaceTasks = activeWorkspace?.id
@@ -186,9 +188,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListPr
   };
 
   const handleDelete = (id: string, title: string) => {
-    if (!window.confirm(`Delete "${title}"?`)) return;
-    void deleteTask(id);
-    toast.success('Task deleted');
+    setConfirmDelete({ id, title });
   };
 
   return (
@@ -695,6 +695,19 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListPr
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        title={`Delete "${confirmDelete?.title ?? ''}"?`}
+        description="This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          if (confirmDelete) { void deleteTask(confirmDelete.id); toast.success('Task deleted'); }
+          setConfirmDelete(null);
+        }}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 }

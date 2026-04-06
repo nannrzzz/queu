@@ -6,6 +6,7 @@ import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { supabase } from '@/lib/supabase';
+import { ConfirmDialog } from './ui/confirm-dialog';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
 import { toast } from 'sonner';
@@ -294,6 +295,7 @@ export function NotesView() {
   const [showDialog, setShowDialog] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [defaultType, setDefaultType] = useState<NoteType>('note');
+  const [confirmDelete, setConfirmDelete] = useState<Note | null>(null);
 
   const quickCopies = notes.filter((n) => n.type === 'quick-copy');
   const regularNotes = notes.filter((n) => n.type === 'note');
@@ -322,9 +324,12 @@ export function NotesView() {
     setShowDialog(true);
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     const note = notes.find((n) => n.id === id);
-    if (!window.confirm(`Delete "${note?.title ?? 'this note'}"?`)) return;
+    if (note) setConfirmDelete(note);
+  };
+
+  const doDelete = async (id: string) => {
     const { error } = await supabase.from('notes').delete().eq('id', id);
     if (error) { toast.error('Failed to delete'); return; }
     toast.success('Deleted');
@@ -433,6 +438,16 @@ export function NotesView() {
         onSaved={load}
         workspaceId={workspaceId}
         userId={user.id}
+      />
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        title={`Delete "${confirmDelete?.title ?? 'this note'}"?`}
+        description="This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => { if (confirmDelete) void doDelete(confirmDelete.id); setConfirmDelete(null); }}
+        onCancel={() => setConfirmDelete(null)}
       />
     </div>
   );

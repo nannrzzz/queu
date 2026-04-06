@@ -68,7 +68,11 @@ interface ExtractedItem {
 }
 
 brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
-  const { transcript, workspaceId } = req.body as { transcript: string; workspaceId: string };
+  const { transcript, workspaceId, projectNames } = req.body as {
+    transcript: string;
+    workspaceId: string;
+    projectNames?: string[];
+  };
 
   if (!transcript?.trim()) {
     res.status(400).json({ error: 'transcript required' });
@@ -79,6 +83,9 @@ brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
     const openai = getOpenAI();
 
     const today = new Date().toISOString().split('T')[0];
+    const projectContext = projectNames?.length
+      ? `\n\nThe user's current workspace has these projects: ${projectNames.join(', ')}. If the user mentions one by name, include it in the description.`
+      : '';
 
     const completion = await openai.chat.completions.create({
       model: 'gpt-4o-mini',
@@ -88,7 +95,7 @@ brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
         {
           role: 'system',
           content: `You are an AI that extracts structured items from a brain dump transcript.
-Today's date is ${today}.
+Today's date is ${today}.${projectContext}
 
 Return ONLY valid JSON in this exact shape:
 {
@@ -104,13 +111,14 @@ Return ONLY valid JSON in this exact shape:
 }
 
 Rules:
-- If the speaker mentions doing something, following up, scheduling, calling, emailing, reviewing — make it a TASK.
+- If the speaker mentions doing something, following up, scheduling, calling, emailing, reviewing, checking, sending, preparing — make it a TASK.
 - If they mention needing to meet someone or book a meeting — make it a TASK titled "Schedule meeting with [person]".
-- If it's knowledge, context, a reminder to themselves, or something they want to remember — make it a NOTE.
-- Infer priority from urgency words (urgent/asap/today = high, soon/this week = medium, eventually/someday = low). Default: medium.
-- Infer due_date from relative language (today, tomorrow, next Monday, etc.) using today's date. Null if not specified.
-- Only extract what was actually said. Do not invent items.
-- Keep titles concise (under 80 chars). Put extra detail in description.`,
+- If it's knowledge, context, a reminder to themselves, something they want to remember, or background info — make it a NOTE.
+- When the speaker lists multiple things ("first... second...", "one... two...", "also...") — create a SEPARATE item for each one. Do not merge distinct items.
+- Infer priority from language: words like urgent, asap, critical, need to, have to, today = HIGH. Soon, this week, by Friday, should = MEDIUM. Eventually, someday, when I get a chance, low priority = LOW. Default to MEDIUM when unclear.
+- Infer due_date from relative language (today, tomorrow, next Monday, end of week, etc.) using today's date. Null if not specified.
+- Only extract what was actually said. Do not invent or embellish items.
+- Keep titles concise (under 80 chars). Put supporting detail in description.`,
         },
         {
           role: 'user',

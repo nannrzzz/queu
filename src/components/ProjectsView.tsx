@@ -15,6 +15,7 @@ import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { toast } from 'sonner';
+import { ConfirmDialog } from './ui/confirm-dialog';
 import { KanbanBoard } from './KanbanBoard';
 import { isoToDisplayLabel } from '@/lib/horizons';
 
@@ -557,6 +558,7 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
   const [projects, setProjects] = useState<DbProject[]>([]);
   const [rules, setRules] = useState<MeetingRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [confirmDeleteRuleId, setConfirmDeleteRuleId] = useState<string | null>(null);
 
   const loadProjects = async () => {
     const { data } = await supabase
@@ -598,7 +600,6 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
   }, [workspaceId]);
 
   const handleDeleteRule = async (id: string) => {
-    if (!window.confirm('Delete this auto-assign rule?')) return;
     const { error } = await supabase.from('meeting_rules').delete().eq('id', id);
     if (error) { toast.error('Failed to delete rule'); return; }
     toast.success('Rule deleted');
@@ -662,9 +663,19 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
             />
           ))}
           <UnassignedPanel projects={projects} onMeetingSelect={onMeetingSelect} />
-          <RulesList rules={rules} onDelete={handleDeleteRule} />
+          <RulesList rules={rules} onDelete={(id) => setConfirmDeleteRuleId(id)} />
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!confirmDeleteRuleId}
+        title="Delete auto-assign rule?"
+        description="Future meetings with this title won't be auto-assigned."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => { if (confirmDeleteRuleId) void handleDeleteRule(confirmDeleteRuleId); setConfirmDeleteRuleId(null); }}
+        onCancel={() => setConfirmDeleteRuleId(null)}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from 'next-themes';
 import { Sun, Moon } from 'lucide-react';
 import { useAuth, useUser, useSession } from '@clerk/clerk-react';
@@ -17,6 +17,7 @@ import { Onboarding } from './components/Onboarding';
 import { AuthGate } from './components/AuthGate';
 import { BrainDumpCapture } from './components/BrainDumpCapture';
 import { BrainDumpPage } from './components/BrainDumpPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
@@ -81,6 +82,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   }
 
   const renderContent = () => {
+    const wrap = (node: React.ReactNode) => <ErrorBoundary key={currentScreen}>{node}</ErrorBoundary>;
     switch (currentScreen) {
       case 'home':
         return <HomeFeed onMeetingSelect={handleMeetingSelect} />;
@@ -97,16 +99,16 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'settings':
         return <Settings getGoogleToken={getGoogleToken} />;
       case 'brain-dump':
-        return <BrainDumpPage />;
+        return wrap(<BrainDumpPage />);
       case 'debrief':
-        return (
+        return wrap(
           <DebriefView
             meetingId={selectedMeetingId}
             onBack={handleBackToHome}
           />
         );
       case 'pre-meeting':
-        return (
+        return wrap(
           <PreMeetingTab
             meetingId={selectedMeetingId}
             onBack={handleBackToHome}
@@ -114,7 +116,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
           />
         );
       case 'todo-list':
-        return (
+        return wrap(
           <GroupTodoList
             onBack={() => setCurrentScreen('pre-meeting')}
             onAIHelp={() => setCurrentScreen('ai-chatbot')}
@@ -122,9 +124,9 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
           />
         );
       case 'ai-chatbot':
-        return <ProjectAIChatbot onBack={() => setCurrentScreen('todo-list')} />;
+        return wrap(<ProjectAIChatbot onBack={() => setCurrentScreen('todo-list')} />);
       default:
-        return <HomeFeed onMeetingSelect={handleMeetingSelect} />;
+        return wrap(<HomeFeed onMeetingSelect={handleMeetingSelect} />);
     }
   };
 

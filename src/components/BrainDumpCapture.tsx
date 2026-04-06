@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Mic, MicOff, Square, Loader2, Zap, Type } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -7,6 +7,7 @@ import { brainDump, type BrainDumpSession } from '@/lib/api';
 import { useBrainDumpStore } from '@/store/useBrainDumpStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 
 type Mode = 'idle' | 'recording' | 'processing' | 'done';
@@ -40,6 +41,19 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
   const { currentWorkspace } = useWorkspaceStore();
   const { addSession } = useBrainDumpStore();
   const workspaceId = currentWorkspace()?.id ?? 'default';
+  const [projectNames, setProjectNames] = useState<string[]>([]);
+
+  // Load project names for AI context when modal opens
+  useEffect(() => {
+    if (!open || !workspaceId) return;
+    supabase
+      .from('projects')
+      .select('name')
+      .eq('workspace_id', workspaceId)
+      .then(({ data }) => {
+        if (data) setProjectNames(data.map((p: { name: string }) => p.name));
+      });
+  }, [open, workspaceId]);
 
   const stopTimer = () => {
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
@@ -114,7 +128,7 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
       }
 
       setStatusText('Extracting tasks and notes…');
-      const { items } = await brainDump.extract(transcript, workspaceId);
+      const { items } = await brainDump.extract(transcript, workspaceId, projectNames);
 
       setStatusText('Saving…');
       const { sessionId } = await brainDump.saveSession({
@@ -214,9 +228,14 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
               <div className="flex flex-col items-center gap-6 py-6">
                 {mode === 'idle' && (
                   <>
-                    <p className="text-sm text-muted-foreground text-center max-w-xs">
-                      Hit record and talk. Say anything — tasks, reminders, ideas, what's on your mind. We'll sort it out.
-                    </p>
+                    <div className="space-y-2 text-center max-w-xs">
+                      <p className="text-sm text-muted-foreground">
+                        Hit record and talk. Say anything — tasks, reminders, ideas, what's on your mind. We'll sort it out.
+                      </p>
+                      <p className="text-xs text-muted-foreground/60 bg-muted/40 rounded-lg px-3 py-2 text-left">
+                        <span className="font-medium text-muted-foreground">Try saying:</span> "Follow up with Sarah tomorrow, schedule a call with the dev team next week, and remember to review the Q2 budget before Friday."
+                      </p>
+                    </div>
                     <button
                       onClick={startRecording}
                       className="w-20 h-20 rounded-full bg-primary hover:bg-primary/90 flex items-center justify-center shadow-lg transition-all hover:scale-105"

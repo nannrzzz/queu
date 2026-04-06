@@ -140,10 +140,10 @@ export const brainDump = {
     return res.json() as Promise<{ transcript: string }>;
   },
 
-  extract: (transcript: string, workspaceId: string) =>
+  extract: (transcript: string, workspaceId: string, projectNames?: string[]) =>
     post<{ items: Omit<BrainDumpItem, 'id' | 'session_id' | 'user_id' | 'committed'>[] }>(
       '/brain-dump/extract',
-      { transcript, workspaceId }
+      { transcript, workspaceId, projectNames }
     ),
 
   saveSession: (payload: {
