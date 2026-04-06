@@ -75,12 +75,18 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
     : tasks;
 
   // Apply search + filters
-  const filteredTasks = workspaceTasks.filter((t) => {
-    const matchesSearch = !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
-    const matchesPriority = filterPriority === 'all' || t.priority === filterPriority;
-    return matchesSearch && matchesStatus && matchesPriority;
-  });
+  const filteredTasks = workspaceTasks
+    .filter((t) => {
+      const matchesSearch = !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
+      const matchesPriority = filterPriority === 'all' || t.priority === filterPriority;
+      return matchesSearch && matchesStatus && matchesPriority;
+    })
+    .sort((a, b) => {
+      const aCompleted = a.status === 'completed' ? 1 : 0;
+      const bCompleted = b.status === 'completed' ? 1 : 0;
+      return aCompleted - bCompleted;
+    });
 
   const completed = workspaceTasks.filter((t) => t.status === 'completed').length;
   const progress = workspaceTasks.length > 0 ? (completed / workspaceTasks.length) * 100 : 0;
@@ -119,7 +125,7 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
     switch (status) {
       case 'completed': return 'text-green-600 bg-green-100';
       case 'in-progress': return 'text-yellow-600 bg-yellow-100';
-      default: return 'text-gray-600 bg-gray-100';
+      default: return 'text-muted-foreground bg-muted';
     }
   };
 
@@ -185,32 +191,32 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-muted/30">
       {/* Header */}
-      <div className="bg-white shadow-sm sticky top-0 z-10">
+      <div className="bg-card shadow-sm sticky top-0 z-10">
         <div className="px-4 py-4">
           <div className="flex items-center gap-3 mb-4">
             <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
               <ArrowLeft className="w-5 h-5" />
             </Button>
             <div className="flex-1">
-              <h1 className="font-bold text-gray-900">
+              <h1 className="font-bold text-foreground">
                 {activeWorkspace?.name ?? 'All'} Tasks
               </h1>
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-muted-foreground">
                 {workspaceTasks.length} tasks
               </p>
             </div>
-            <div className="flex items-center bg-gray-100 rounded-lg p-1 gap-1">
+            <div className="flex items-center bg-muted rounded-lg p-1 gap-1">
               <button
                 onClick={() => setViewMode('list')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${viewMode === 'list' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${viewMode === 'list' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}
               >
                 <List className="w-4 h-4" /> List
               </button>
               <button
                 onClick={() => setViewMode('kanban')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${viewMode === 'kanban' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${viewMode === 'kanban' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground/80'}`}
               >
                 <LayoutGrid className="w-4 h-4" /> Board
               </button>
@@ -221,11 +227,11 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
           </div>
 
           {/* Progress */}
-          <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-0 p-4 mb-4">
+          <Card className="bg-gradient-to-r from-primary/10 to-secondary/10 border-0 p-4 mb-4">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h3 className="font-medium text-gray-900">Progress</h3>
-                <p className="text-sm text-gray-600">
+                <h3 className="font-medium text-foreground">Progress</h3>
+                <p className="text-sm text-muted-foreground">
                   {completed} of {workspaceTasks.length} tasks complete
                 </p>
               </div>
@@ -237,16 +243,16 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
           {/* Active members */}
           {members.length > 0 && (
             <div className="flex items-center gap-3">
-              <span className="text-sm font-medium text-gray-700">Team:</span>
+              <span className="text-sm font-medium text-foreground/80">Team:</span>
               <div className="flex -space-x-2">
                 {members.slice(0, 5).map((m) => (
-                  <Avatar key={m.id} className="w-8 h-8 border-2 border-white">
+                  <Avatar key={m.id} className="w-8 h-8 border-2 border-card">
                     <AvatarImage src={m.avatar ?? undefined} alt={m.name} />
                     <AvatarFallback>{m.name[0]}</AvatarFallback>
                   </Avatar>
                 ))}
                 {members.length > 5 && (
-                  <div className="w-8 h-8 bg-gray-200 border-2 border-white rounded-full flex items-center justify-center text-xs font-medium text-gray-600">
+                  <div className="w-8 h-8 bg-muted/70 border-2 border-card rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">
                     +{members.length - 5}
                   </div>
                 )}
@@ -257,21 +263,21 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
       </div>
 
       {/* Search + Filters */}
-      <div className="px-4 pt-4 pb-2 bg-white border-b border-gray-100">
+      <div className="px-4 pt-4 pb-2 bg-card border-b border-border/50">
         <div className="flex items-center gap-2 mb-3">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/60" />
             <input
               type="text"
               placeholder="Search tasks..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              className="w-full pl-9 pr-3 py-2 text-sm border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-background text-foreground placeholder:text-muted-foreground"
             />
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <Filter className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+          <Filter className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
           {(['all', 'not-started', 'in-progress', 'completed'] as const).map((s) => (
             <button
               key={s}
@@ -279,13 +285,13 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
               className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
                 filterStatus === s
                   ? 'bg-primary text-primary-foreground'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  : 'bg-muted text-muted-foreground hover:bg-muted/70'
               }`}
             >
               {s === 'all' ? 'All' : s === 'not-started' ? 'Not Started' : s === 'in-progress' ? 'In Progress' : 'Completed'}
             </button>
           ))}
-          <span className="text-gray-300">|</span>
+          <span className="text-muted-foreground/40">|</span>
           {(['all', 'high', 'medium', 'low'] as const).map((p) => (
             <button
               key={p}
@@ -293,7 +299,7 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
               className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
                 filterPriority === p
                   ? 'bg-primary text-primary-foreground'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  : 'bg-muted text-muted-foreground hover:bg-muted/70'
               }`}
             >
               {p === 'all' ? 'All Priority' : p.charAt(0).toUpperCase() + p.slice(1)}
@@ -306,7 +312,7 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
       {viewMode === 'kanban' && (
         <div className="px-4 py-4">
           {workspaceTasks.length === 0 ? (
-            <p className="text-gray-400 text-sm text-center py-10">No tasks yet - tap + to add one.</p>
+            <p className="text-muted-foreground/60 text-sm text-center py-10">No tasks yet - tap + to add one.</p>
           ) : (
             <KanbanBoard
               tasks={filteredTasks}
@@ -321,12 +327,12 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
       {viewMode === 'list' && (
       <div className="px-4 py-4 space-y-3">
         {workspaceTasks.length === 0 && (
-          <p className="text-gray-400 text-sm text-center py-10">
+          <p className="text-muted-foreground/60 text-sm text-center py-10">
             No tasks yet - tap + to add one.
           </p>
         )}
         {workspaceTasks.length > 0 && filteredTasks.length === 0 && (
-          <p className="text-gray-400 text-sm text-center py-10">
+          <p className="text-muted-foreground/60 text-sm text-center py-10">
             No tasks match your filters.
           </p>
         )}
@@ -336,7 +342,7 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
           return (
           <Card
             key={task.id}
-            className={`bg-white rounded-xl p-4 shadow-sm border-l-4 ${getPriorityColor(task.priority)} transition-all duration-200 hover:shadow-md`}
+            className={`bg-card rounded-xl p-4 shadow-sm border-l-4 ${getPriorityColor(task.priority)} transition-all duration-200 hover:shadow-md`}
           >
             <div className="flex items-start gap-3">
               <Checkbox
@@ -347,14 +353,14 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
               <div className="flex-1">
                 <div className="flex items-start justify-between mb-2">
                   <h3
-                    className={`font-medium flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}
+                    className={`font-medium flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'}`}
                     onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
                   >
                     {task.title}
                     {task.description && (
                       expandedTaskId === task.id
-                        ? <ChevronUp className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                        : <ChevronDown className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+                        ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
+                        : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
                     )}
                   </h3>
                   <DropdownMenu>
@@ -385,10 +391,10 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
                         <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
                         <AvatarFallback>{task.assignee.name[0]}</AvatarFallback>
                       </Avatar>
-                      <span className="text-sm text-gray-600">{task.assignee.name}</span>
+                      <span className="text-sm text-muted-foreground">{task.assignee.name}</span>
                     </div>
                   )}
-                  <div className={`flex items-center gap-1 text-sm ${overdue ? 'text-red-500' : 'text-gray-600'}`}>
+                  <div className={`flex items-center gap-1 text-sm ${overdue ? 'text-red-500' : 'text-muted-foreground'}`}>
                     {overdue ? <AlertCircle className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
                     <span>{displayDate || 'No due date'}</span>
                   </div>
@@ -403,7 +409,7 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
                   )}
                 </div>
                 {expandedTaskId === task.id && task.description && (
-                  <div className="mt-2 pt-2 border-t border-gray-100 text-sm text-gray-600 whitespace-pre-wrap">
+                  <div className="mt-2 pt-2 border-t border-border/50 text-sm text-muted-foreground whitespace-pre-wrap">
                     {task.description}
                   </div>
                 )}
@@ -554,25 +560,25 @@ export function GroupTodoList({ onBack, onAIHelp }: GroupTodoListProps) {
         <div className="fixed bottom-24 right-6 flex flex-col gap-2 items-end z-50">
           <button
             onClick={() => { setFabOpen(false); toast('Brain Dump coming soon!'); }}
-            className="flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 border"
+            className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
           >
             <Zap className="w-4 h-4 text-yellow-500" /> Brain Dump
           </button>
           <button
             onClick={() => { window.dispatchEvent(new CustomEvent('navigate', { detail: 'notes' })); setFabOpen(false); }}
-            className="flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 border"
+            className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
           >
             <Copy className="w-4 h-4 text-green-500" /> Quick Copy
           </button>
           <button
             onClick={() => { window.dispatchEvent(new CustomEvent('navigate', { detail: 'notes' })); setFabOpen(false); }}
-            className="flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 border"
+            className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
           >
             <StickyNote className="w-4 h-4 text-blue-500" /> New Note
           </button>
           <button
             onClick={() => { setFabOpen(false); setShowAddTask(true); }}
-            className="flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 border"
+            className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
           >
             <CheckSquare className="w-4 h-4 text-primary" /> New Task
           </button>

@@ -45,6 +45,28 @@ function dbRowToTask(row: DbTask): Task {
   };
 }
 
+function partialTaskToDbRow(updates: Partial<Task>): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (updates.title !== undefined) row.title = updates.title;
+  if (updates.description !== undefined) row.description = updates.description ?? null;
+  if (updates.dueDate !== undefined) row.due_date = updates.dueDate;
+  if (updates.priority !== undefined) row.priority = updates.priority;
+  if (updates.status !== undefined) row.status = updates.status;
+  if (updates.category !== undefined) row.category = updates.category ?? null;
+  if (updates.project !== undefined) row.project = updates.project ?? null;
+  if (updates.meetingId !== undefined) row.meeting_id = updates.meetingId ?? null;
+  if (updates.workspaceId !== undefined) row.workspace_id = updates.workspaceId;
+  if (updates.assignedBy !== undefined) {
+    row.assigned_by_name = updates.assignedBy.name;
+    row.assigned_by_avatar = updates.assignedBy.avatar;
+  }
+  if (updates.assignee !== undefined) {
+    row.assignee_name = updates.assignee?.name ?? null;
+    row.assignee_avatar = updates.assignee?.avatar ?? null;
+  }
+  return row;
+}
+
 function taskToDbRow(task: Task, userId: string, workspaceId: string) {
   return {
     id: task.id,
@@ -122,7 +144,7 @@ export const useTaskStore = create<TaskStore>()(
         if (userId) {
           const { error } = await supabase
             .from('tasks')
-            .update({ ...updates, updated_at: new Date().toISOString() })
+            .update({ ...partialTaskToDbRow(updates), updated_at: new Date().toISOString() })
             .eq('id', id);
           if (error) {
             console.error('[useTaskStore] updateTask error:', error);

@@ -53,28 +53,28 @@ export function Onboarding() {
         <div className="w-16 h-16 bg-gradient-to-r from-primary to-secondary rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
           <span className="text-white font-bold text-2xl">Q</span>
         </div>
-        <h1 className="text-3xl font-bold text-gray-900">Welcome to Queu</h1>
-        <p className="text-gray-500 mt-2 max-w-sm">
+        <h1 className="text-3xl font-bold text-foreground">Welcome to Queu</h1>
+        <p className="text-muted-foreground mt-2 max-w-sm">
           Queu keeps your meetings, tasks, and team organized in one place. Let's create your first workspace.
         </p>
       </div>
 
       {/* Card */}
-      <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
+      <div className="bg-card rounded-2xl shadow-xl p-8 w-full max-w-md">
         <div className="flex items-center gap-3 mb-6">
           <div className={`w-10 h-10 ${color} rounded-xl flex items-center justify-center text-white flex-shrink-0`}>
             <Icon className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-semibold text-gray-900">Create your workspace</h2>
-            <p className="text-sm text-gray-500">You can add more workspaces later</p>
+            <h2 className="font-semibold text-foreground">Create your workspace</h2>
+            <p className="text-sm text-muted-foreground">You can add more workspaces later</p>
           </div>
         </div>
 
         <div className="space-y-4">
           {/* Name */}
           <div>
-            <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
               Workspace name <span className="text-red-500">*</span>
             </label>
             <Input
@@ -88,7 +88,7 @@ export function Onboarding() {
 
           {/* Type */}
           <div>
-            <label className="text-sm font-medium text-gray-700 mb-1.5 block">Type</label>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Type</label>
             <Select value={type} onValueChange={(v: Workspace['type']) => setType(v)}>
               <SelectTrigger>
                 <SelectValue />
@@ -115,7 +115,7 @@ export function Onboarding() {
 
           {/* Color */}
           <div>
-            <label className="text-sm font-medium text-gray-700 mb-1.5 block">Color</label>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Color</label>
             <div className="flex gap-2">
               {colorOptions.map((c) => (
                 <button
@@ -132,7 +132,7 @@ export function Onboarding() {
 
           {/* Description — feeds AI context */}
           <div>
-            <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
               Description
               <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
                 <Sparkles className="w-3 h-3" />AI context
@@ -157,7 +157,7 @@ export function Onboarding() {
         </div>
       </div>
 
-      <p className="text-xs text-gray-400 mt-6">You can always change these settings later</p>
+      <p className="text-xs text-muted-foreground/60 mt-6">You can always change these settings later</p>
     </div>
   );
 }

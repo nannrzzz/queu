@@ -121,10 +121,10 @@ export function WorkspaceSwitcher() {
               </div>
               <div className="text-left">
                 <p className="font-medium truncate max-w-32">{active.name}</p>
-                <p className="text-xs text-gray-500">{active.memberCount} members</p>
+                <p className="text-xs text-muted-foreground">{active.memberCount} members</p>
               </div>
             </div>
-            <ChevronDown className="w-4 h-4 text-gray-500 flex-shrink-0" />
+            <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           </Button>
         </DropdownMenuTrigger>
 
@@ -143,18 +143,18 @@ export function WorkspaceSwitcher() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-medium truncate">{ws.name}</p>
-                  <p className="text-xs text-gray-500 capitalize">{ws.type}</p>
+                  <p className="text-xs text-muted-foreground capitalize">{ws.type}</p>
                 </div>
                 {ws.id === currentWorkspaceId && <Check className="w-4 h-4 text-primary flex-shrink-0" />}
                 <button
-                  className="p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700 flex-shrink-0"
+                  className="p-1 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80 flex-shrink-0"
                   onClick={(e) => openEdit(ws, e)}
                 >
                   <Edit className="w-3 h-3" />
                 </button>
                 {workspaces.length > 1 && (
                   <button
-                    className="p-1 rounded hover:bg-red-50 text-gray-400 hover:text-red-600 flex-shrink-0"
+                    className="p-1 rounded hover:bg-red-50 text-muted-foreground/60 hover:text-red-600 flex-shrink-0"
                     onClick={(e) => handleDelete(ws, e)}
                   >
                     <Trash2 className="w-3 h-3" />
@@ -169,8 +169,8 @@ export function WorkspaceSwitcher() {
             onSelect={(e) => { e.preventDefault(); setShowCreateDialog(true); }}
           >
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 border-2 border-dashed border-gray-300 rounded flex items-center justify-center">
-                <Plus className="w-4 h-4 text-gray-400" />
+              <div className="w-8 h-8 border-2 border-dashed border-border/70 rounded flex items-center justify-center">
+                <Plus className="w-4 h-4 text-muted-foreground/60" />
               </div>
               <span>Create New Workspace</span>
             </div>

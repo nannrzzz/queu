@@ -118,15 +118,15 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
       {/* Header */}
       <div className="mb-8 flex items-start justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">{getGreeting(user.name)}</h1>
-          <p className="text-gray-600">
+          <h1 className="text-3xl font-bold text-foreground mb-2">{getGreeting(user.name)}</h1>
+          <p className="text-muted-foreground">
             {scopeMode === 'workspace' && activeWorkspace?.name
               ? `Showing ${activeWorkspace.name}`
               : 'Showing all workspaces'}
           </p>
         </div>
         {/* All / Current workspace toggle */}
-        <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-lg">
+        <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
           <Button
             variant={scopeMode === 'workspace' ? 'default' : 'ghost'}
             size="sm"
@@ -152,7 +152,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
         {/* Meetings */}
         <div className="lg:col-span-2 space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-gray-900">
+            <h2 className="text-xl font-semibold text-foreground">
               {viewMode === 'upcoming' ? 'Upcoming Meetings' : 'Past Meetings'}
             </h2>
             <div className="flex gap-2">
@@ -175,7 +175,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
 
           <div className="space-y-4">
             {meetings.length === 0 && (
-              <p className="text-gray-500 text-sm py-4">No {viewMode} meetings.</p>
+              <p className="text-muted-foreground text-sm py-4">No {viewMode} meetings.</p>
             )}
             {meetings.map((meeting) => (
               <Card
@@ -186,13 +186,13 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
-                      <h3 className="font-medium text-gray-900">{meeting.title}</h3>
+                      <h3 className="font-medium text-foreground">{meeting.title}</h3>
                       {meeting.isPast
                         ? <Badge className="text-xs bg-purple-100 text-purple-700 border-0">Debrief</Badge>
                         : <Badge className="text-xs bg-blue-100 text-blue-700 border-0">Prep</Badge>
                       }
                     </div>
-                    <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
+                    <div className="flex items-center gap-4 text-sm text-muted-foreground mb-3">
                       <div className="flex items-center gap-1">
                         <Calendar className="w-4 h-4" />
                         <span>{meeting.date} • {meeting.time}</span>
@@ -205,23 +205,23 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                       </Badge>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-gray-500" />
+                      <Users className="w-4 h-4 text-muted-foreground" />
                       <div className="flex -space-x-2">
                         {meeting.attendees.map((a) => (
-                          <Avatar key={a.id} className="w-6 h-6 border-2 border-white">
+                          <Avatar key={a.id} className="w-6 h-6 border-2 border-card">
                             <AvatarImage src={a.avatar} alt={a.name} />
                             <AvatarFallback>{a.name[0]}</AvatarFallback>
                           </Avatar>
                         ))}
                         {meeting.additionalAttendees && (
-                          <div className="w-6 h-6 bg-gray-200 border-2 border-white rounded-full flex items-center justify-center text-xs font-medium text-gray-600">
+                          <div className="w-6 h-6 bg-muted/70 border-2 border-card rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">
                             +{meeting.additionalAttendees}
                           </div>
                         )}
                       </div>
                     </div>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-gray-400" />
+                  <ChevronRight className="w-5 h-5 text-muted-foreground/60" />
                 </div>
               </Card>
             ))}
@@ -231,7 +231,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
         {/* Tasks */}
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-gray-900">
+            <h2 className="text-xl font-semibold text-foreground">
               {scopeMode === 'all' ? 'All Tasks' : 'Tasks'}
             </h2>
             <Button size="sm" onClick={() => setShowCreateTaskDialog(true)}>
@@ -241,7 +241,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
 
           <div className="space-y-3">
             {visibleTasks.length === 0 && (
-              <p className="text-gray-400 text-sm text-center py-6">No tasks yet.</p>
+              <p className="text-muted-foreground/60 text-sm text-center py-6">No tasks yet.</p>
             )}
             {visibleTasks.slice(0, 8).map((task) => (
               <Card
@@ -256,20 +256,20 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                   />
                   <div className="flex-1">
                     <h4
-                      className={`font-medium mb-1 flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}
+                      className={`font-medium mb-1 flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'}`}
                       onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
                     >
                       {task.title}
                       {task.description && (
                         expandedTaskId === task.id
-                          ? <ChevronUp className="w-3 h-3 text-gray-400 flex-shrink-0" />
-                          : <ChevronDown className="w-3 h-3 text-gray-400 flex-shrink-0" />
+                          ? <ChevronUp className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
+                          : <ChevronDown className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
                       )}
                     </h4>
                     {expandedTaskId === task.id && task.description && (
-                      <p className="text-sm text-gray-500 mb-2 whitespace-pre-wrap">{task.description}</p>
+                      <p className="text-sm text-muted-foreground mb-2 whitespace-pre-wrap">{task.description}</p>
                     )}
-                    <div className="flex items-center gap-3 text-xs text-gray-500 flex-wrap">
+                    <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
                       <div className="flex items-center gap-1">
                         <User className="w-3 h-3" />
                         <span>{task.assignedBy.name}</span>
@@ -289,7 +289,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
               </Card>
             ))}
             {visibleTasks.length > 8 && (
-              <p className="text-xs text-gray-400 text-center">
+              <p className="text-xs text-muted-foreground/60 text-center">
                 +{visibleTasks.length - 8} more — go to All Tasks
               </p>
             )}

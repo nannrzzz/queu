@@ -39,7 +39,7 @@ function CopyButton({ getText, label = "Copy" }: { getText: () => string; label?
     }
   };
   return (
-    <Button variant="ghost" size="sm" onClick={handleCopy} className="text-gray-500 hover:text-gray-700">
+    <Button variant="ghost" size="sm" onClick={handleCopy} className="text-muted-foreground hover:text-foreground/80">
       {copied ? <Check className="w-4 h-4 mr-1 text-green-500" /> : <Copy className="w-4 h-4 mr-1" />}
       {copied ? "Copied!" : label}
     </Button>
@@ -326,7 +326,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
         <Button variant="ghost" onClick={onBack}>
           <ArrowLeft className="w-4 h-4 mr-2" /> Back
         </Button>
-        <p className="mt-4 text-gray-500">Meeting not found.</p>
+        <p className="mt-4 text-muted-foreground">Meeting not found.</p>
       </div>
     );
   }
@@ -340,33 +340,33 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
         </Button>
         <div className="flex-1">
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-xl font-semibold text-gray-900">{meeting.title}</h1>
-            <Badge variant="secondary" className="bg-gray-100 text-gray-600 text-xs">Past Meeting</Badge>
+            <h1 className="text-xl font-semibold text-foreground">{meeting.title}</h1>
+            <Badge variant="secondary" className="bg-muted text-muted-foreground text-xs">Past Meeting</Badge>
           </div>
-          <p className="text-sm text-gray-500 mt-0.5">{meeting.date} · {meeting.time}</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{meeting.date} · {meeting.time}</p>
         </div>
       </div>
 
       {/* Entry state — no debrief yet */}
       {!debrief && (
         <Card className="p-6">
-          <p className="text-sm text-gray-600 mb-4">How would you like to add your debrief?</p>
+          <p className="text-sm text-muted-foreground mb-4">How would you like to add your debrief?</p>
           <div className="grid grid-cols-3 gap-3">
             <button
               onClick={() => setShowNotesModal(true)}
-              className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-gray-50 transition-colors text-center"
+              className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-muted/30 transition-colors text-center"
             >
-              <FileText className="w-6 h-6 text-gray-500" />
-              <span className="text-sm font-medium text-gray-700">Add Notes</span>
-              <span className="text-xs text-gray-400">Paste free-form notes</span>
+              <FileText className="w-6 h-6 text-muted-foreground" />
+              <span className="text-sm font-medium text-foreground/80">Add Notes</span>
+              <span className="text-xs text-muted-foreground/60">Paste free-form notes</span>
             </button>
             <button
               onClick={() => setShowTopicsModal(true)}
               className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-blue-50 hover:border-blue-200 transition-colors text-center"
             >
               <LayoutList className="w-6 h-6 text-blue-500" />
-              <span className="text-sm font-medium text-gray-700">Topic Breakdown</span>
-              <span className="text-xs text-gray-400">Structure by topic</span>
+              <span className="text-sm font-medium text-foreground/80">Topic Breakdown</span>
+              <span className="text-xs text-muted-foreground/60">Structure by topic</span>
             </button>
             <button
               onClick={() => aiDebriefEnabled && setShowAIModal(true)}
@@ -377,8 +377,8 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
               }`}
             >
               <Sparkles className="w-6 h-6 text-purple-500" />
-              <span className="text-sm font-medium text-gray-700">AI Debrief</span>
-              <span className="text-xs text-gray-400">Paste notes or transcript</span>
+              <span className="text-sm font-medium text-foreground/80">AI Debrief</span>
+              <span className="text-xs text-muted-foreground/60">Paste notes or transcript</span>
             </button>
           </div>
         </Card>
@@ -391,7 +391,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
           {(debrief.entryType === "topics" || debrief.entryType === "ai") && debrief.topics.length > 0 && (
             <Card className="p-5">
               <div className="flex items-center justify-between mb-3">
-                <h2 className="font-semibold text-gray-900">Topics</h2>
+                <h2 className="font-semibold text-foreground">Topics</h2>
                 <div className="flex gap-1">
                   <CopyButton
                     label="Copy All"
@@ -409,12 +409,12 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
               <div className="space-y-4">
                 {debrief.topics.map((topic) => (
                   <div key={topic.id}>
-                    <p className="font-medium text-gray-900">{topic.title}</p>
+                    <p className="font-medium text-foreground">{topic.title}</p>
                     {topic.summary && (
-                      <p className="text-sm text-gray-600 ml-4 mt-1">{topic.summary}</p>
+                      <p className="text-sm text-muted-foreground ml-4 mt-1">{topic.summary}</p>
                     )}
                     {topic.outcome && (
-                      <p className="text-sm italic text-gray-500 ml-4 mt-0.5">{topic.outcome}</p>
+                      <p className="text-sm italic text-muted-foreground ml-4 mt-0.5">{topic.outcome}</p>
                     )}
                   </div>
                 ))}
@@ -425,7 +425,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
           {/* ② Notes / Broad Summary */}
           <Card className="p-5">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold text-gray-900">
+              <h2 className="font-semibold text-foreground">
                 {debrief.entryType === "notes" ? "Notes" : "Summary"}
               </h2>
               <div className="flex gap-1">
@@ -457,7 +457,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
               </div>
             </div>
             {debrief.entryType === "notes" ? (
-              <pre className="text-sm text-gray-700 whitespace-pre-wrap font-sans">{debrief.rawInput}</pre>
+              <pre className="text-sm text-foreground/80 whitespace-pre-wrap font-sans">{debrief.rawInput}</pre>
             ) : editingSummary ? (
               <Textarea
                 value={summaryDraft}
@@ -466,14 +466,14 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                 rows={4}
               />
             ) : (
-              <p className="text-sm text-gray-700">{debrief.broadSummary || <span className="text-gray-400 italic">No summary yet.</span>}</p>
+              <p className="text-sm text-foreground/80">{debrief.broadSummary || <span className="text-muted-foreground/60 italic">No summary yet.</span>}</p>
             )}
           </Card>
 
           {/* ③ Open Loops */}
           <Card className="p-5">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold text-gray-900">Open Loops</h2>
+              <h2 className="font-semibold text-foreground">Open Loops</h2>
               <div className="flex gap-1">
                 <CopyButton
                   label="Copy"
@@ -490,7 +490,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
               </div>
             </div>
             {debrief.openLoops.length === 0 && (
-              <p className="text-sm text-gray-400 italic">No open loops.</p>
+              <p className="text-sm text-muted-foreground/60 italic">No open loops.</p>
             )}
             <div className="space-y-2">
               {debrief.openLoops.map((loop) => (
@@ -500,7 +500,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                     loop.status === "ignored" ? "opacity-40" : ""
                   }`}
                 >
-                  <span className={`text-sm flex-1 ${loop.status === "ignored" ? "line-through text-gray-400" : "text-gray-700"}`}>
+                  <span className={`text-sm flex-1 ${loop.status === "ignored" ? "line-through text-muted-foreground/60" : "text-foreground/80"}`}>
                     {loop.text}
                   </span>
                   <div className="flex items-center gap-1 flex-shrink-0">
@@ -513,7 +513,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 text-xs text-gray-400 hover:text-gray-600"
+                          className="h-7 text-xs text-muted-foreground/60 hover:text-muted-foreground"
                           onClick={() => toggleLoopIgnore(loop.id)}
                         >
                           {loop.status === "ignored" ? "Un-ignore" : "Ignore"}
@@ -543,7 +543,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
           {/* ④ Action Items */}
           <Card className="p-5">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold text-gray-900">Action Items</h2>
+              <h2 className="font-semibold text-foreground">Action Items</h2>
               <div className="flex gap-1">
                 <CopyButton
                   label="Copy"
@@ -559,12 +559,12 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
               </div>
             </div>
             {debrief.actionItems.length === 0 && (
-              <p className="text-sm text-gray-400 italic">No action items.</p>
+              <p className="text-sm text-muted-foreground/60 italic">No action items.</p>
             )}
             <div className="space-y-2">
               {debrief.actionItems.map((item) => (
                 <div key={item.id} className="flex items-start justify-between gap-2 py-1.5">
-                  <span className="text-sm flex-1 text-gray-700">{item.text}</span>
+                  <span className="text-sm flex-1 text-foreground/80">{item.text}</span>
                   <div className="flex items-center gap-1 flex-shrink-0">
                     {item.status === "task" ? (
                       <span className="text-xs text-green-600 flex items-center gap-1">
@@ -621,14 +621,14 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
               <div key={topic.id} className="border rounded-lg p-4 space-y-3 relative">
                 {topicsInput.length > 1 && (
                   <button
-                    className="absolute top-2 right-2 text-gray-400 hover:text-gray-600"
+                    className="absolute top-2 right-2 text-muted-foreground/60 hover:text-muted-foreground"
                     onClick={() => setTopicsInput((prev) => prev.filter((_, idx) => idx !== i))}
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
                 <div>
-                  <label className="text-xs font-medium text-gray-600 mb-1 block">Title</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Title</label>
                   <Input
                     placeholder="Topic title"
                     value={topic.title}
@@ -640,7 +640,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-600 mb-1 block">Summary</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Summary</label>
                   <Textarea
                     placeholder="What was discussed?"
                     value={topic.summary}
@@ -654,7 +654,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-600 mb-1 block">Outcome</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Outcome</label>
                   <Input
                     placeholder="Decision or conclusion"
                     value={topic.outcome}
@@ -697,7 +697,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
       <Dialog open={showAIModal} onOpenChange={setShowAIModal}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>AI Debrief</DialogTitle></DialogHeader>
-          <p className="text-xs text-gray-500 bg-gray-50 rounded p-2">
+          <p className="text-xs text-muted-foreground bg-muted/30 rounded p-2">
             Zoom transcript pull coming soon. For now, paste your notes or transcript below.
           </p>
           <Textarea

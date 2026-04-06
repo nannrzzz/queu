@@ -119,14 +119,14 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     : '⟳ Calendar';
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen bg-background">
       <Sidebar currentScreen={currentScreen} onNavigate={handleNavigate} />
       <div className="flex-1 flex flex-col overflow-hidden">
-        <div className="bg-white border-b border-gray-200 p-4">
+        <div className="bg-background border-b border-border p-4">
           <div className="flex items-center justify-between">
             <WorkspaceSwitcher />
             <div className="flex items-center gap-4">
-              <div className="text-sm text-gray-600">
+              <div className="text-sm text-muted-foreground">
                 {new Date().toLocaleDateString('en-US', {
                   weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
                 })}
@@ -136,7 +136,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
                   onClick={sync}
                   disabled={calendarLoading}
                   title={calendarError ?? (lastSynced ? `Last synced: ${lastSynced.toLocaleTimeString()}` : 'Sync calendar')}
-                  className="text-xs text-gray-400 hover:text-primary transition-colors disabled:opacity-50"
+                  className="text-xs text-muted-foreground hover:text-primary transition-colors disabled:opacity-50"
                 >
                   {calendarLabel}
                 </button>
@@ -144,7 +144,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
               <button
                 onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
                 title="Toggle theme"
-                className="text-gray-400 hover:text-gray-600 transition-colors"
+                className="text-muted-foreground hover:text-foreground transition-colors"
               >
                 {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
@@ -196,7 +196,7 @@ function AuthenticatedApp() {
 
   if (!isLoaded) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );

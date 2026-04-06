@@ -241,8 +241,8 @@ export function FriendsManager() {
     switch (status) {
       case 'active': return 'bg-green-100 text-green-800';
       case 'pending': return 'bg-yellow-100 text-yellow-800';
-      case 'inactive': return 'bg-gray-100 text-gray-800';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'inactive': return 'bg-muted text-foreground';
+      default: return 'bg-muted text-foreground';
     }
   };
 
@@ -250,8 +250,8 @@ export function FriendsManager() {
     <div className="p-6 max-w-7xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Friends & Members</h1>
-          <p className="text-gray-600">
+          <h1 className="text-2xl font-bold text-foreground">Friends & Members</h1>
+          <p className="text-muted-foreground">
             {activeWorkspace?.name ?? 'Workspace'} — manage members and groups
           </p>
         </div>
@@ -287,7 +287,7 @@ export function FriendsManager() {
         <TabsContent value="members" className="space-y-6">
           <div className="flex gap-4">
             <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground/60" />
               <Input
                 placeholder="Search members..."
                 value={searchTerm}
@@ -324,8 +324,8 @@ export function FriendsManager() {
                       <AvatarFallback>{member.name.split(' ').map((n) => n[0]).join('')}</AvatarFallback>
                     </Avatar>
                     <div>
-                      <h3 className="font-medium text-gray-900">{member.name}</h3>
-                      <p className="text-sm text-gray-500">{member.email}</p>
+                      <h3 className="font-medium text-foreground">{member.name}</h3>
+                      <p className="text-sm text-muted-foreground">{member.email}</p>
                     </div>
                   </div>
 
@@ -353,14 +353,14 @@ export function FriendsManager() {
 
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-gray-500">Status</span>
+                    <span className="text-sm text-muted-foreground">Status</span>
                     <Badge variant="secondary" className={getStatusColor(member.status)}>
                       {member.status}
                     </Badge>
                   </div>
 
                   <div className="space-y-2">
-                    <span className="text-sm text-gray-500">Groups</span>
+                    <span className="text-sm text-muted-foreground">Groups</span>
                     <div className="flex flex-wrap gap-1">
                       {member.groups.map((groupId) => {
                         const group = groups.find((g) => g.id === groupId);
@@ -374,14 +374,14 @@ export function FriendsManager() {
                     </div>
                   </div>
 
-                  <div className="text-xs text-gray-500 pt-2 border-t">
+                  <div className="text-xs text-muted-foreground pt-2 border-t">
                     Joined {formatJoinedDate(member.joined_at)}
                   </div>
                 </div>
               </Card>
             ))}
             {filteredMembers.length === 0 && (
-              <p className="text-sm text-gray-500 col-span-3 py-8 text-center">No members found.</p>
+              <p className="text-sm text-muted-foreground col-span-3 py-8 text-center">No members found.</p>
             )}
           </div>
         </TabsContent>
@@ -399,8 +399,8 @@ export function FriendsManager() {
                         <Users className="w-6 h-6 text-white" />
                       </div>
                       <div>
-                        <h3 className="font-medium text-gray-900">{group.name}</h3>
-                        <p className="text-sm text-gray-500">{groupMembers.length} members</p>
+                        <h3 className="font-medium text-foreground">{group.name}</h3>
+                        <p className="text-sm text-muted-foreground">{groupMembers.length} members</p>
                       </div>
                     </div>
 
@@ -427,7 +427,7 @@ export function FriendsManager() {
                   </div>
 
                   {group.description && (
-                    <p className="text-sm text-gray-600 mb-4">{group.description}</p>
+                    <p className="text-sm text-muted-foreground mb-4">{group.description}</p>
                   )}
 
                   <div className="flex -space-x-2">
@@ -438,7 +438,7 @@ export function FriendsManager() {
                       </Avatar>
                     ))}
                     {groupMembers.length > 4 && (
-                      <div className="w-8 h-8 bg-gray-200 border-2 border-white rounded-full flex items-center justify-center text-xs font-medium text-gray-600">
+                      <div className="w-8 h-8 bg-muted/70 border-2 border-white rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">
                         +{groupMembers.length - 4}
                       </div>
                     )}
@@ -447,7 +447,7 @@ export function FriendsManager() {
               );
             })}
             {groups.length === 0 && (
-              <p className="text-sm text-gray-500 col-span-3 py-8 text-center">No groups yet. Create one to get started.</p>
+              <p className="text-sm text-muted-foreground col-span-3 py-8 text-center">No groups yet. Create one to get started.</p>
             )}
           </div>
         </TabsContent>
@@ -483,7 +483,7 @@ export function FriendsManager() {
                 {groups.map((group) => (
                   <label
                     key={group.id}
-                    className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded cursor-pointer"
+                    className="flex items-center gap-3 p-2 hover:bg-muted/30 rounded cursor-pointer"
                   >
                     <input
                       type="checkbox"
@@ -544,7 +544,7 @@ export function FriendsManager() {
                   <button
                     key={color}
                     className={`w-8 h-8 ${color} rounded-full border-2 ${
-                      newGroupColor === color ? 'border-gray-800' : 'border-gray-200'
+                      newGroupColor === color ? 'border-gray-800' : 'border-border'
                     }`}
                     onClick={() => setNewGroupColor(color)}
                   />
@@ -635,7 +635,7 @@ export function FriendsManager() {
                     <button
                       key={color}
                       className={`w-8 h-8 ${color} rounded-full border-2 ${
-                        editingGroup.color === color ? 'border-gray-800' : 'border-gray-200'
+                        editingGroup.color === color ? 'border-gray-800' : 'border-border'
                       }`}
                       onClick={() => setEditingGroup({ ...editingGroup, color })}
                     />

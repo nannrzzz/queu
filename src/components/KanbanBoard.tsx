@@ -48,14 +48,14 @@ function KanbanCard({
 
   return (
     <Card
-      className="p-3 bg-white shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
+      className="p-3 bg-card shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
       onClick={() => onTaskClick?.(task)}
     >
       {/* Priority dot + title */}
       <div className="flex items-start gap-2 mb-2">
         <div className={`w-2 h-2 ${priorityDot} rounded-full flex-shrink-0 mt-1.5`} />
         <p className={`text-sm font-medium leading-snug flex-1 ${
-          task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'
+          task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'
         }`}>
           {task.title}
         </p>
@@ -69,7 +69,7 @@ function KanbanCard({
       {/* Due date */}
       {task.dueDate && task.dueDate !== 'No due date' && displayDate !== 'No due date' && (
         <div className={`flex items-center gap-1 text-xs mb-2 ${
-          overdue && task.status !== 'completed' ? 'text-red-500' : 'text-gray-400'
+          overdue && task.status !== 'completed' ? 'text-red-500' : 'text-muted-foreground/60'
         }`}>
           {overdue && task.status !== 'completed'
             ? <AlertCircle className="w-3 h-3" />
@@ -87,10 +87,10 @@ function KanbanCard({
               <AvatarFallback className="text-[9px]">{task.assignee.name[0]}</AvatarFallback>
             </Avatar>
           ) : (
-            <User className="w-3.5 h-3.5 text-gray-300" />
+            <User className="w-3.5 h-3.5 text-muted-foreground/40" />
           )}
           {task.assignee && (
-            <span className="text-xs text-gray-400">{task.assignee.name}</span>
+            <span className="text-xs text-muted-foreground/60">{task.assignee.name}</span>
           )}
         </div>
 
@@ -99,7 +99,7 @@ function KanbanCard({
           {columnIndex > 0 && (
             <button
               onClick={movePrev}
-              className="p-0.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700"
+              className="p-0.5 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80"
               title={`Move to ${columns[columnIndex - 1].label}`}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -108,7 +108,7 @@ function KanbanCard({
           {columnIndex < totalColumns - 1 && (
             <button
               onClick={moveNext}
-              className="p-0.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700"
+              className="p-0.5 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80"
               title={`Move to ${columns[columnIndex + 1].label}`}
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -138,9 +138,9 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
             </div>
 
             {/* Cards */}
-            <div className={`space-y-2 min-h-20 p-2 rounded-b-lg border-2 border-dashed ${col.color} bg-gray-50/50`}>
+            <div className={`space-y-2 min-h-20 p-2 rounded-b-lg border-2 border-dashed ${col.color} bg-muted/20`}>
               {colTasks.length === 0 && (
-                <p className="text-xs text-gray-300 text-center pt-4">Empty</p>
+                <p className="text-xs text-muted-foreground/40 text-center pt-4">Empty</p>
               )}
               {colTasks.map((task) => (
                 <KanbanCard

@@ -41,11 +41,11 @@ function QuickCopyCard({
   };
 
   return (
-    <Card className="p-4 bg-white group">
+    <Card className="p-4 bg-card group">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <Zap className="w-4 h-4 text-yellow-500 flex-shrink-0" />
-          <h3 className="font-medium text-gray-900 truncate">{note.title}</h3>
+          <h3 className="font-medium text-foreground truncate">{note.title}</h3>
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           <Button
@@ -62,14 +62,14 @@ function QuickCopyCard({
           </Button>
           <button
             onClick={() => onEdit(note)}
-            className="p-1.5 rounded text-gray-300 hover:text-gray-600 hover:bg-gray-100 transition-colors opacity-0 group-hover:opacity-100"
+            className="p-1.5 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted transition-colors opacity-0 group-hover:opacity-100"
             title="Edit"
           >
             <Edit className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onDelete(note.id)}
-            className="p-1.5 rounded text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100"
+            className="p-1.5 rounded text-muted-foreground/40 hover:text-red-500 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100"
             title="Delete"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -78,8 +78,8 @@ function QuickCopyCard({
       </div>
 
       {/* Content preview — full text, monospace for code/templates */}
-      <pre className="text-sm text-gray-600 whitespace-pre-wrap font-sans leading-relaxed bg-gray-50 rounded-lg p-3 max-h-40 overflow-y-auto">
-        {note.content || <span className="text-gray-300 italic">No content yet</span>}
+      <pre className="text-sm text-muted-foreground whitespace-pre-wrap font-sans leading-relaxed bg-muted/30 rounded-lg p-3 max-h-40 overflow-y-auto">
+        {note.content || <span className="text-muted-foreground/40 italic">No content yet</span>}
       </pre>
     </Card>
   );
@@ -101,31 +101,31 @@ function NoteCard({
   const isLong = note.content.length > PREVIEW_LENGTH;
 
   return (
-    <Card className="p-4 bg-white group">
+    <Card className="p-4 bg-card group">
       <div className="flex items-start justify-between gap-3 mb-2">
         <button
           className="flex items-center gap-2 flex-1 min-w-0 text-left"
           onClick={() => setExpanded((e) => !e)}
         >
           <FileText className="w-4 h-4 text-blue-400 flex-shrink-0" />
-          <h3 className="font-medium text-gray-900 truncate">{note.title}</h3>
+          <h3 className="font-medium text-foreground truncate">{note.title}</h3>
           {isLong && (
             expanded
-              ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
-              : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
+              ? <ChevronDown className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />
+              : <ChevronRight className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />
           )}
         </button>
         <div className="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
             onClick={() => onEdit(note)}
-            className="p-1.5 rounded text-gray-300 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+            className="p-1.5 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted transition-colors"
             title="Edit"
           >
             <Edit className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onDelete(note.id)}
-            className="p-1.5 rounded text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+            className="p-1.5 rounded text-muted-foreground/40 hover:text-red-500 hover:bg-red-50 transition-colors"
             title="Delete"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -134,7 +134,7 @@ function NoteCard({
       </div>
 
       {note.content && (
-        <p className="text-sm text-gray-600 whitespace-pre-wrap leading-relaxed">
+        <p className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
           {expanded || !isLong
             ? note.content
             : note.content.slice(0, PREVIEW_LENGTH) + '…'}
@@ -216,11 +216,11 @@ function NoteDialog({ open, onClose, initial, defaultType = 'note', onSaved, wor
         <div className="space-y-4">
           {/* Type toggle */}
           {!initial && (
-            <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-lg w-fit">
+            <div className="flex items-center gap-1 bg-muted p-1 rounded-lg w-fit">
               <button
                 onClick={() => setType('note')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition-colors ${
-                  type === 'note' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'
+                  type === 'note' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground/80'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />Note
@@ -228,7 +228,7 @@ function NoteDialog({ open, onClose, initial, defaultType = 'note', onSaved, wor
               <button
                 onClick={() => setType('quick-copy')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition-colors ${
-                  type === 'quick-copy' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'
+                  type === 'quick-copy' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground/80'
                 }`}
               >
                 <Zap className="w-3.5 h-3.5" />Quick Copy
@@ -263,7 +263,7 @@ function NoteDialog({ open, onClose, initial, defaultType = 'note', onSaved, wor
               className={type === 'quick-copy' ? 'font-mono text-sm' : 'text-sm'}
             />
             {type === 'quick-copy' && (
-              <p className="text-xs text-gray-400 mt-1">
+              <p className="text-xs text-muted-foreground/60 mt-1">
                 Tip: Use {'{'}<span>name</span>{'}'} style placeholders — they'll show up in the copied text as-is for you to fill in.
               </p>
             )}
@@ -342,8 +342,8 @@ export function NotesView() {
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Notes</h1>
-          <p className="text-gray-500 text-sm mt-1">
+          <h1 className="text-2xl font-bold text-foreground">Notes</h1>
+          <p className="text-muted-foreground text-sm mt-1">
             {activeWorkspace?.name ?? 'Workspace'} · {notes.length} note{notes.length !== 1 ? 's' : ''}
           </p>
         </div>
@@ -367,9 +367,9 @@ export function NotesView() {
 
       {!isLoading && notes.length === 0 && (
         <div className="text-center py-16">
-          <FileText className="w-12 h-12 text-gray-200 mx-auto mb-4" />
-          <h3 className="font-semibold text-gray-500 mb-2">No notes yet</h3>
-          <p className="text-sm text-gray-400 mb-6 max-w-sm mx-auto">
+          <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+          <h3 className="font-semibold text-muted-foreground mb-2">No notes yet</h3>
+          <p className="text-sm text-muted-foreground/60 mb-6 max-w-sm mx-auto">
             Notes keep your long-form context here. Quick Copies are your reusable Slack messages, templates, and scripts — one click to copy.
           </p>
           <div className="flex items-center gap-3 justify-center">
@@ -388,8 +388,8 @@ export function NotesView() {
         <div className="mb-8">
           <div className="flex items-center gap-2 mb-4">
             <Zap className="w-4 h-4 text-yellow-500" />
-            <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Quick Copy</h2>
-            <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{quickCopies.length}</span>
+            <h2 className="text-sm font-semibold text-foreground/80 uppercase tracking-wide">Quick Copy</h2>
+            <span className="text-xs text-muted-foreground/60 bg-muted px-2 py-0.5 rounded-full">{quickCopies.length}</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {quickCopies.map((note) => (
@@ -409,8 +409,8 @@ export function NotesView() {
         <div>
           <div className="flex items-center gap-2 mb-4">
             <FileText className="w-4 h-4 text-blue-400" />
-            <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Notes</h2>
-            <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{regularNotes.length}</span>
+            <h2 className="text-sm font-semibold text-foreground/80 uppercase tracking-wide">Notes</h2>
+            <span className="text-xs text-muted-foreground/60 bg-muted px-2 py-0.5 rounded-full">{regularNotes.length}</span>
           </div>
           <div className="space-y-3">
             {regularNotes.map((note) => (

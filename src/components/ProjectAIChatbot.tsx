@@ -96,9 +96,9 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="min-h-screen bg-muted/30 flex flex-col">
       {/* Header */}
-      <div className="bg-white shadow-sm">
+      <div className="bg-card shadow-sm">
         <div className="px-4 py-4">
           <div className="flex items-center gap-3 mb-4">
             <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
@@ -110,8 +110,8 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                   <Bot className="w-5 h-5 text-white" />
                 </div>
                 <div>
-                  <h1 className="font-bold text-gray-900">Queu AI Assistant</h1>
-                  <p className="text-sm text-gray-500">Powered by GPT-4o mini</p>
+                  <h1 className="font-bold text-foreground">Queu AI Assistant</h1>
+                  <p className="text-sm text-muted-foreground">Powered by GPT-4o mini</p>
                 </div>
               </div>
             </div>
@@ -119,10 +119,10 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
 
           <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-0 p-4">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="font-medium text-gray-900">{projectInfo.name}</h3>
+              <h3 className="font-medium text-foreground">{projectInfo.name}</h3>
               <Badge variant="secondary" className="bg-blue-500 text-white">{projectInfo.category}</Badge>
             </div>
-            <div className="flex items-center gap-4 text-sm text-gray-600">
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
               <div className="flex items-center gap-1">
                 <FileText className="w-4 h-4" />
                 <span>{projectInfo.taskCount} open tasks</span>
@@ -151,7 +151,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
               </Avatar>
 
               <div className={`flex-1 max-w-lg ${msg.role === 'user' ? 'flex flex-col items-end' : ''}`}>
-                <Card className={`p-4 ${msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-white shadow-sm'}`}>
+                <Card className={`p-4 ${msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-card shadow-sm'}`}>
                   <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
                 </Card>
               </div>
@@ -165,7 +165,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                   <Bot className="w-4 h-4 text-white" />
                 </div>
               </Avatar>
-              <Card className="bg-white shadow-sm p-4">
+              <Card className="bg-card shadow-sm p-4">
                 <div className="flex items-center gap-1">
                   <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
                   <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -198,7 +198,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       </div>
 
       {/* Input */}
-      <div className="bg-white border-t p-4">
+      <div className="bg-card border-t p-4">
         <div className="flex items-center gap-3 max-w-3xl mx-auto">
           <div className="flex-1 relative">
             <Input
@@ -207,7 +207,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               disabled={isLoading}
-              className="pr-12 rounded-full bg-gray-100 border-0"
+              className="pr-12 rounded-full bg-muted border-0"
             />
             <Button
               size="sm"

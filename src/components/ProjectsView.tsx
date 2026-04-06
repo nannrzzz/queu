@@ -69,7 +69,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
   return (
     <Card className="overflow-hidden">
       <button
-        className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
+        className="w-full flex items-center gap-4 p-5 hover:bg-muted/30 transition-colors text-left"
         onClick={() => setOpen((o) => !o)}
       >
         <div className={`w-10 h-10 ${project.color} rounded-lg flex items-center justify-center flex-shrink-0`}>
@@ -77,22 +77,22 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="font-semibold text-gray-900">{project.name}</span>
+            <span className="font-semibold text-foreground">{project.name}</span>
             <Badge
               variant="secondary"
               className={
                 project.status === 'active' ? 'bg-green-100 text-green-800' :
                 project.status === 'on-hold' ? 'bg-yellow-100 text-yellow-800' :
-                'bg-gray-100 text-gray-600'
+                'bg-muted text-muted-foreground'
               }
             >
               {project.status.replace('-', ' ')}
             </Badge>
           </div>
           {project.description && (
-            <p className="text-sm text-gray-500 mt-0.5 truncate">{project.description}</p>
+            <p className="text-sm text-muted-foreground mt-0.5 truncate">{project.description}</p>
           )}
-          <div className="flex items-center gap-4 mt-1 text-xs text-gray-400">
+          <div className="flex items-center gap-4 mt-1 text-xs text-muted-foreground/60">
             <span className="flex items-center gap-1">
               <Calendar className="w-3 h-3" />
               {projectMeetings.length} meeting{projectMeetings.length !== 1 ? 's' : ''}
@@ -104,45 +104,45 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
           </div>
         </div>
         {open
-          ? <ChevronDown className="w-5 h-5 text-gray-400 flex-shrink-0" />
-          : <ChevronRight className="w-5 h-5 text-gray-400 flex-shrink-0" />}
+          ? <ChevronDown className="w-5 h-5 text-muted-foreground/60 flex-shrink-0" />
+          : <ChevronRight className="w-5 h-5 text-muted-foreground/60 flex-shrink-0" />}
       </button>
 
       {open && (
-        <div className="border-t border-gray-100 p-5 bg-gray-50/50">
+        <div className="border-t border-border/50 p-5 bg-muted/20">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Meetings */}
             <div>
-              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-foreground/80 mb-3 flex items-center gap-2">
                 <Calendar className="w-4 h-4" />Upcoming Meetings
               </h3>
               {upcoming.length === 0 ? (
-                <p className="text-sm text-gray-400 italic">No upcoming meetings</p>
+                <p className="text-sm text-muted-foreground/60 italic">No upcoming meetings</p>
               ) : (
                 <div className="space-y-2">
                   {upcoming.map((m) => (
                     <Card
                       key={m.id}
-                      className="p-3 bg-white cursor-pointer hover:shadow-sm transition-shadow"
+                      className="p-3 bg-card cursor-pointer hover:shadow-sm transition-shadow"
                       onClick={() => onMeetingSelect(m.id)}
                     >
                       <div className="flex items-center justify-between">
                         <div className="min-w-0">
-                          <p className="font-medium text-sm text-gray-900 truncate">{m.title}</p>
-                          <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
+                          <p className="font-medium text-sm text-foreground truncate">{m.title}</p>
+                          <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                             <Clock className="w-3 h-3" />{m.date} • {m.time}
                           </p>
                         </div>
                         <div className="flex items-center gap-1 ml-2">
                           <div className="flex -space-x-1">
                             {m.attendees.slice(0, 3).map((a) => (
-                              <Avatar key={a.id} className="w-5 h-5 border border-white">
+                              <Avatar key={a.id} className="w-5 h-5 border border-card">
                                 <AvatarImage src={a.avatar} alt={a.name} />
                                 <AvatarFallback className="text-[9px]">{a.name[0]}</AvatarFallback>
                               </Avatar>
                             ))}
                           </div>
-                          <NavArrow className="w-4 h-4 text-gray-400" />
+                          <NavArrow className="w-4 h-4 text-muted-foreground/60" />
                         </div>
                       </div>
                     </Card>
@@ -151,16 +151,16 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
               )}
               {past.length > 0 && (
                 <div className="mt-3">
-                  <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Past</p>
+                  <p className="text-xs font-medium text-muted-foreground/60 uppercase tracking-wide mb-2">Past</p>
                   <div className="space-y-2">
                     {past.slice(0, 3).map((m) => (
                       <Card
                         key={m.id}
-                        className="p-3 bg-white cursor-pointer hover:shadow-sm opacity-70 hover:opacity-100 transition-all"
+                        className="p-3 bg-card cursor-pointer hover:shadow-sm opacity-70 hover:opacity-100 transition-all"
                         onClick={() => onMeetingSelect(m.id)}
                       >
-                        <p className="font-medium text-sm text-gray-700 truncate">{m.title}</p>
-                        <p className="text-xs text-gray-400">{m.date} • {m.time}</p>
+                        <p className="font-medium text-sm text-foreground/80 truncate">{m.title}</p>
+                        <p className="text-xs text-muted-foreground/60">{m.date} • {m.time}</p>
                       </Card>
                     ))}
                   </div>
@@ -171,20 +171,20 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
             {/* Tasks */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-foreground/80 flex items-center gap-2">
                   <CheckSquare className="w-4 h-4" />Tasks
                 </h3>
-                <div className="flex items-center gap-0.5 bg-gray-100 p-0.5 rounded">
+                <div className="flex items-center gap-0.5 bg-muted p-0.5 rounded">
                   <button
                     onClick={() => setTaskView('list')}
-                    className={`p-1 rounded text-xs ${taskView === 'list' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-400 hover:text-gray-600'}`}
+                    className={`p-1 rounded text-xs ${taskView === 'list' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground/60 hover:text-muted-foreground'}`}
                     title="List"
                   >
                     <LayoutList className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => setTaskView('kanban')}
-                    className={`p-1 rounded text-xs ${taskView === 'kanban' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-400 hover:text-gray-600'}`}
+                    className={`p-1 rounded text-xs ${taskView === 'kanban' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground/60 hover:text-muted-foreground'}`}
                     title="Kanban"
                   >
                     <LayoutGrid className="w-3.5 h-3.5" />
@@ -192,7 +192,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
                 </div>
               </div>
               {projectTasks.length === 0 ? (
-                <p className="text-sm text-gray-400 italic">No tasks yet</p>
+                <p className="text-sm text-muted-foreground/60 italic">No tasks yet</p>
               ) : taskView === 'kanban' ? (
                 <div className="overflow-x-auto">
                   <KanbanBoard
@@ -205,7 +205,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
                   {projectTasks.slice(0, 6).map((task) => (
                     <div
                       key={task.id}
-                      className={`flex items-start gap-3 p-3 bg-white rounded-lg border-l-4 ${getPriorityColor(task.priority)}`}
+                      className={`flex items-start gap-3 p-3 bg-card rounded-lg border-l-4 ${getPriorityColor(task.priority)}`}
                     >
                       <Checkbox
                         checked={task.status === 'completed'}
@@ -213,10 +213,10 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
                         className="mt-0.5"
                       />
                       <div className="flex-1 min-w-0">
-                        <p className={`text-sm font-medium truncate ${task.status === 'completed' ? 'line-through text-gray-400' : 'text-gray-900'}`}>
+                        <p className={`text-sm font-medium truncate ${task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'}`}>
                           {task.title}
                         </p>
-                        <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-400">
+                        <div className="flex items-center gap-2 mt-0.5 text-xs text-muted-foreground/60">
                           {task.assignee && <span>{task.assignee.name}</span>}
                           {task.dueDate && (
                             <span className="flex items-center gap-0.5">
@@ -228,7 +228,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
                     </div>
                   ))}
                   {projectTasks.length > 6 && (
-                    <p className="text-xs text-gray-400 text-center">+{projectTasks.length - 6} more</p>
+                    <p className="text-xs text-muted-foreground/60 text-center">+{projectTasks.length - 6} more</p>
                   )}
                 </div>
               )}
@@ -254,35 +254,35 @@ function UnassignedPanel({ projects, onMeetingSelect }: { projects: DbProject[];
   if (unassignedMeetings.length === 0 && unassignedTasks.length === 0) return null;
 
   return (
-    <Card className="overflow-hidden border-dashed border-gray-300">
+    <Card className="overflow-hidden border-dashed border-border/70">
       <button
-        className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
+        className="w-full flex items-center gap-4 p-5 hover:bg-muted/30 transition-colors text-left"
         onClick={() => setOpen((o) => !o)}
       >
-        <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center flex-shrink-0">
-          <FolderOpen className="w-5 h-5 text-gray-400" />
+        <div className="w-10 h-10 bg-muted rounded-lg flex items-center justify-center flex-shrink-0">
+          <FolderOpen className="w-5 h-5 text-muted-foreground/60" />
         </div>
         <div className="flex-1">
-          <span className="font-semibold text-gray-500">Unassigned</span>
-          <div className="flex items-center gap-4 mt-0.5 text-xs text-gray-400">
+          <span className="font-semibold text-muted-foreground">Unassigned</span>
+          <div className="flex items-center gap-4 mt-0.5 text-xs text-muted-foreground/60">
             <span>{unassignedMeetings.length} meeting{unassignedMeetings.length !== 1 ? 's' : ''}</span>
             <span>{unassignedTasks.length} task{unassignedTasks.length !== 1 ? 's' : ''}</span>
           </div>
         </div>
-        {open ? <ChevronDown className="w-5 h-5 text-gray-400" /> : <ChevronRight className="w-5 h-5 text-gray-400" />}
+        {open ? <ChevronDown className="w-5 h-5 text-muted-foreground/60" /> : <ChevronRight className="w-5 h-5 text-muted-foreground/60" />}
       </button>
 
       {open && (
-        <div className="border-t border-gray-100 p-5 space-y-3">
+        <div className="border-t border-border/50 p-5 space-y-3">
           {unassignedMeetings.map((m) => (
-            <div key={m.id} className="flex items-center gap-3 p-3 bg-white rounded-lg border border-gray-100">
+            <div key={m.id} className="flex items-center gap-3 p-3 bg-card rounded-lg border border-border/50">
               <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onMeetingSelect(m.id)}>
-                <p className="font-medium text-sm text-gray-900 truncate">{m.title}</p>
-                <p className="text-xs text-gray-500">{m.date} • {m.time}</p>
+                <p className="font-medium text-sm text-foreground truncate">{m.title}</p>
+                <p className="text-xs text-muted-foreground">{m.date} • {m.time}</p>
               </div>
               {projects.length > 0 && (
                 <select
-                  className="text-xs border border-gray-200 rounded px-2 py-1 text-gray-600 bg-white flex-shrink-0"
+                  className="text-xs border border-border rounded px-2 py-1 text-muted-foreground bg-card flex-shrink-0"
                   defaultValue=""
                   onChange={async (e) => {
                     const pid = e.target.value;
@@ -300,9 +300,9 @@ function UnassignedPanel({ projects, onMeetingSelect }: { projects: DbProject[];
             </div>
           ))}
           {unassignedTasks.map((t) => (
-            <div key={t.id} className="flex items-center gap-3 p-3 bg-white rounded-lg border border-gray-100">
-              <CheckSquare className="w-4 h-4 text-gray-400 flex-shrink-0" />
-              <p className="text-sm text-gray-700 truncate">{t.title}</p>
+            <div key={t.id} className="flex items-center gap-3 p-3 bg-card rounded-lg border border-border/50">
+              <CheckSquare className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />
+              <p className="text-sm text-foreground/80 truncate">{t.title}</p>
             </div>
           ))}
         </div>
@@ -368,8 +368,8 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
     <div className="mb-8">
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Quick Assign</h2>
-          <p className="text-sm text-gray-500">
+          <h2 className="text-lg font-semibold text-foreground">Quick Assign</h2>
+          <p className="text-sm text-muted-foreground">
             {queue.length} meeting{queue.length !== 1 ? 's' : ''} need a project
           </p>
         </div>
@@ -380,7 +380,7 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
         {stackPeek.map((m, i) => (
           <div
             key={m.id}
-            className="absolute inset-x-0 bg-white rounded-xl border border-gray-200"
+            className="absolute inset-x-0 bg-card rounded-xl border border-border"
             style={{
               top: `${(i + 1) * 6}px`,
               left: `${(i + 1) * 4}px`,
@@ -392,11 +392,11 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
         ))}
 
         {/* Front card */}
-        <Card className="relative z-20 p-5 bg-white">
+        <Card className="relative z-20 p-5 bg-card">
           <div className="flex items-start justify-between mb-4">
             <div>
-              <p className="font-semibold text-gray-900">{current.title}</p>
-              <p className="text-sm text-gray-500 flex items-center gap-1 mt-1">
+              <p className="font-semibold text-foreground">{current.title}</p>
+              <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
                 <Clock className="w-3.5 h-3.5" />
                 {current.date} • {current.time}
               </p>
@@ -404,7 +404,7 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
             {current.attendees.length > 0 && (
               <div className="flex -space-x-2 flex-shrink-0">
                 {current.attendees.slice(0, 4).map((a) => (
-                  <Avatar key={a.id} className="w-7 h-7 border-2 border-white">
+                  <Avatar key={a.id} className="w-7 h-7 border-2 border-card">
                     <AvatarImage src={a.avatar} alt={a.name} />
                     <AvatarFallback className="text-xs">{a.name[0]}</AvatarFallback>
                   </Avatar>
@@ -414,12 +414,12 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm text-gray-500 mr-1">Assign to:</span>
+            <span className="text-sm text-muted-foreground mr-1">Assign to:</span>
             {projects.map((p) => (
               <button
                 key={p.id}
                 onClick={() => void handleAssign(p.id)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-gray-100 hover:bg-gray-200 border-2 border-transparent hover:border-gray-300 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-muted hover:bg-muted/70 border-2 border-transparent hover:border-border/70 transition-colors"
               >
                 <div className={`w-2.5 h-2.5 ${p.color} rounded-full`} />
                 {p.name}
@@ -427,7 +427,7 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
             ))}
             <button
               onClick={() => { setShowRuleDialog(true); setRuleProjectId(projects[0]?.id ?? ''); }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm text-purple-600 hover:bg-purple-50 border-2 border-transparent hover:border-purple-200 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm text-purple-400 hover:bg-purple-400/10 border-2 border-transparent hover:border-purple-400/30 transition-colors"
               title="Create an auto-assign rule for this meeting title"
             >
               <Repeat className="w-3.5 h-3.5" />
@@ -435,7 +435,7 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
             </button>
             <button
               onClick={handleSkip}
-              className="px-3 py-1.5 rounded-full text-sm text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              className="px-3 py-1.5 rounded-full text-sm text-muted-foreground/60 hover:text-muted-foreground hover:bg-muted transition-colors"
             >
               Skip
             </button>
@@ -453,11 +453,11 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="p-3 bg-gray-50 rounded-lg">
-              <p className="text-xs text-gray-500 mb-1">Meetings with this exact title</p>
-              <p className="font-medium text-gray-900">"{current.title}"</p>
+            <div className="p-3 bg-muted/30 rounded-lg">
+              <p className="text-xs text-muted-foreground mb-1">Meetings with this exact title</p>
+              <p className="font-medium text-foreground">"{current.title}"</p>
             </div>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted-foreground">
               will be automatically assigned to:
             </p>
             <div className="space-y-2">
@@ -467,7 +467,7 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
                   className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-colors ${
                     ruleProjectId === p.id
                       ? 'border-primary bg-primary/5'
-                      : 'border-gray-200 hover:border-gray-300'
+                      : 'border-border hover:border-border/70'
                   }`}
                 >
                   <input
@@ -479,14 +479,14 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
                     className="sr-only"
                   />
                   <div className={`w-4 h-4 ${p.color} rounded-full flex-shrink-0`} />
-                  <span className="font-medium text-gray-900">{p.name}</span>
+                  <span className="font-medium text-foreground">{p.name}</span>
                   {ruleProjectId === p.id && (
                     <span className="ml-auto text-primary text-xs font-medium">Selected</span>
                   )}
                 </label>
               ))}
             </div>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-muted-foreground/60">
               This rule applies to your account only. It will run automatically every time you sync your calendar.
             </p>
             <div className="flex gap-2 pt-1">
@@ -509,8 +509,8 @@ function RulesList({ rules, onDelete }: { rules: MeetingRule[]; onDelete: (id: s
   if (rules.length === 0) return null;
 
   return (
-    <div className="mt-6 pt-6 border-t border-gray-200">
-      <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3 flex items-center gap-2">
+    <div className="mt-6 pt-6 border-t border-border">
+      <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3 flex items-center gap-2">
         <Repeat className="w-3.5 h-3.5" />
         Auto-Assign Rules ({rules.length})
       </h3>
@@ -518,19 +518,19 @@ function RulesList({ rules, onDelete }: { rules: MeetingRule[]; onDelete: (id: s
         {rules.map((rule) => (
           <div
             key={rule.id}
-            className="flex items-center gap-3 p-3 bg-white rounded-lg border border-gray-100"
+            className="flex items-center gap-3 p-3 bg-card rounded-lg border border-border/50"
           >
             <Repeat className="w-4 h-4 text-purple-400 flex-shrink-0" />
             <div className="flex-1 min-w-0">
-              <span className="text-sm text-gray-700">
+              <span className="text-sm text-foreground/80">
                 <span className="font-medium">"{rule.name_pattern}"</span>
-                <span className="text-gray-400 mx-2">→</span>
+                <span className="text-muted-foreground/60 mx-2">→</span>
                 <span>{rule.project_name ?? 'Unknown project'}</span>
               </span>
             </div>
             <button
               onClick={() => onDelete(rule.id)}
-              className="p-1 text-gray-300 hover:text-red-500 transition-colors flex-shrink-0"
+              className="p-1 text-muted-foreground/40 hover:text-red-500 transition-colors flex-shrink-0"
               title="Delete rule"
             >
               <Trash2 className="w-4 h-4" />
@@ -617,8 +617,8 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
     <div className="p-6 max-w-5xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
-          <p className="text-gray-500 text-sm mt-1">
+          <h1 className="text-2xl font-bold text-foreground">Projects</h1>
+          <p className="text-muted-foreground text-sm mt-1">
             {activeWorkspace?.name ?? 'Workspace'} · {projects.length} project{projects.length !== 1 ? 's' : ''}
           </p>
         </div>
@@ -639,9 +639,9 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
 
       {projects.length === 0 ? (
         <Card className="p-12 text-center border-dashed">
-          <FolderOpen className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-          <h3 className="font-semibold text-gray-600 mb-2">No projects yet</h3>
-          <p className="text-sm text-gray-400 mb-4">
+          <FolderOpen className="w-12 h-12 text-muted-foreground/40 mx-auto mb-4" />
+          <h3 className="font-semibold text-muted-foreground mb-2">No projects yet</h3>
+          <p className="text-sm text-muted-foreground/60 mb-4">
             Create projects in Settings to organize your meetings and tasks
           </p>
           <Button

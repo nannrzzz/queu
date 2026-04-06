@@ -288,19 +288,19 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-muted/30">
       <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} />
 
       {/* Header */}
-      <div className="bg-white shadow-sm sticky top-0 z-10">
+      <div className="bg-card shadow-sm sticky top-0 z-10">
         <div className="px-4 py-4">
           <div className="flex items-center gap-3 mb-3">
             <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
               <ArrowLeft className="w-5 h-5" />
             </Button>
             <div className="flex-1 min-w-0">
-              <h1 className="font-bold text-gray-900 truncate">{meeting?.title ?? 'Meeting'}</h1>
-              <div className="flex items-center gap-3 text-sm text-gray-600 flex-wrap">
+              <h1 className="font-bold text-foreground truncate">{meeting?.title ?? 'Meeting'}</h1>
+              <div className="flex items-center gap-3 text-sm text-muted-foreground flex-wrap">
                 <div className="flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
                   {meeting?.date} • {meeting?.time}
@@ -311,8 +311,8 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
                     onClick={() => setShowProjectPicker((s) => !s)}
                     className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border transition-colors ${
                       assignedProject
-                        ? 'border-transparent bg-gray-100 hover:bg-gray-200 text-gray-700'
-                        : 'border-dashed border-gray-300 text-gray-400 hover:border-gray-400 hover:text-gray-600'
+                        ? 'border-transparent bg-muted hover:bg-muted/70 text-foreground/80'
+                        : 'border-dashed border-border/70 text-muted-foreground/60 hover:border-border hover:text-muted-foreground'
                     }`}
                   >
                     {assignedProject ? (
@@ -330,12 +330,12 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
                   </button>
 
                   {showProjectPicker && projects.length > 0 && (
-                    <div className="absolute top-full left-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 min-w-40 py-1">
+                    <div className="absolute top-full left-0 mt-1 bg-card border border-border rounded-lg shadow-lg z-50 min-w-40 py-1">
                       {projects.map((p) => (
                         <button
                           key={p.id}
                           onClick={() => void handleAssignProject(p.id)}
-                          className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50 text-left"
+                          className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/30 text-left"
                         >
                           <div className={`w-3 h-3 ${p.color} rounded-full flex-shrink-0`} />
                           {p.name}
@@ -344,7 +344,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
                       {meeting?.projectId && (
                         <button
                           onClick={() => { void assignProject(meetingId, null, user.id); setShowProjectPicker(false); }}
-                          className="w-full px-3 py-2 text-xs text-gray-400 hover:bg-gray-50 text-left border-t border-gray-100"
+                          className="w-full px-3 py-2 text-xs text-muted-foreground/60 hover:bg-muted/30 text-left border-t border-border/50"
                         >
                           Remove assignment
                         </button>
@@ -419,7 +419,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
 
             <Button
               variant="outline" size="sm"
-              className="rounded-full text-purple-600 border-purple-200 hover:bg-purple-50"
+              className="rounded-full text-purple-400 border-purple-400/30 hover:bg-purple-400/10"
               onClick={handleSummarize}
               disabled={isSummarizing || activity.length === 0}
             >
@@ -434,26 +434,26 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
 
       {/* AI Summary Panel */}
       {showSummary && (
-        <div className="mx-4 mt-4 p-4 bg-purple-50 border border-purple-200 rounded-xl">
+        <div className="mx-4 mt-4 p-4 bg-purple-500/10 border border-purple-500/20 rounded-xl">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-purple-500" />
-              <span className="font-medium text-purple-900 text-sm">AI Summary</span>
+              <span className="font-medium text-purple-300 text-sm">AI Summary</span>
             </div>
             <button
               onClick={() => setShowSummary(false)}
-              className="text-purple-400 hover:text-purple-600 text-xs"
+              className="text-purple-400 hover:text-purple-300 text-xs"
             >
               Dismiss
             </button>
           </div>
           {isSummarizing ? (
-            <div className="flex items-center gap-2 text-purple-600 text-sm">
+            <div className="flex items-center gap-2 text-purple-400 text-sm">
               <Loader2 className="w-4 h-4 animate-spin" />
               Generating summary…
             </div>
           ) : (
-            <p className="text-sm text-purple-800 whitespace-pre-wrap leading-relaxed">{summary}</p>
+            <p className="text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed">{summary}</p>
           )}
         </div>
       )}
@@ -461,20 +461,20 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
       {/* Activity Feed */}
       <div className="px-4 py-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-medium text-gray-900">Pre-Meeting Activity</h2>
+          <h2 className="text-lg font-medium text-foreground">Pre-Meeting Activity</h2>
           <Button variant="outline" size="sm" onClick={onViewTasks} className="rounded-full">
             <Users className="w-4 h-4 mr-2" />Tasks
           </Button>
         </div>
 
         {activity.length === 0 && (
-          <p className="text-sm text-gray-500 text-center py-8">
+          <p className="text-sm text-muted-foreground text-center py-8">
             No activity yet — add a question, note, or file to get started.
           </p>
         )}
 
         {activity.map((item) => (
-          <Card key={item.id} className="bg-white rounded-xl p-4 shadow-sm">
+          <Card key={item.id} className="bg-card rounded-xl p-4 shadow-sm">
             <div className="flex gap-3">
               <Avatar className="w-10 h-10">
                 <AvatarImage src={item.user.avatar} alt={item.user.name} />
@@ -483,8 +483,8 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-1">
                   {getActivityIcon(item.type)}
-                  <span className="font-medium text-gray-900">{item.user.name}</span>
-                  <span className="text-sm text-gray-500">
+                  <span className="font-medium text-foreground">{item.user.name}</span>
+                  <span className="text-sm text-muted-foreground">
                     {item.type === 'question' ? 'added a question' :
                      item.type === 'file' ? 'uploaded a file' : 'added a note'}
                   </span>
@@ -500,18 +500,18 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
                     {item.file_name ?? item.content}
                   </a>
                 ) : (
-                  <p className="text-gray-700 mb-3">{item.content}</p>
+                  <p className="text-foreground/80 mb-3">{item.content}</p>
                 )}
 
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-500">{item.timestamp}</span>
+                  <span className="text-sm text-muted-foreground">{item.timestamp}</span>
                   <div className="flex items-center gap-2">
                     {item.reactions.map((reaction) => (
                       <Button
                         key={reaction.emoji}
                         variant="ghost"
                         size="sm"
-                        className={`h-8 px-2 rounded-full ${reaction.userReacted ? 'bg-primary/10 text-primary' : 'hover:bg-gray-100'}`}
+                        className={`h-8 px-2 rounded-full ${reaction.userReacted ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}
                         onClick={() => void handleReaction(item.id, reaction.emoji)}
                       >
                         <span className="mr-1">{reaction.emoji}</span>
@@ -608,30 +608,30 @@ function MeetingNotesPanel({ meetingId, userId }: { meetingId: string; userId: s
         className="w-full flex items-center gap-2 py-3 text-left"
         onClick={() => setExpanded((e) => !e)}
       >
-        <StickyNote className="w-4 h-4 text-gray-400" />
-        <span className="text-sm font-medium text-gray-600">Meeting Notes</span>
+        <StickyNote className="w-4 h-4 text-muted-foreground/60" />
+        <span className="text-sm font-medium text-muted-foreground">Meeting Notes</span>
         {notes.length > 0 && (
-          <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">{notes.length}</span>
+          <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">{notes.length}</span>
         )}
-        <ChevronDown className={`w-4 h-4 text-gray-400 ml-auto transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-4 h-4 text-muted-foreground/60 ml-auto transition-transform ${expanded ? 'rotate-180' : ''}`} />
       </button>
 
       {expanded && (
         <div className="space-y-3">
           {notes.map((note) => (
-            <div key={note.id} className="bg-white rounded-lg border border-gray-100 p-3 group">
+            <div key={note.id} className="bg-card rounded-lg border border-border/50 p-3 group">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-sm font-medium text-gray-800">{note.title}</span>
+                <span className="text-sm font-medium text-foreground">{note.title}</span>
                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
                     onClick={() => { setEditingId(note.id); setEditContent(note.content); }}
-                    className="p-1 text-gray-300 hover:text-gray-600 rounded"
+                    className="p-1 text-muted-foreground/40 hover:text-muted-foreground rounded"
                   >
                     <FileText className="w-3 h-3" />
                   </button>
                   <button
                     onClick={() => void handleDelete(note.id)}
-                    className="p-1 text-gray-300 hover:text-red-500 rounded"
+                    className="p-1 text-muted-foreground/40 hover:text-red-500 rounded"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -640,7 +640,7 @@ function MeetingNotesPanel({ meetingId, userId }: { meetingId: string; userId: s
               {editingId === note.id ? (
                 <div className="space-y-2">
                   <textarea
-                    className="w-full text-sm border border-gray-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="w-full text-sm border border-border rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-primary bg-background text-foreground"
                     rows={4}
                     value={editContent}
                     onChange={(e) => setEditContent(e.target.value)}
@@ -648,26 +648,26 @@ function MeetingNotesPanel({ meetingId, userId }: { meetingId: string; userId: s
                   />
                   <div className="flex gap-2">
                     <button onClick={() => void handleSaveEdit(note.id)} className="text-xs text-primary font-medium">Save</button>
-                    <button onClick={() => setEditingId(null)} className="text-xs text-gray-400">Cancel</button>
+                    <button onClick={() => setEditingId(null)} className="text-xs text-muted-foreground/60">Cancel</button>
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-gray-600 whitespace-pre-wrap">{note.content}</p>
+                <p className="text-sm text-muted-foreground whitespace-pre-wrap">{note.content}</p>
               )}
             </div>
           ))}
 
           {showAdd ? (
-            <div className="bg-white rounded-lg border border-gray-100 p-3 space-y-2">
+            <div className="bg-card rounded-lg border border-border/50 p-3 space-y-2">
               <input
-                className="w-full text-sm border border-gray-200 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full text-sm border border-border rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary bg-background text-foreground"
                 placeholder="Note title"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 autoFocus
               />
               <textarea
-                className="w-full text-sm border border-gray-200 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full text-sm border border-border rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-primary bg-background text-foreground"
                 rows={3}
                 placeholder="Write your note…"
                 value={newContent}
@@ -681,13 +681,13 @@ function MeetingNotesPanel({ meetingId, userId }: { meetingId: string; userId: s
                 >
                   Add Note
                 </button>
-                <button onClick={() => setShowAdd(false)} className="text-xs text-gray-400">Cancel</button>
+                <button onClick={() => setShowAdd(false)} className="text-xs text-muted-foreground/60">Cancel</button>
               </div>
             </div>
           ) : (
             <button
               onClick={() => setShowAdd(true)}
-              className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-primary transition-colors py-1"
+              className="flex items-center gap-1.5 text-sm text-muted-foreground/60 hover:text-primary transition-colors py-1"
             >
               <Plus className="w-3.5 h-3.5" />Add meeting note
             </button>

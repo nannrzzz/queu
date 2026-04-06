@@ -59,7 +59,7 @@ function ProfileTab() {
   return (
     <div className="space-y-6 max-w-lg">
       <Card className="p-6">
-        <h3 className="font-medium text-gray-900 mb-4">Profile</h3>
+        <h3 className="font-medium text-foreground mb-4">Profile</h3>
         <div className="space-y-4">
           {/* Avatar — display only, comes from Clerk */}
           <div className="flex items-center gap-4">
@@ -70,9 +70,9 @@ function ProfileTab() {
               </AvatarFallback>
             </Avatar>
             <div>
-              <p className="font-medium text-gray-900">{user.name}</p>
-              <p className="text-sm text-gray-500">{user.email}</p>
-              <p className="text-xs text-gray-400 mt-1">
+              <p className="font-medium text-foreground">{user.name}</p>
+              <p className="text-sm text-muted-foreground">{user.email}</p>
+              <p className="text-xs text-muted-foreground/60 mt-1">
                 Profile photo managed via your Google account
               </p>
             </div>
@@ -86,7 +86,7 @@ function ProfileTab() {
               onChange={(e) => setDisplayName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSave()}
             />
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-muted-foreground/60 mt-1">
               This is how your name appears inside Queu
             </p>
           </div>
@@ -94,7 +94,7 @@ function ProfileTab() {
           {/* Email — read only */}
           <div>
             <label className="text-sm font-medium mb-2 block">Email</label>
-            <Input value={user.email || '—'} disabled className="bg-gray-50" />
+            <Input value={user.email || '—'} disabled className="bg-muted/30" />
           </div>
 
           <Button onClick={handleSave} disabled={!displayName.trim()}>
@@ -176,8 +176,8 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Calendar Sync</h2>
-          <p className="text-sm text-gray-600">Select which calendars to include in your meeting sync</p>
+          <h2 className="text-lg font-semibold text-foreground">Calendar Sync</h2>
+          <p className="text-sm text-muted-foreground">Select which calendars to include in your meeting sync</p>
         </div>
         <Button onClick={handleSyncNow} disabled={isSyncing || !getGoogleToken}>
           <Calendar className="w-4 h-4 mr-2" />
@@ -187,13 +187,13 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
 
       {!getGoogleToken && (
         <Card className="p-6">
-          <p className="text-sm text-gray-500">Connect Google Calendar in your account to manage calendars.</p>
+          <p className="text-sm text-muted-foreground">Connect Google Calendar in your account to manage calendars.</p>
         </Card>
       )}
-      {getGoogleToken && isLoading && <p className="text-sm text-gray-500">Loading calendars…</p>}
+      {getGoogleToken && isLoading && <p className="text-sm text-muted-foreground">Loading calendars…</p>}
       {getGoogleToken && !isLoading && calendars.length === 0 && (
         <Card className="p-6">
-          <p className="text-sm text-gray-500">No calendars found. Make sure Google Calendar is connected.</p>
+          <p className="text-sm text-muted-foreground">No calendars found. Make sure Google Calendar is connected.</p>
         </Card>
       )}
 
@@ -201,7 +201,7 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
         <Card className="p-6">
           <div className="space-y-3">
             {calendars.map((cal) => (
-              <label key={cal.id} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded cursor-pointer">
+              <label key={cal.id} className="flex items-center gap-3 p-2 hover:bg-muted/30 rounded cursor-pointer">
                 <input
                   type="checkbox"
                   checked={selectedIds.includes(cal.id)}
@@ -210,12 +210,12 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
                 />
                 <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: cal.backgroundColor }} />
                 <span className="text-sm flex-1">{cal.summary}</span>
-                {cal.selected && <Check className="w-3 h-3 text-gray-400" />}
+                {cal.selected && <Check className="w-3 h-3 text-muted-foreground/60" />}
               </label>
             ))}
           </div>
           {selectedIds.length > 0 && (
-            <p className="text-xs text-gray-500 mt-4">
+            <p className="text-xs text-muted-foreground mt-4">
               {selectedIds.length} calendar{selectedIds.length !== 1 ? 's' : ''} selected for sync
             </p>
           )}
@@ -267,8 +267,8 @@ function IntegrationsTab() {
   return (
     <div className="space-y-6 max-w-lg">
       <div>
-        <h2 className="text-lg font-semibold text-gray-900">Integrations</h2>
-        <p className="text-sm text-gray-600">Connect third-party services to enhance your meeting workflow</p>
+        <h2 className="text-lg font-semibold text-foreground">Integrations</h2>
+        <p className="text-sm text-muted-foreground">Connect third-party services to enhance your meeting workflow</p>
       </div>
 
       <Card className="p-6">
@@ -279,21 +279,21 @@ function IntegrationsTab() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-medium text-gray-900">Zoom</h3>
+                <h3 className="font-medium text-foreground">Zoom</h3>
                 {loadingStatus ? (
-                  <span className="text-xs text-gray-400">Checking…</span>
+                  <span className="text-xs text-muted-foreground/60">Checking…</span>
                 ) : zoomStatus.connected ? (
                   <Badge variant="secondary" className="bg-green-100 text-green-700 text-xs">Connected</Badge>
                 ) : null}
               </div>
               {zoomStatus.connected ? (
-                <div className="text-sm text-gray-500 mt-0.5">
+                <div className="text-sm text-muted-foreground mt-0.5">
                   {zoomStatus.displayName && <span>{zoomStatus.displayName}</span>}
                   {zoomStatus.displayName && zoomStatus.email && <span> · </span>}
                   {zoomStatus.email && <span>{zoomStatus.email}</span>}
                 </div>
               ) : (
-                <p className="text-sm text-gray-500 mt-0.5">
+                <p className="text-sm text-muted-foreground mt-0.5">
                   Connect Zoom to pull meeting transcripts for AI-powered debriefs.
                 </p>
               )}
@@ -463,15 +463,15 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       case 'active': return 'bg-green-100 text-green-800';
       case 'completed': return 'bg-blue-100 text-blue-800';
       case 'on-hold': return 'bg-yellow-100 text-yellow-800';
-      default: return 'bg-gray-100 text-gray-800';
+      default: return 'bg-muted text-foreground';
     }
   };
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
-        <p className="text-gray-600">
+        <h1 className="text-2xl font-bold text-foreground">Settings</h1>
+        <p className="text-muted-foreground">
           {activeWorkspace?.id
             ? `Managing: ${activeWorkspace.name}`
             : 'Manage your profile and workspace'}
@@ -503,8 +503,8 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           )}
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Categories</h2>
-              <p className="text-sm text-gray-600">
+              <h2 className="text-lg font-semibold text-foreground">Categories</h2>
+              <p className="text-sm text-muted-foreground">
                 Organize tasks in <strong>{activeWorkspace?.name ?? 'this workspace'}</strong>
               </p>
             </div>
@@ -524,9 +524,9 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
                       <Tag className="w-6 h-6 text-white" />
                     </div>
                     <div>
-                      <h3 className="font-medium text-gray-900">{category.name}</h3>
+                      <h3 className="font-medium text-foreground">{category.name}</h3>
                       {category.description && (
-                        <p className="text-sm text-gray-500 mt-0.5">{category.description}</p>
+                        <p className="text-sm text-muted-foreground mt-0.5">{category.description}</p>
                       )}
                     </div>
                   </div>
@@ -543,8 +543,8 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
             ))}
             {categories.length === 0 && (
               <div className="col-span-3 text-center py-10">
-                <Tag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                <p className="text-sm text-gray-500">No categories yet for this workspace.</p>
+                <Tag className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                <p className="text-sm text-muted-foreground">No categories yet for this workspace.</p>
                 <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateCategoryDialog(true)}>
                   <Plus className="w-4 h-4 mr-2" />Add your first category
                 </Button>
@@ -557,8 +557,8 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         <TabsContent value="projects" className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Projects</h2>
-              <p className="text-sm text-gray-600">
+              <h2 className="text-lg font-semibold text-foreground">Projects</h2>
+              <p className="text-sm text-muted-foreground">
                 Projects in <strong>{activeWorkspace?.name ?? 'this workspace'}</strong>
               </p>
             </div>
@@ -581,7 +581,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
                       </div>
                       <div className="flex-1">
                         <div className="flex items-center gap-3 mb-2 flex-wrap">
-                          <h3 className="font-medium text-gray-900">{project.name}</h3>
+                          <h3 className="font-medium text-foreground">{project.name}</h3>
                           <Badge variant="secondary" className={getStatusColor(project.status)}>
                             {project.status.replace('-', ' ')}
                           </Badge>
@@ -593,7 +593,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
                           )}
                         </div>
                         {project.description && (
-                          <p className="text-sm text-gray-600">{project.description}</p>
+                          <p className="text-sm text-muted-foreground">{project.description}</p>
                         )}
                       </div>
                     </div>
@@ -611,8 +611,8 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
             })}
             {projects.length === 0 && (
               <div className="text-center py-10">
-                <FolderOpen className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                <p className="text-sm text-gray-500">No projects yet for this workspace.</p>
+                <FolderOpen className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                <p className="text-sm text-muted-foreground">No projects yet for this workspace.</p>
                 <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateProjectDialog(true)}>
                   <Plus className="w-4 h-4 mr-2" />Add your first project
                 </Button>
@@ -802,7 +802,7 @@ function WorkspaceSettingsTab({ workspaceId, workspaceName }: WorkspaceSettingsT
   return (
     <div className="space-y-6 max-w-lg">
       <Card className="p-6">
-        <h3 className="font-medium text-gray-900 mb-4">
+        <h3 className="font-medium text-foreground mb-4">
           Workspace: {workspaceName ?? '—'}
         </h3>
         <div className="space-y-4">
@@ -812,7 +812,7 @@ function WorkspaceSettingsTab({ workspaceId, workspaceName }: WorkspaceSettingsT
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-muted-foreground/60 mt-1">
               To change type or color, use the workspace switcher in the top bar
             </p>
           </div>
@@ -839,9 +839,9 @@ function WorkspaceSettingsTab({ workspaceId, workspaceName }: WorkspaceSettingsT
       </Card>
 
       <Card className="p-6">
-        <h3 className="font-medium text-gray-900 mb-4">Workspace ID</h3>
-        <p className="text-xs font-mono text-gray-500 bg-gray-50 p-2 rounded">{workspaceId}</p>
-        <p className="text-xs text-gray-400 mt-2">Use this ID when filtering data in Supabase</p>
+        <h3 className="font-medium text-foreground mb-4">Workspace ID</h3>
+        <p className="text-xs font-mono text-muted-foreground bg-muted/30 p-2 rounded">{workspaceId}</p>
+        <p className="text-xs text-muted-foreground/60 mt-2">Use this ID when filtering data in Supabase</p>
       </Card>
     </div>
   );

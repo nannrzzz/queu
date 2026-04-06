@@ -112,10 +112,10 @@ export const KANBAN_COLUMNS: Array<{
   color: string;
   headerColor: string;
 }> = [
-  { id: 'backlog',     label: 'Backlog',      color: 'border-gray-300',  headerColor: 'bg-gray-100 text-gray-600' },
-  { id: 'not-started', label: 'To Do',        color: 'border-blue-300',  headerColor: 'bg-blue-50 text-blue-700' },
-  { id: 'in-progress', label: 'In Progress',  color: 'border-yellow-300',headerColor: 'bg-yellow-50 text-yellow-700' },
-  { id: 'completed',   label: 'Done',         color: 'border-green-300', headerColor: 'bg-green-50 text-green-700' },
+  { id: 'backlog',     label: 'Backlog',      color: 'border-border',          headerColor: 'bg-muted text-muted-foreground' },
+  { id: 'not-started', label: 'To Do',        color: 'border-blue-400/40',     headerColor: 'bg-blue-500/10 text-blue-400' },
+  { id: 'in-progress', label: 'In Progress',  color: 'border-yellow-400/40',   headerColor: 'bg-yellow-500/10 text-yellow-400' },
+  { id: 'completed',   label: 'Done',         color: 'border-green-400/40',    headerColor: 'bg-green-500/10 text-green-400' },
 ];
 
 // Re-export Task type for consumers
