@@ -240,8 +240,8 @@ export function FriendsManager() {
 
   const getStatusColor = (status: Member['status']) => {
     switch (status) {
-      case 'active': return 'bg-green-100 text-green-800';
-      case 'pending': return 'bg-yellow-100 text-yellow-800';
+      case 'active': return 'bg-green-500/15 text-green-400';
+      case 'pending': return 'bg-yellow-500/15 text-yellow-400';
       case 'inactive': return 'bg-muted text-foreground';
       default: return 'bg-muted text-foreground';
     }
@@ -545,7 +545,7 @@ export function FriendsManager() {
                   <button
                     key={color}
                     className={`w-8 h-8 ${color} rounded-full border-2 ${
-                      newGroupColor === color ? 'border-gray-800' : 'border-border'
+                      newGroupColor === color ? 'border-foreground' : 'border-border'
                     }`}
                     onClick={() => setNewGroupColor(color)}
                   />
@@ -636,7 +636,7 @@ export function FriendsManager() {
                     <button
                       key={color}
                       className={`w-8 h-8 ${color} rounded-full border-2 ${
-                        editingGroup.color === color ? 'border-gray-800' : 'border-border'
+                        editingGroup.color === color ? 'border-foreground' : 'border-border'
                       }`}
                       onClick={() => setEditingGroup({ ...editingGroup, color })}
                     />

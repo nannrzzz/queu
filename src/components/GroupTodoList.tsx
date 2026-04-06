@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Plus, Calendar, MoreVertical, Bot, Trash2, Edit, Search, Filter, List, LayoutGrid, AlertCircle, ChevronDown, ChevronUp, Zap, Copy, StickyNote, CheckSquare } from 'lucide-react';
+import { ArrowLeft, Plus, Calendar, MoreVertical, Bot, Trash2, Edit, Search, Filter, List, LayoutGrid, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -68,7 +68,6 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListPr
   const [newTaskProject, setNewTaskProject] = useState('');
   const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
-  const [fabOpen, setFabOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null);
 
@@ -550,49 +549,6 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListPr
           </div>
         </DialogContent>
       </Dialog>
-
-      {/* FAB overlay */}
-      {fabOpen && (
-        <div className="fixed inset-0 z-40" onClick={() => setFabOpen(false)} />
-      )}
-
-      {/* FAB quick-action menu */}
-      {fabOpen && (
-        <div className="fixed bottom-24 right-6 flex flex-col gap-2 items-end z-50">
-          <button
-            onClick={() => { setFabOpen(false); onBrainDump?.(); }}
-            className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
-          >
-            <Zap className="w-4 h-4 text-yellow-500" /> Brain Dump
-          </button>
-          <button
-            onClick={() => { window.dispatchEvent(new CustomEvent('navigate', { detail: 'notes' })); setFabOpen(false); }}
-            className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
-          >
-            <Copy className="w-4 h-4 text-green-500" /> Quick Copy
-          </button>
-          <button
-            onClick={() => { window.dispatchEvent(new CustomEvent('navigate', { detail: 'notes' })); setFabOpen(false); }}
-            className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
-          >
-            <StickyNote className="w-4 h-4 text-blue-500" /> New Note
-          </button>
-          <button
-            onClick={() => { setFabOpen(false); setShowAddTask(true); }}
-            className="flex items-center gap-2 bg-card shadow-md rounded-full px-4 py-2 text-sm font-medium text-foreground/80 hover:bg-muted/30 border"
-          >
-            <CheckSquare className="w-4 h-4 text-primary" /> New Task
-          </button>
-        </div>
-      )}
-
-      {/* FAB button */}
-      <button
-        onClick={() => setFabOpen(!fabOpen)}
-        className={`fixed bottom-6 right-6 w-14 h-14 rounded-full shadow-lg bg-primary hover:bg-primary/90 flex items-center justify-center z-50 transition-transform duration-200 ${fabOpen ? 'rotate-45' : ''}`}
-      >
-        <Plus className="w-6 h-6 text-white" />
-      </button>
 
       {/* Edit Task Dialog */}
       <Dialog open={!!editingTask} onOpenChange={(open) => { if (!open) setEditingTask(null); }}>

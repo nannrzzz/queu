@@ -461,9 +461,9 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
 
   const getStatusColor = (status: Project['status']) => {
     switch (status) {
-      case 'active': return 'bg-green-100 text-green-800';
+      case 'active': return 'bg-green-500/15 text-green-400';
       case 'completed': return 'bg-blue-100 text-blue-800';
-      case 'on-hold': return 'bg-yellow-100 text-yellow-800';
+      case 'on-hold': return 'bg-yellow-500/15 text-yellow-400';
       default: return 'bg-muted text-foreground';
     }
   };
@@ -839,7 +839,7 @@ function WorkspaceSettingsTab({ workspaceId, workspaceName }: WorkspaceSettingsT
           <div>
             <label className="text-sm font-medium mb-2 block">
               Description
-              <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
+              <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-purple-400 bg-purple-400/10 px-1.5 py-0.5 rounded">
                 ✦ AI context
               </span>
             </label>
@@ -876,7 +876,7 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (v: string)
         <button
           key={color}
           className={`w-8 h-8 ${color} rounded-full border-2 transition-transform ${
-            value === color ? 'border-gray-800 scale-110' : 'border-transparent'
+            value === color ? 'border-foreground scale-110' : 'border-transparent'
           }`}
           onClick={() => onChange(color)}
         />

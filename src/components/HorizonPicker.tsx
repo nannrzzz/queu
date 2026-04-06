@@ -48,7 +48,7 @@ export function HorizonPicker({ value, onChange }: HorizonPickerProps) {
               className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                 isActive
                   ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400 hover:bg-gray-50'
+                  : 'bg-card text-muted-foreground border-border hover:border-border/80 hover:bg-accent'
               }`}
             >
               {h.label}
@@ -61,7 +61,7 @@ export function HorizonPicker({ value, onChange }: HorizonPickerProps) {
           type="date"
           value={customDate}
           onChange={handleCustomDate}
-          className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+          className="w-full text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-background text-foreground"
         />
       )}
     </div>

@@ -82,8 +82,8 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
             <Badge
               variant="secondary"
               className={
-                project.status === 'active' ? 'bg-green-100 text-green-800' :
-                project.status === 'on-hold' ? 'bg-yellow-100 text-yellow-800' :
+                project.status === 'active' ? 'bg-green-500/15 text-green-400' :
+                project.status === 'on-hold' ? 'bg-yellow-500/15 text-yellow-400' :
                 'bg-muted text-muted-foreground'
               }
             >

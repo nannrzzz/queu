@@ -522,7 +522,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 text-xs text-blue-500 hover:text-blue-700"
+                            className="h-7 text-xs text-blue-400 hover:text-blue-300"
                             onClick={() =>
                               openTaskModal(loop.text, () => {
                                 void markLoopAsTask(loop.id);
@@ -574,7 +574,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs text-blue-500 hover:text-blue-700"
+                        className="h-7 text-xs text-blue-400 hover:text-blue-300"
                         onClick={() =>
                           openTaskModal(item.text, () => {
                             void markActionAsTask(item.id);

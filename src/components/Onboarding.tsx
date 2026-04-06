@@ -47,7 +47,7 @@ export function Onboarding() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex flex-col items-center justify-center p-6">
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6">
       {/* Logo */}
       <div className="mb-10 text-center">
         <div className="w-16 h-16 bg-gradient-to-r from-primary to-secondary rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
@@ -121,7 +121,7 @@ export function Onboarding() {
                 <button
                   key={c.value}
                   className={`w-8 h-8 ${c.value} rounded-full border-2 transition-transform ${
-                    color === c.value ? 'border-gray-800 scale-110' : 'border-transparent'
+                    color === c.value ? 'border-foreground scale-110' : 'border-transparent'
                   }`}
                   onClick={() => setColor(c.value)}
                   title={c.label}
@@ -134,7 +134,7 @@ export function Onboarding() {
           <div>
             <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
               Description
-              <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">
+              <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-purple-400 bg-purple-400/10 px-1.5 py-0.5 rounded">
                 <Sparkles className="w-3 h-3" />AI context
               </span>
             </label>

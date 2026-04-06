@@ -1,4 +1,4 @@
-import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote } from 'lucide-react';
+import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert } from 'lucide-react';
 import { useClerk } from '@clerk/clerk-react';
 import { Button } from './ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -12,6 +12,8 @@ interface SidebarProps {
   currentScreen: string;
   onNavigate: (screen: string) => void;
   brainDumpPendingCount?: number;
+  isAdmin?: boolean;
+  onFeedback?: () => void;
 }
 
 const navigationItems = [
@@ -38,7 +40,7 @@ function SignOutButton() {
   );
 }
 
-export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0 }: SidebarProps) {
+export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, isAdmin = false, onFeedback }: SidebarProps) {
   const { user } = useUserStore();
   const { tasks } = useTaskStore();
   const { currentWorkspace } = useWorkspaceStore();
@@ -127,6 +129,31 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0 }
             </span>
           </button>
         )}
+
+        {/* Feedback button — always visible for beta users */}
+        <button
+          onClick={onFeedback}
+          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-destructive/10 hover:bg-destructive/15 transition-colors"
+        >
+          <MessageSquare className="w-4 h-4 text-destructive" />
+          <span className="text-xs font-bold text-destructive">Submit Feedback</span>
+        </button>
+
+        {/* Admin link — only visible to admins */}
+        {isAdmin && (
+          <button
+            onClick={() => onNavigate('admin')}
+            className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg transition-colors ${
+              currentScreen === 'admin'
+                ? 'bg-primary/15 text-primary'
+                : 'hover:bg-accent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <ShieldAlert className="w-4 h-4" />
+            <span className="text-xs font-medium">Admin</span>
+          </button>
+        )}
+
         <p className="text-xs text-muted-foreground text-center">Queu v1.0 • Made with ❤️</p>
       </div>
     </div>

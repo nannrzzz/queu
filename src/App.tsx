@@ -18,18 +18,23 @@ import { AuthGate } from './components/AuthGate';
 import { BrainDumpCapture } from './components/BrainDumpCapture';
 import { BrainDumpPage } from './components/BrainDumpPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { GlobalFAB, QuickAddTaskDialog, FeedbackDialog } from './components/GlobalFAB';
+import { AdminPage } from './components/AdminPage';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
 import { useMeetingStore } from './store/useMeetingStore';
 import { useBrainDumpStore } from './store/useBrainDumpStore';
 import { useCalendarSync } from './hooks/useCalendarSync';
+import { setSupabaseToken } from './lib/supabase';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
 type Screen =
   | 'home' | 'friends' | 'tasks' | 'projects' | 'notes'
-  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump';
+  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin';
+
+const ADMIN_USER_ID = 'user_3BomSdEmKQKh8Z9ttCq6kcH5hIY';
 
 interface AppShellProps {
   getGoogleToken?: () => Promise<string | null>;
@@ -39,8 +44,12 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [selectedMeetingId, setSelectedMeetingId] = useState('');
   const [showBrainDumpCapture, setShowBrainDumpCapture] = useState(false);
+  const [showQuickAddTask, setShowQuickAddTask] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const { theme, setTheme } = useTheme();
   const { pendingCount } = useBrainDumpStore();
+  const { user } = useUserStore();
+  const isAdmin = user.id === ADMIN_USER_ID;
 
   const { workspaces } = useWorkspaceStore();
   const { getMeeting } = useMeetingStore();
@@ -98,6 +107,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         return <ProjectAIChatbot onBack={handleBackToHome} />;
       case 'settings':
         return <Settings getGoogleToken={getGoogleToken} />;
+      case 'admin':
+        return wrap(<AdminPage />);
       case 'brain-dump':
         return wrap(<BrainDumpPage />);
       case 'debrief':
@@ -137,7 +148,13 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   return (
     <div className="flex h-screen bg-background">
-      <Sidebar currentScreen={currentScreen} onNavigate={handleNavigate} brainDumpPendingCount={pendingCount} />
+      <Sidebar
+        currentScreen={currentScreen}
+        onNavigate={handleNavigate}
+        brainDumpPendingCount={pendingCount}
+        isAdmin={isAdmin}
+        onFeedback={() => setShowFeedback(true)}
+      />
       <div className="flex-1 flex flex-col overflow-hidden">
         <div className="bg-background border-b border-border p-4">
           <div className="flex items-center justify-between">
@@ -176,6 +193,22 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         onClose={() => setShowBrainDumpCapture(false)}
         onComplete={() => { setShowBrainDumpCapture(false); setCurrentScreen('brain-dump'); }}
       />
+
+      <GlobalFAB
+        onBrainDump={() => setShowBrainDumpCapture(true)}
+        onNewTask={() => setShowQuickAddTask(true)}
+        onNavigate={handleNavigate}
+      />
+
+      <QuickAddTaskDialog
+        open={showQuickAddTask}
+        onClose={() => setShowQuickAddTask(false)}
+      />
+
+      <FeedbackDialog
+        open={showFeedback}
+        onClose={() => setShowFeedback(false)}
+      />
     </div>
   );
 }
@@ -203,6 +236,18 @@ function AuthenticatedApp() {
       console.error('[getGoogleToken]', e);
       return null;
     }
+  }, [session]);
+
+  // Keep Supabase token in sync with Clerk session so RLS auth.uid() works
+  useEffect(() => {
+    if (!session) { setSupabaseToken(null); return; }
+    // Must use the 'supabase' JWT template so the token is signed with the
+    // Supabase JWT secret and auth.uid() resolves correctly in RLS policies
+    void session.getToken({ template: 'supabase' }).then(setSupabaseToken);
+    const interval = setInterval(() => {
+      void session.getToken({ template: 'supabase' }).then(setSupabaseToken);
+    }, 50_000);
+    return () => clearInterval(interval);
   }, [session]);
 
   useEffect(() => {

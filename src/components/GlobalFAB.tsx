@@ -1,0 +1,251 @@
+import { useState } from 'react';
+import { Plus, Zap, Copy, StickyNote, CheckSquare, X, Bug, Lightbulb, MessageSquare } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { supabase } from '@/lib/supabase';
+import { useUserStore } from '@/store/useUserStore';
+import { toast } from 'sonner';
+
+interface GlobalFABProps {
+  onBrainDump: () => void;
+  onNewTask: () => void;
+  onNavigate: (screen: string) => void;
+}
+
+export function GlobalFAB({ onBrainDump, onNewTask, onNavigate }: GlobalFABProps) {
+  const [open, setOpen] = useState(false);
+
+  const actions = [
+    {
+      label: 'Brain Dump',
+      icon: <Zap className="w-4 h-4 text-yellow-500" />,
+      onClick: () => { setOpen(false); onBrainDump(); },
+    },
+    {
+      label: 'New Task',
+      icon: <CheckSquare className="w-4 h-4 text-primary" />,
+      onClick: () => { setOpen(false); onNewTask(); },
+    },
+    {
+      label: 'New Note',
+      icon: <StickyNote className="w-4 h-4 text-blue-400" />,
+      onClick: () => { setOpen(false); onNavigate('notes'); },
+    },
+    {
+      label: 'Quick Copy',
+      icon: <Copy className="w-4 h-4 text-green-400" />,
+      onClick: () => { setOpen(false); onNavigate('notes'); },
+    },
+  ];
+
+  return (
+    <>
+      {/* Backdrop */}
+      {open && (
+        <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+      )}
+
+      {/* Action menu */}
+      {open && (
+        <div className="fixed bottom-24 right-6 flex flex-col gap-2 items-end z-50">
+          {actions.map((action) => (
+            <button
+              key={action.label}
+              onClick={action.onClick}
+              className="flex items-center gap-2 bg-card shadow-lg rounded-full px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent border border-border transition-colors"
+            >
+              {action.icon}
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* FAB button */}
+      <button
+        onClick={() => setOpen(!open)}
+        className={`fixed bottom-6 right-6 w-14 h-14 rounded-full shadow-lg bg-primary hover:bg-primary/90 flex items-center justify-center z-50 transition-transform duration-200 ${open ? 'rotate-45' : ''}`}
+      >
+        <Plus className="w-6 h-6 text-white" />
+      </button>
+    </>
+  );
+}
+
+// ─── New Task Quick-Add Dialog ─────────────────────────────────────────────────
+// Lightweight global task add — just title + workspace, no full form
+
+interface QuickAddTaskProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function QuickAddTaskDialog({ open, onClose }: QuickAddTaskProps) {
+  const [title, setTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { user } = useUserStore();
+
+  const handleSave = async () => {
+    if (!title.trim()) return;
+    setSaving(true);
+    const { error } = await supabase.from('tasks').insert({
+      id: crypto.randomUUID(),
+      user_id: user.id,
+      workspace_id: 'default',
+      title: title.trim(),
+      priority: 'medium',
+      status: 'not-started',
+      assigned_by_name: 'You',
+      assigned_by_avatar: user.avatar ?? '',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    setSaving(false);
+    if (error) { toast.error('Failed to save task'); return; }
+    toast.success('Task added');
+    setTitle('');
+    onClose();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) { setTitle(''); onClose(); } }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <CheckSquare className="w-4 h-4 text-primary" />
+            Quick Add Task
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Input
+            placeholder="What needs to be done?"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void handleSave()}
+            autoFocus
+          />
+          <p className="text-xs text-muted-foreground">
+            Task will be added to your current workspace. Edit details from All Tasks.
+          </p>
+          <div className="flex gap-2">
+            <Button onClick={handleSave} disabled={!title.trim() || saving} className="flex-1">
+              {saving ? 'Saving…' : 'Add Task'}
+            </Button>
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Feedback Dialog ───────────────────────────────────────────────────────────
+
+interface FeedbackDialogProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
+  const [type, setType] = useState<'bug' | 'feature'>('bug');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { user } = useUserStore();
+
+  const reset = () => { setType('bug'); setTitle(''); setDescription(''); };
+
+  const handleSubmit = async () => {
+    if (!title.trim()) return;
+    setSaving(true);
+    const { error } = await supabase.from('feedback').insert({
+      user_id: user.id,
+      user_email: user.email,
+      user_name: user.name,
+      type,
+      title: title.trim(),
+      description: description.trim() || null,
+      status: 'new',
+    });
+    setSaving(false);
+    if (error) { toast.error('Failed to submit — try again'); return; }
+    toast.success('Feedback submitted — thank you! 🙌');
+    reset();
+    onClose();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) { reset(); onClose(); } }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-primary" />
+            Share Feedback
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          {/* Type toggle */}
+          <div className="flex gap-2">
+            <button
+              onClick={() => setType('bug')}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                type === 'bug'
+                  ? 'bg-destructive/10 border-destructive/30 text-destructive'
+                  : 'border-border text-muted-foreground hover:bg-accent'
+              }`}
+            >
+              <Bug className="w-4 h-4" />Bug Report
+            </button>
+            <button
+              onClick={() => setType('feature')}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                type === 'feature'
+                  ? 'bg-primary/10 border-primary/30 text-primary'
+                  : 'border-border text-muted-foreground hover:bg-accent'
+              }`}
+            >
+              <Lightbulb className="w-4 h-4" />Feature Request
+            </button>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">
+              {type === 'bug' ? 'What went wrong?' : 'What would you like to see?'}
+            </label>
+            <Input
+              placeholder={type === 'bug' ? 'Short description of the bug…' : 'Describe the feature…'}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              autoFocus
+            />
+          </div>
+
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">
+              {type === 'bug' ? 'Steps to reproduce (optional)' : 'More detail (optional)'}
+            </label>
+            <Textarea
+              placeholder={type === 'bug'
+                ? '1. Go to…\n2. Click…\n3. Expected… actual…'
+                : 'Why would this help? How would you use it?'}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={4}
+              className="resize-none"
+            />
+          </div>
+
+          <div className="flex gap-2">
+            <Button onClick={handleSubmit} disabled={!title.trim() || saving} className="flex-1">
+              {saving ? 'Sending…' : 'Submit Feedback'}
+            </Button>
+            <Button variant="outline" onClick={() => { reset(); onClose(); }}>Cancel</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
