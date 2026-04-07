@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, Zap, StickyNote, CheckSquare, Bug, Lightbulb, MessageSquare, CalendarPlus } from 'lucide-react';
 import { CreateMeetingModal } from './CreateMeetingModal';
+import { TaskFormDialog } from './TaskFormDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -14,15 +15,14 @@ import { toast } from 'sonner';
 
 interface GlobalFABProps {
   onBrainDump: () => void;
-  onNewTask: () => void;
   onNavigate: (screen: string) => void;
   onMeetingCreated?: (meetingId: string) => void;
-  onNewNote?: () => void;
 }
 
-export function GlobalFAB({ onBrainDump, onNewTask, onNavigate, onMeetingCreated, onNewNote }: GlobalFABProps) {
+export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated }: GlobalFABProps) {
   const [open, setOpen] = useState(false);
   const [meetingModalOpen, setMeetingModalOpen] = useState(false);
+  const [taskFormOpen, setTaskFormOpen] = useState(false);
 
   const actions = [
     {
@@ -38,12 +38,12 @@ export function GlobalFAB({ onBrainDump, onNewTask, onNavigate, onMeetingCreated
     {
       label: 'New Task',
       icon: <CheckSquare className="w-4 h-4 text-primary" />,
-      onClick: () => { setOpen(false); onNewTask(); },
+      onClick: () => { setOpen(false); setTaskFormOpen(true); },
     },
     {
       label: 'New Note',
       icon: <StickyNote className="w-4 h-4 text-blue-400" />,
-      onClick: () => { setOpen(false); onNewNote ? onNewNote() : onNavigate('notes'); },
+      onClick: () => { setOpen(false); onNavigate('notes'); },
     },
   ];
 
@@ -74,6 +74,11 @@ export function GlobalFAB({ onBrainDump, onNewTask, onNavigate, onMeetingCreated
         open={meetingModalOpen}
         onClose={() => setMeetingModalOpen(false)}
         onCreated={(id) => { setMeetingModalOpen(false); onMeetingCreated?.(id); }}
+      />
+
+    <TaskFormDialog
+        open={taskFormOpen}
+        onClose={() => setTaskFormOpen(false)}
       />
 
     {/* FAB button */}

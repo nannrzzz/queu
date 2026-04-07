@@ -44,9 +44,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [selectedMeetingId, setSelectedMeetingId] = useState('');
   const [showBrainDumpCapture, setShowBrainDumpCapture] = useState(false);
-  const [showQuickAddTask, setShowQuickAddTask] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
-  const [openNoteOnNav, setOpenNoteOnNav] = useState(false);
   const { theme, setTheme } = useTheme();
   const { pendingCount } = useBrainDumpStore();
   const { user } = useUserStore();
@@ -103,7 +101,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'projects':
         return <ProjectsView onMeetingSelect={handleMeetingSelect} />;
       case 'notes':
-        return <NotesView openCreateOnMount={openNoteOnNav} />;
+        return <NotesView />
       case 'ai-chat':
         return <ProjectAIChatbot onBack={handleBackToHome} />;
       case 'settings':
@@ -197,19 +195,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
       <GlobalFAB
         onBrainDump={() => setShowBrainDumpCapture(true)}
-        onNewTask={() => setShowQuickAddTask(true)}
         onNavigate={handleNavigate}
-        onNewNote={() => {
-          setOpenNoteOnNav(true);
-          handleNavigate('notes');
-          // Reset flag after nav so re-opening notes doesn't auto-open dialog
-          setTimeout(() => setOpenNoteOnNav(false), 500);
-        }}
-      />
-
-      <QuickAddTaskDialog
-        open={showQuickAddTask}
-        onClose={() => setShowQuickAddTask(false)}
       />
 
       <FeedbackDialog

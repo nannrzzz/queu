@@ -1,0 +1,243 @@
+import { useState, useEffect } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { HorizonPicker } from './HorizonPicker';
+import { supabase } from '@/lib/supabase';
+import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { useTaskStore } from '@/store/useTaskStore';
+import { toast } from 'sonner';
+import type { Task } from '@/store/types';
+
+interface Category { id: string; name: string; color: string; }
+interface Project { id: string; name: string; }
+interface Member { id: string; name: string; avatar?: string | null; }
+
+interface TaskFormDialogProps {
+  open: boolean;
+  onClose: () => void;
+  /** Pre-set the status column (e.g. from Kanban + button) */
+  defaultStatus?: Task['status'];
+}
+
+export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogProps) {
+  const { user } = useUserStore();
+  const { currentWorkspace } = useWorkspaceStore();
+  const { addTask } = useTaskStore();
+  const activeWorkspace = currentWorkspace();
+  const wsId = activeWorkspace?.id ?? 'default';
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [priority, setPriority] = useState<Task['priority']>('medium');
+  const [status, setStatus] = useState<Task['status']>(defaultStatus ?? 'not-started');
+  const [category, setCategory] = useState('');
+  const [project, setProject] = useState('');
+  const [assigneeId, setAssigneeId] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+
+  // Reset status when defaultStatus changes (e.g. different kanban column)
+  useEffect(() => {
+    setStatus(defaultStatus ?? 'not-started');
+  }, [defaultStatus]);
+
+  // Load categories, projects, members on open
+  useEffect(() => {
+    if (!open) return;
+    async function load() {
+      const [catRes, projRes, memberRes] = await Promise.all([
+        supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
+        supabase.from('projects').select('id, name').order('name'),
+        supabase.from('workspace_members').select('id, name, avatar').eq('workspace_id', wsId).order('name'),
+      ]);
+      if (!catRes.error) setCategories((catRes.data ?? []) as Category[]);
+      if (!projRes.error) setProjects((projRes.data ?? []) as Project[]);
+      if (!memberRes.error) setMembers((memberRes.data ?? []) as Member[]);
+    }
+    void load();
+  }, [open, wsId]);
+
+  const reset = () => {
+    setTitle(''); setDescription(''); setDueDate('');
+    setPriority('medium'); setStatus(defaultStatus ?? 'not-started');
+    setCategory(''); setProject(''); setAssigneeId('');
+  };
+
+  const handleClose = () => { reset(); onClose(); };
+
+  const handleSave = async () => {
+    if (!title.trim()) return;
+    setSaving(true);
+    const selectedMember = members.find((m) => m.id === assigneeId);
+    try {
+      await addTask(
+        {
+          title: title.trim(),
+          description,
+          assignedBy: { name: 'You', avatar: user.avatar ?? '' },
+          assignee: selectedMember
+            ? { name: selectedMember.name, avatar: selectedMember.avatar ?? '' }
+            : undefined,
+          dueDate,
+          priority,
+          status,
+          category: category && category !== '_none' ? category : undefined,
+          project: project && project !== '_none' ? project : undefined,
+          workspaceId: wsId,
+        },
+        user.id,
+        wsId
+      );
+      toast.success('Task created');
+      handleClose();
+    } catch {
+      toast.error('Failed to create task');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>New Task</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+          {/* Title */}
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">Title *</label>
+            <Input
+              placeholder="What needs to be done?"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && void handleSave()}
+              autoFocus
+            />
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">Description</label>
+            <Textarea
+              placeholder="Add details (optional)…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              className="resize-none"
+            />
+          </div>
+
+          {/* Due date */}
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">When</label>
+            <HorizonPicker value={dueDate} onChange={setDueDate} />
+          </div>
+
+          {/* Priority + Status */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">Priority</label>
+              <Select value={priority} onValueChange={(v: Task['priority']) => setPriority(v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="low">Low</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">Column</label>
+              <Select value={status} onValueChange={(v: Task['status']) => setStatus(v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="backlog">Backlog</SelectItem>
+                  <SelectItem value="not-started">To Do</SelectItem>
+                  <SelectItem value="in-progress">In Progress</SelectItem>
+                  <SelectItem value="completed">Done</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Project */}
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">Project</label>
+            <Select value={project} onValueChange={setProject}>
+              <SelectTrigger><SelectValue placeholder="Assign to project (optional)" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_none">No project</SelectItem>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Category */}
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">Category</label>
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger><SelectValue placeholder="Select category (optional)" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_none">No category</SelectItem>
+                {categories.length === 0 && (
+                  <SelectItem value="_empty" disabled>No categories yet — add in Settings</SelectItem>
+                )}
+                {categories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.name}>
+                    <div className="flex items-center gap-2">
+                      <div className={`w-3 h-3 ${cat.color} rounded-full`} />
+                      {cat.name}
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Assignee */}
+          {members.length > 0 && (
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">Assign to</label>
+              <Select value={assigneeId} onValueChange={setAssigneeId}>
+                <SelectTrigger><SelectValue placeholder="Select member (optional)" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none">Just me</SelectItem>
+                  {members.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="w-5 h-5">
+                          <AvatarImage src={m.avatar ?? undefined} />
+                          <AvatarFallback>{m.name[0]}</AvatarFallback>
+                        </Avatar>
+                        {m.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+
+        <div className="flex gap-2 pt-2">
+          <Button onClick={handleSave} disabled={!title.trim() || saving} className="flex-1">
+            {saving ? 'Saving…' : 'Create Task'}
+          </Button>
+          <Button variant="outline" onClick={handleClose}>Cancel</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

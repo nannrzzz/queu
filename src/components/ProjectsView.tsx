@@ -199,7 +199,6 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
                   <KanbanBoard
                     tasks={projectTasks}
                     onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
-                    onQuickAdd={(title, status) => void addTask({ title, description: '', assignedBy: { name: 'You', avatar: user.avatar ?? '' }, dueDate: '', priority: 'medium', status, workspaceId: project.id }, user.id)}
                   />
                 </div>
               ) : (
