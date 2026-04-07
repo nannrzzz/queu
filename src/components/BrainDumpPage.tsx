@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Zap, CheckSquare, StickyNote, ChevronDown, ChevronUp,
-  Loader2, Check, Trash2, Edit2,
+  Loader2, Check, Trash2, Edit2, ListChecks,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Button } from './ui/button';
@@ -25,6 +25,41 @@ export function BrainDumpPage() {
   const [committingIds, setCommittingIds] = useState<Set<string>>(new Set());
   const [committingAll, setCommittingAll] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const handleMarkAllTasks = async (sessionId: string) => {
+    const session = sessions.find((s) => s.id === sessionId);
+    if (!session) return;
+    const notes = session.brain_dump_items.filter((i) => !i.committed && i.type === 'note');
+    await Promise.all(notes.map((i) => updateItem(i.id, { type: 'task' })));
+    toast.success(`Marked ${notes.length} item${notes.length !== 1 ? 's' : ''} as tasks`);
+  };
+
+  const handleBulkMarkTasks = async () => {
+    const ids = Array.from(selectedIds);
+    await Promise.all(ids.map((id) => updateItem(id, { type: 'task' })));
+    setSelectedIds(new Set());
+    toast.success(`Marked ${ids.length} item${ids.length !== 1 ? 's' : ''} as tasks`);
+  };
+
+  const handleBulkCommit = async () => {
+    const ids = Array.from(selectedIds);
+    setSelectedIds(new Set());
+    for (const id of ids) {
+      setCommittingIds((s) => new Set(s).add(id));
+      try { await commitItem(id, user.id); } catch { /* continue */ }
+      setCommittingIds((s) => { const n = new Set(s); n.delete(id); return n; });
+    }
+    toast.success(`Saved ${ids.length} item${ids.length !== 1 ? 's' : ''}`);
+  };
 
   useEffect(() => {
     if (user.id) void loadPending(user.id);
@@ -108,14 +143,26 @@ export function BrainDumpPage() {
             {allPendingItems.length} item{allPendingItems.length !== 1 ? 's' : ''} waiting to be committed
           </p>
         </div>
-        {allPendingItems.length > 1 && (
-          <Button onClick={handleCommitAll} disabled={committingAll}>
-            {committingAll
-              ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</>
-              : <><Check className="w-4 h-4 mr-2" />Commit All</>
-            }
-          </Button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {selectedIds.size > 0 && (
+            <>
+              <Button size="sm" variant="outline" onClick={handleBulkMarkTasks}>
+                <CheckSquare className="w-3.5 h-3.5 mr-1.5" />Mark as Tasks ({selectedIds.size})
+              </Button>
+              <Button size="sm" onClick={handleBulkCommit}>
+                <Check className="w-3.5 h-3.5 mr-1.5" />Save Selected ({selectedIds.size})
+              </Button>
+            </>
+          )}
+          {selectedIds.size === 0 && allPendingItems.length > 1 && (
+            <Button onClick={handleCommitAll} disabled={committingAll}>
+              {committingAll
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</>
+                : <><Check className="w-4 h-4 mr-2" />Commit All</>
+              }
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Sessions */}
@@ -159,19 +206,23 @@ export function BrainDumpPage() {
                   </div>
                   <div className="space-y-3">
                     {tasks.map((item) => (
-                      <BrainDumpItemCard
-                        key={item.id}
-                        item={item}
-                        workspaces={workspaces}
-                        defaultWorkspaceId={currentWorkspace()?.id ?? ''}
-                        isCommitting={committingIds.has(item.id)}
-                        isEditing={editingId === item.id}
-                        onEdit={() => setEditingId(editingId === item.id ? null : item.id)}
-                        onCommit={() => void handleCommit(item.id)}
-                        onDelete={() => void handleDelete(item.id)}
-                        onUpdate={(updates) => void updateItem(item.id, updates)}
-                        onEditDone={() => setEditingId(null)}
-                      />
+                      <div key={item.id} className="flex items-start gap-2">
+                        <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => toggleSelect(item.id)} className="mt-4 w-4 h-4 accent-primary cursor-pointer flex-shrink-0" />
+                        <div className="flex-1">
+                          <BrainDumpItemCard
+                            item={item}
+                            workspaces={workspaces}
+                            defaultWorkspaceId={currentWorkspace()?.id ?? ''}
+                            isCommitting={committingIds.has(item.id)}
+                            isEditing={editingId === item.id}
+                            onEdit={() => setEditingId(editingId === item.id ? null : item.id)}
+                            onCommit={() => void handleCommit(item.id)}
+                            onDelete={() => void handleDelete(item.id)}
+                            onUpdate={(updates) => void updateItem(item.id, updates)}
+                            onEditDone={() => setEditingId(null)}
+                          />
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -184,22 +235,33 @@ export function BrainDumpPage() {
                     <StickyNote className="w-4 h-4 text-blue-400" />
                     <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">Notes</h3>
                     <span className="text-xs text-muted-foreground/60 bg-muted px-2 py-0.5 rounded-full">{notes.length}</span>
+                    <button
+                      onClick={() => void handleMarkAllTasks(session.id)}
+                      className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors"
+                      title="Mark all notes as tasks"
+                    >
+                      <ListChecks className="w-3.5 h-3.5" />Mark all as tasks
+                    </button>
                   </div>
                   <div className="space-y-3">
                     {notes.map((item) => (
-                      <BrainDumpItemCard
-                        key={item.id}
-                        item={item}
-                        workspaces={workspaces}
-                        defaultWorkspaceId={currentWorkspace()?.id ?? ''}
-                        isCommitting={committingIds.has(item.id)}
-                        isEditing={editingId === item.id}
-                        onEdit={() => setEditingId(editingId === item.id ? null : item.id)}
-                        onCommit={() => void handleCommit(item.id)}
-                        onDelete={() => void handleDelete(item.id)}
-                        onUpdate={(updates) => void updateItem(item.id, updates)}
-                        onEditDone={() => setEditingId(null)}
-                      />
+                      <div key={item.id} className="flex items-start gap-2">
+                        <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => toggleSelect(item.id)} className="mt-4 w-4 h-4 accent-primary cursor-pointer flex-shrink-0" />
+                        <div className="flex-1">
+                          <BrainDumpItemCard
+                            item={item}
+                            workspaces={workspaces}
+                            defaultWorkspaceId={currentWorkspace()?.id ?? ''}
+                            isCommitting={committingIds.has(item.id)}
+                            isEditing={editingId === item.id}
+                            onEdit={() => setEditingId(editingId === item.id ? null : item.id)}
+                            onCommit={() => void handleCommit(item.id)}
+                            onDelete={() => void handleDelete(item.id)}
+                            onUpdate={(updates) => void updateItem(item.id, updates)}
+                            onEditDone={() => setEditingId(null)}
+                          />
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
