@@ -330,6 +330,7 @@ interface SettingsProps {
 
 export function Settings({ getGoogleToken }: SettingsProps = {}) {
   const { currentWorkspace } = useWorkspaceStore();
+  const { user } = useUserStore();
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
 
@@ -424,6 +425,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
     if (!newProjectName.trim()) return;
     const { error } = await supabase.from('projects').insert({
       workspace_id: workspaceId,
+      user_id: user.id,
       name: newProjectName.trim(),
       description: newProjectDescription.trim() || null,
       category_id: newProjectCategory || null,

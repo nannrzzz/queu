@@ -116,7 +116,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
 
   const { getMeeting, assignProject } = useMeetingStore();
   const { user } = useUserStore();
-  const { currentWorkspace } = useWorkspaceStore();
+  const { workspaces, currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
 
   const meeting = getMeeting(meetingId);
@@ -126,21 +126,26 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
 
   useEffect(() => {
     async function loadProjects() {
-      if (!user?.id) return;
-      // Load ALL projects across all workspaces, joined with workspace name
-      const { data } = await supabase
+      if (!workspaces.length) return;
+      // Load ALL projects across all of the user's workspaces
+      const wsIds = workspaces.map((w) => w.id);
+      const { data, error } = await supabase
         .from('projects')
-        .select('id, name, color, workspace_id, workspaces(name)')
-        .eq('user_id', user.id)
+        .select('id, name, color, workspace_id')
+        .in('workspace_id', wsIds)
         .order('name');
 
-      const rows = (data ?? []) as Array<DbProject & { workspaces: { name: string } | null }>;
-      const flat: DbProject[] = rows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        color: r.color,
-        workspace_id: r.workspace_id,
-        workspace_name: r.workspaces?.name ?? 'Workspace',
+      if (error) { console.error('[PreMeetingTab] loadProjects:', error); return; }
+
+      // Build a lookup of workspace id → name from the store (no extra query needed)
+      const wsNameMap = new Map(workspaces.map((w) => [w.id, w.name]));
+
+      const flat: DbProject[] = (data ?? []).map((r) => ({
+        id: r.id as string,
+        name: r.name as string,
+        color: r.color as string,
+        workspace_id: r.workspace_id as string,
+        workspace_name: wsNameMap.get(r.workspace_id as string) ?? 'Workspace',
       }));
       setProjects(flat);
 
@@ -156,7 +161,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
       setProjectGroups(Array.from(groupMap.values()));
     }
     void loadProjects();
-  }, [user?.id]);
+  }, [workspaces]);
 
   // ─── Load activity ──────────────────────────────────────────────────────────
 
