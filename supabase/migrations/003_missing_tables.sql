@@ -253,3 +253,7 @@ alter table meetings add column if not exists additional_attendees int;
 alter table meetings add column if not exists zoom_meeting_id text;
 alter table meetings add column if not exists zoom_join_url text;
 update meetings set user_id = owner_id where user_id is null and owner_id is not null;
+
+-- Brain dump items: add status + category for Kanban column and category assignment
+alter table brain_dump_items add column if not exists status text not null default 'not-started';
+alter table brain_dump_items add column if not exists category text;

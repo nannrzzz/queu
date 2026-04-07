@@ -122,6 +122,8 @@ export interface BrainDumpItem {
   due_date: string | null;
   workspace_id: string;
   committed: boolean;
+  status: string;
+  category: string | null;
 }
 
 export interface BrainDumpSession {

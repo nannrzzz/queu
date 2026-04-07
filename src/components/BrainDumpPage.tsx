@@ -371,8 +371,8 @@ function BrainDumpItemCard({
                 <div>
                   <label className="text-xs text-muted-foreground mb-1 block">Column</label>
                   <Select
-                    value={(item as BrainDumpItem & { status?: string }).status ?? 'not-started'}
-                    onValueChange={(v) => onUpdate({ ...item, status: v } as Partial<BrainDumpItem>)}
+                    value={item.status ?? 'not-started'}
+                    onValueChange={(v) => onUpdate({ status: v })}
                   >
                     <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -388,8 +388,8 @@ function BrainDumpItemCard({
                 <div>
                   <label className="text-xs text-muted-foreground mb-1 block">Category</label>
                   <Select
-                    value={(item as BrainDumpItem & { category?: string }).category ?? '_none'}
-                    onValueChange={(v) => onUpdate({ ...item, category: v === '_none' ? null : v } as Partial<BrainDumpItem>)}
+                    value={item.category ?? '_none'}
+                    onValueChange={(v) => onUpdate({ category: v === '_none' ? null : v })}
                   >
                     <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="None" /></SelectTrigger>
                     <SelectContent>
