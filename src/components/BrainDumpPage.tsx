@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   Zap, CheckSquare, StickyNote, ChevronDown, ChevronUp,
-  Loader2, Check, Trash2, Edit2, X,
+  Loader2, Check, Trash2, Edit2,
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
@@ -213,6 +214,8 @@ export function BrainDumpPage() {
 
 // ─── Item card ────────────────────────────────────────────────────────────────
 
+interface Category { id: string; name: string; color: string; }
+
 interface ItemCardProps {
   item: BrainDumpItem;
   workspaces: { id: string; name: string }[];
@@ -232,6 +235,13 @@ function BrainDumpItemCard({
 }: ItemCardProps) {
   const [localTitle, setLocalTitle] = useState(item.title);
   const [localDesc, setLocalDesc] = useState(item.description ?? '');
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  useEffect(() => {
+    if (!isEditing) return;
+    supabase.from('categories').select('id, name, color').order('name')
+      .then(({ data }) => setCategories((data ?? []) as Category[]));
+  }, [isEditing]);
 
   const priorityColors: Record<string, string> = {
     high: 'bg-red-500/10 text-red-400 border-red-500/20',
@@ -280,27 +290,66 @@ function BrainDumpItemCard({
           />
 
           {item.type === 'task' && (
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs text-muted-foreground mb-1 block">Priority</label>
-                <Select
-                  value={item.priority ?? 'medium'}
-                  onValueChange={(v: BrainDumpItem['priority']) => onUpdate({ priority: v })}
-                >
-                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="low">Low</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="high">High</SelectItem>
-                  </SelectContent>
-                </Select>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Priority</label>
+                  <Select
+                    value={item.priority ?? 'medium'}
+                    onValueChange={(v: BrainDumpItem['priority']) => onUpdate({ priority: v })}
+                  >
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="low">Low</SelectItem>
+                      <SelectItem value="medium">Medium</SelectItem>
+                      <SelectItem value="high">High</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Column</label>
+                  <Select
+                    value={(item as BrainDumpItem & { status?: string }).status ?? 'not-started'}
+                    onValueChange={(v) => onUpdate({ ...item, status: v } as Partial<BrainDumpItem>)}
+                  >
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="backlog">Backlog</SelectItem>
+                      <SelectItem value="not-started">To Do</SelectItem>
+                      <SelectItem value="in-progress">In Progress</SelectItem>
+                      <SelectItem value="completed">Done</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div>
-                <label className="text-xs text-muted-foreground mb-1 block">Due</label>
-                <HorizonPicker
-                  value={item.due_date ?? ''}
-                  onChange={(v) => onUpdate({ due_date: v || null })}
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Category</label>
+                  <Select
+                    value={(item as BrainDumpItem & { category?: string }).category ?? '_none'}
+                    onValueChange={(v) => onUpdate({ ...item, category: v === '_none' ? null : v } as Partial<BrainDumpItem>)}
+                  >
+                    <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="None" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="_none">No category</SelectItem>
+                      {categories.map((c) => (
+                        <SelectItem key={c.id} value={c.name}>
+                          <div className="flex items-center gap-2">
+                            <div className={`w-2.5 h-2.5 ${c.color} rounded-full`} />
+                            {c.name}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Due</label>
+                  <HorizonPicker
+                    value={item.due_date ?? ''}
+                    onChange={(v) => onUpdate({ due_date: v || null })}
+                  />
+                </div>
               </div>
             </div>
           )}

@@ -65,6 +65,8 @@ interface ExtractedItem {
   description: string;
   priority: 'low' | 'medium' | 'high';
   due_date: string | null;
+  category?: string | null;
+  status?: string | null;
 }
 
 brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
@@ -111,14 +113,16 @@ Return ONLY valid JSON in this exact shape:
 }
 
 Rules:
-- If the speaker mentions doing something, following up, scheduling, calling, emailing, reviewing, checking, sending, preparing — make it a TASK.
-- If they mention needing to meet someone or book a meeting — make it a TASK titled "Schedule meeting with [person]".
-- If it's knowledge, context, a reminder to themselves, something they want to remember, or background info — make it a NOTE.
-- When the speaker lists multiple things ("first... second...", "one... two...", "also...") — create a SEPARATE item for each one. Do not merge distinct items.
-- Infer priority from language: words like urgent, asap, critical, need to, have to, today = HIGH. Soon, this week, by Friday, should = MEDIUM. Eventually, someday, when I get a chance, low priority = LOW. Default to MEDIUM when unclear.
+- DEFAULT TO TASK. When in doubt, make it a task. It is always better to over-classify as a task than to miss one.
+- Make it a TASK if the speaker mentions: doing, following up, scheduling, calling, emailing, reviewing, checking, sending, preparing, building, fixing, updating, looking into, reaching out, setting up, figuring out, getting, buying, booking, reminding someone, or ANY action they need to take.
+- Make it a TASK if they say "I need to", "I should", "I have to", "I want to", "I need to remember to", "don't forget to", "make sure to", "we need to", "someone needs to", or similar.
+- Make it a TASK if they mention needing to meet someone, book something, or follow up — title it "Schedule [thing]" or "Follow up with [person]".
+- Make it a NOTE ONLY if it is purely informational with absolutely no action: background context, something they already did, a fact they want to remember, or an observation with no next step.
+- When the speaker lists multiple things ("first... second...", "one... two...", "also...", "and...") — create a SEPARATE item for each one. Do not merge distinct items.
+- Infer priority from language: urgent, asap, critical, need to, have to, today, deadline = HIGH. Soon, this week, by Friday, should = MEDIUM. Eventually, someday, when I get a chance, low priority = LOW. Default to MEDIUM when unclear.
 - Infer due_date from relative language (today, tomorrow, next Monday, end of week, etc.) using today's date. Null if not specified.
 - Only extract what was actually said. Do not invent or embellish items.
-- Keep titles concise (under 80 chars). Put supporting detail in description.`,
+- Keep titles concise and action-oriented (under 80 chars). Start task titles with a verb when possible ("Send", "Schedule", "Review", "Follow up", etc.). Put supporting detail in description.`,
         },
         {
           role: 'user',
@@ -264,7 +268,8 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
         description: item.description ?? null,
         priority: item.priority ?? 'medium',
         due_date: item.due_date ?? null,
-        status: 'not-started',
+        status: (item as ExtractedItem & { status?: string }).status ?? 'not-started',
+        category: (item as ExtractedItem & { category?: string }).category ?? null,
         assigned_by_name: 'Brain Dump',
         assigned_by_avatar: '',
         created_at: new Date().toISOString(),
