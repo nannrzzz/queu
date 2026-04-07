@@ -14,7 +14,14 @@ import { brainDumpRouter } from './routes/brainDump.ts';
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
 
-app.use(cors({ origin: ['http://localhost:3000', 'http://localhost:5173'] }));
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://localhost:5173',
+  // Production — set ALLOWED_ORIGIN env var to your Vercel URL, e.g. https://queu.vercel.app
+  process.env.ALLOWED_ORIGIN,
+].filter(Boolean) as string[];
+
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 app.use('/api/ai', aiRouter);
