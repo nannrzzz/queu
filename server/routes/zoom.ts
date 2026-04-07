@@ -89,10 +89,12 @@ router.get("/callback", async (req: Request, res: Response) => {
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id,provider" });
 
-    res.redirect("http://localhost:3000/settings?tab=integrations&zoom=connected");
+    const frontendUrl = process.env.FRONTEND_URL ?? "http://localhost:3000";
+    res.redirect(`${frontendUrl}/settings?tab=integrations&zoom=connected`);
   } catch (err) {
     console.error("[zoom/callback]", err);
-    res.redirect("http://localhost:3000/settings?tab=integrations&zoom=error");
+    const frontendUrl = process.env.FRONTEND_URL ?? "http://localhost:3000";
+    res.redirect(`${frontendUrl}/settings?tab=integrations&zoom=error`);
   }
 });
 
@@ -101,7 +103,7 @@ router.get("/status", async (req: Request, res: Response) => {
   const { userId } = req.query as { userId?: string };
   if (!userId) { res.json({ connected: false }); return; }
 
-  const { data } = await supabase
+  const { data } = await getSupabase()
     .from("user_integrations")
     .select("metadata, expires_at")
     .eq("user_id", userId)
@@ -122,7 +124,7 @@ router.delete("/disconnect", async (req: Request, res: Response) => {
   const { userId } = req.body as { userId?: string };
   if (!userId) { res.status(400).json({ error: "Missing userId" }); return; }
 
-  await supabase
+  await getSupabase()
     .from("user_integrations")
     .delete()
     .eq("user_id", userId)

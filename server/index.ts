@@ -10,6 +10,7 @@ import { aiRouter } from './routes/ai.ts';
 import { calendarRouter } from './routes/calendar.ts';
 import zoomRouter from './routes/zoom.ts';
 import { brainDumpRouter } from './routes/brainDump.ts';
+import { meetingsRouter } from './routes/meetings.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
@@ -28,6 +29,7 @@ app.use('/api/ai', aiRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/zoom', zoomRouter);
 app.use('/api/brain-dump', brainDumpRouter);
+app.use('/api/meetings', meetingsRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({

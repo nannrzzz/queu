@@ -1,0 +1,322 @@
+import { useState } from 'react';
+import { X, UserPlus, Calendar, Clock, AlignLeft, Users } from 'lucide-react';
+import { useAuth } from '@clerk/clerk-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { toast } from 'sonner';
+import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+
+interface Attendee {
+  email: string;
+  name: string;
+}
+
+interface CreateMeetingModalProps {
+  open: boolean;
+  onClose: () => void;
+  onCreated?: (meetingId: string) => void;
+}
+
+const DURATION_OPTIONS = [
+  { label: '30 min', value: 30 },
+  { label: '45 min', value: 45 },
+  { label: '1 hr', value: 60 },
+  { label: '1.5 hrs', value: 90 },
+  { label: '2 hrs', value: 120 },
+];
+
+export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingModalProps) {
+  const { getToken } = useAuth();
+  const { user } = useUserStore();
+  const { currentWorkspaceId } = useWorkspaceStore();
+
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState(60);
+  const [description, setDescription] = useState('');
+  const [attendeeEmail, setAttendeeEmail] = useState('');
+  const [attendeeName, setAttendeeName] = useState('');
+  const [attendees, setAttendees] = useState<Attendee[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  const reset = () => {
+    setTitle('');
+    setDate('');
+    setTime('');
+    setDurationMinutes(60);
+    setDescription('');
+    setAttendeeEmail('');
+    setAttendeeName('');
+    setAttendees([]);
+  };
+
+  const handleClose = () => {
+    reset();
+    onClose();
+  };
+
+  const addAttendee = () => {
+    const email = attendeeEmail.trim();
+    if (!email || !email.includes('@')) return;
+    if (attendees.some((a) => a.email === email)) {
+      setAttendeeEmail('');
+      setAttendeeName('');
+      return;
+    }
+    setAttendees((prev) => [...prev, { email, name: attendeeName.trim() || email.split('@')[0] }]);
+    setAttendeeEmail('');
+    setAttendeeName('');
+  };
+
+  const removeAttendee = (email: string) => {
+    setAttendees((prev) => prev.filter((a) => a.email !== email));
+  };
+
+  const handleSubmit = async () => {
+    if (!title.trim() || !date || !time) {
+      toast.error('Title, date, and time are required');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const clerkToken = await getToken({ template: 'google-calendar' });
+      if (!clerkToken) throw new Error('Could not get auth token');
+
+      const workspaceId = currentWorkspaceId ?? 'default';
+
+      const createRes = await fetch('/api/meetings/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim(),
+          date,
+          time,
+          durationMinutes,
+          description: description.trim() || undefined,
+          attendees,
+          workspaceId,
+          clerkToken,
+        }),
+      });
+
+      if (!createRes.ok) {
+        const err = await createRes.json().catch(() => ({ error: 'Failed to create meeting' }));
+        throw new Error((err as { error?: string }).error ?? 'Failed to create meeting');
+      }
+
+      const created = await createRes.json() as { meetingId: string; calendarError?: string };
+      const { meetingId } = created;
+
+      if (created.calendarError) {
+        console.warn('[CreateMeeting] Google Calendar push failed:', created.calendarError);
+      }
+
+      toast.success('Meeting created');
+
+      // Send invites if there are attendees
+      if (attendees.length > 0) {
+        try {
+          const dateLabel = new Date(`${date}T${time}:00`).toLocaleDateString('en-US', {
+            weekday: 'long', month: 'long', day: 'numeric',
+          });
+          const timeLabel = new Date(`${date}T${time}:00`).toLocaleTimeString('en-US', {
+            hour: 'numeric', minute: '2-digit',
+          });
+
+          await fetch('/api/meetings/invite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              meetingId,
+              invitees: attendees,
+              invitedBy: user.id,
+              inviterName: user.name,
+              meetingTitle: title.trim(),
+              meetingDate: dateLabel,
+              meetingTime: timeLabel,
+            }),
+          });
+          toast.success(`Invites sent to ${attendees.length} ${attendees.length === 1 ? 'person' : 'people'}`);
+        } catch (inviteErr) {
+          console.error('[CreateMeeting] Invite send failed:', inviteErr);
+          toast.error('Meeting created, but some invites failed to send');
+        }
+      }
+
+      reset();
+      onCreated?.(meetingId);
+      onClose();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Something went wrong';
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
+      <DialogContent className="sm:max-w-lg bg-background text-foreground">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-foreground">
+            <Calendar className="w-4 h-4 text-primary" />
+            Create Meeting
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 pt-1">
+          {/* Title */}
+          <div>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
+              Meeting title <span className="text-red-500">*</span>
+            </label>
+            <Input
+              placeholder="e.g., Weekly team sync"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              autoFocus
+            />
+          </div>
+
+          {/* Date + Time row */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+                <Calendar className="w-3.5 h-3.5" />Date <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+                <Clock className="w-3.5 h-3.5" />Time <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+            </div>
+          </div>
+
+          {/* Duration */}
+          <div>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Duration</label>
+            <Select
+              value={String(durationMinutes)}
+              onValueChange={(v) => setDurationMinutes(Number(v))}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DURATION_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={String(opt.value)}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+              <AlignLeft className="w-3.5 h-3.5" />Description
+              <span className="text-xs text-muted-foreground ml-1">(optional)</span>
+            </label>
+            <Textarea
+              placeholder="Agenda, goals, or context for this meeting…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              className="resize-none"
+            />
+          </div>
+
+          {/* Attendees */}
+          <div>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+              <Users className="w-3.5 h-3.5" />Attendees
+              <span className="text-xs text-muted-foreground ml-1">(optional)</span>
+            </label>
+
+            {/* Chips */}
+            {attendees.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {attendees.map((a) => (
+                  <span
+                    key={a.email}
+                    className="inline-flex items-center gap-1 bg-primary/10 text-primary text-xs rounded-full px-2.5 py-1 border border-primary/20"
+                  >
+                    {a.name}
+                    <button
+                      onClick={() => removeAttendee(a.email)}
+                      className="text-primary/60 hover:text-primary ml-0.5"
+                      aria-label={`Remove ${a.email}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Add attendee row */}
+            <div className="flex gap-2">
+              <Input
+                placeholder="Email"
+                type="email"
+                value={attendeeEmail}
+                onChange={(e) => setAttendeeEmail(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addAttendee()}
+                className="flex-1"
+              />
+              <Input
+                placeholder="Name (optional)"
+                value={attendeeName}
+                onChange={(e) => setAttendeeName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addAttendee()}
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={addAttendee}
+                disabled={!attendeeEmail.includes('@')}
+              >
+                <UserPlus className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex gap-2 pt-1">
+            <Button
+              onClick={handleSubmit}
+              disabled={!title.trim() || !date || !time || submitting}
+              className="flex-1"
+            >
+              {submitting ? 'Creating…' : 'Create Meeting'}
+            </Button>
+            <Button variant="outline" onClick={handleClose} disabled={submitting}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -262,6 +262,36 @@ function AuthenticatedApp() {
     }
   }, [user, setUser, loadTasksFromSupabase]);
 
+  // Accept invite token from URL (e.g. after signing up via invite link)
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteToken = params.get('invite_token');
+    if (!inviteToken) return;
+
+    // Remove the token from the URL so it doesn't re-trigger
+    const url = new URL(window.location.href);
+    url.searchParams.delete('invite_token');
+    window.history.replaceState({}, '', url.toString());
+
+    const email = user.primaryEmailAddress?.emailAddress ?? '';
+    fetch('/api/meetings/accept-invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: inviteToken, userId: user.id, email }),
+    })
+      .then((r) => r.json())
+      .then((data: unknown) => {
+        const result = data as { meetingTitle?: string; meetingId?: string };
+        if (result.meetingTitle) {
+          console.log('[AcceptInvite] Joined meeting:', result.meetingTitle);
+        }
+      })
+      .catch((err: unknown) => {
+        console.error('[AcceptInvite] Failed to accept invite:', err);
+      });
+  }, [user]);
+
   if (!isLoaded) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
