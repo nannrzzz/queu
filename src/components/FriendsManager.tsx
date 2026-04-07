@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical } from 'lucide-react';
+import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical, NotebookPen } from 'lucide-react';
+import { Textarea } from './ui/textarea';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -22,6 +23,7 @@ interface Member {
   status: 'active' | 'inactive' | 'pending';
   joined_at: string;
   groups: string[]; // group ids (joined client-side)
+  private_notes: string | null;
 }
 
 interface Group {
@@ -40,6 +42,7 @@ interface DbMember {
   avatar: string | null;
   status: 'active' | 'inactive' | 'pending';
   joined_at: string;
+  private_notes: string | null;
 }
 
 interface DbGroup {
@@ -127,6 +130,7 @@ export function FriendsManager() {
       groups: dbMemberGroups
         .filter((mg) => mg.member_id === m.id)
         .map((mg) => mg.group_id),
+      private_notes: m.private_notes ?? null,
     }));
     setMembers(membersWithGroups);
   }
@@ -175,6 +179,7 @@ export function FriendsManager() {
       name: editingMember.name,
       email: editingMember.email,
       status: editingMember.status,
+      private_notes: editingMember.private_notes || null,
     }).eq('id', editingMember.id);
     if (error) { toast.error('Failed to update member'); return; }
     setEditingMember(null);
@@ -325,7 +330,18 @@ export function FriendsManager() {
                       <AvatarFallback>{member.name.split(' ').map((n) => n[0]).join('')}</AvatarFallback>
                     </Avatar>
                     <div>
-                      <h3 className="font-medium text-foreground">{member.name}</h3>
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="font-medium text-foreground">{member.name}</h3>
+                        {member.private_notes && (
+                          <button
+                            title="Private notes"
+                            onClick={() => setEditingMember(member)}
+                            className="text-muted-foreground hover:text-primary transition-colors"
+                          >
+                            <NotebookPen className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                       <p className="text-sm text-muted-foreground">{member.email}</p>
                     </div>
                   </div>
@@ -597,6 +613,15 @@ export function FriendsManager() {
                     <SelectItem value="pending">Pending</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-2 block">Private notes (only you can see)</label>
+                <Textarea
+                  rows={3}
+                  placeholder="Notes about this person..."
+                  value={editingMember.private_notes ?? ''}
+                  onChange={(e) => setEditingMember({ ...editingMember, private_notes: e.target.value })}
+                />
               </div>
               <div className="flex gap-2 pt-4">
                 <Button onClick={updateMember} className="flex-1">Save Changes</Button>

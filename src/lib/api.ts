@@ -23,6 +23,12 @@ export interface ChatContext {
   workspaceDescription?: string;
   tasks?: string[];
   activityFeed?: string[];
+  userContext?: {
+    name?: string;
+    role?: string;
+    company?: string;
+    workStyle?: string;
+  };
 }
 
 export interface ChatMessage {

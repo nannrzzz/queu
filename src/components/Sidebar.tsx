@@ -1,4 +1,4 @@
-import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert } from 'lucide-react';
+import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2 } from 'lucide-react';
 import { useClerk } from '@clerk/clerk-react';
 import { Button } from './ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -23,6 +23,7 @@ const navigationItems = [
   { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'friends', label: 'Friends', icon: Users },
   { id: 'ai-chat', label: 'AI Assistant', icon: Bot },
+  { id: 'weekly-digest', label: 'Weekly Digest', icon: BarChart2 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 

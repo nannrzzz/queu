@@ -52,6 +52,12 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       .filter((t) => t.status !== 'completed' && (!t.workspaceId || t.workspaceId === activeWorkspace?.id))
       .slice(0, 15)
       .map((t) => `[${t.priority}] ${t.title} — due ${t.dueDate}`),
+    userContext: {
+      name: user.name,
+      role: user.role,
+      company: user.company,
+      workStyle: user.workStyle,
+    },
   });
 
   const sendMessage = async (content: string) => {

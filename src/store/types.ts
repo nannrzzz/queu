@@ -58,6 +58,10 @@ export interface User {
   name: string;
   email: string;
   avatar: string;
+  role?: string;
+  company?: string;
+  workStyle?: string;
+  timezone?: string;
 }
 
 export interface DebriefTopic {

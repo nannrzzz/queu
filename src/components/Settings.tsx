@@ -47,11 +47,19 @@ const colorOptions = [
 function ProfileTab() {
   const { user, setUser } = useUserStore();
   const [displayName, setDisplayName] = useState(user.name);
+  const [role, setRole] = useState(user.role ?? '');
+  const [company, setCompany] = useState(user.company ?? '');
+  const [workStyle, setWorkStyle] = useState(user.workStyle ?? '');
   const [saved, setSaved] = useState(false);
 
   const handleSave = () => {
     if (!displayName.trim()) return;
-    setUser({ name: displayName.trim() });
+    setUser({
+      name: displayName.trim(),
+      role: role.trim() || undefined,
+      company: company.trim() || undefined,
+      workStyle: workStyle.trim() || undefined,
+    });
     setSaved(true);
     toast.success('Profile updated');
     setTimeout(() => setSaved(false), 2000);
@@ -98,6 +106,45 @@ function ProfileTab() {
             <Input value={user.email || '—'} disabled className="bg-muted/30" />
           </div>
 
+          <Button onClick={handleSave} disabled={!displayName.trim()}>
+            <Save className="w-4 h-4 mr-2" />
+            {saved ? 'Saved!' : 'Save Changes'}
+          </Button>
+        </div>
+      </Card>
+
+      {/* About Me */}
+      <Card className="p-6">
+        <h3 className="font-medium text-foreground mb-1">About Me</h3>
+        <p className="text-xs text-muted-foreground mb-4">
+          This helps AI give you more relevant context in meetings
+        </p>
+        <div className="space-y-4">
+          <div>
+            <label className="text-sm font-medium mb-2 block">Role / Title</label>
+            <Input
+              placeholder="e.g. COO, Product Manager"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">Company</label>
+            <Input
+              placeholder="e.g. Acme Inc"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">Work style / How I communicate</label>
+            <Textarea
+              rows={3}
+              placeholder="e.g. Direct communicator. Prefer data before opinions. Give me context before asking for decisions."
+              value={workStyle}
+              onChange={(e) => setWorkStyle(e.target.value)}
+            />
+          </div>
           <Button onClick={handleSave} disabled={!displayName.trim()}>
             <Save className="w-4 h-4 mr-2" />
             {saved ? 'Saved!' : 'Save Changes'}

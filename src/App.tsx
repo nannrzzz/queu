@@ -20,6 +20,7 @@ import { BrainDumpPage } from './components/BrainDumpPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalFAB, QuickAddTaskDialog, FeedbackDialog } from './components/GlobalFAB';
 import { AdminPage } from './components/AdminPage';
+import { WeeklyDigest } from './components/WeeklyDigest';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
@@ -32,7 +33,7 @@ const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | u
 
 type Screen =
   | 'home' | 'friends' | 'tasks' | 'projects' | 'notes'
-  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin';
+  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin' | 'weekly-digest';
 
 const ADMIN_USER_ID = 'user_3BomSdEmKQKh8Z9ttCq6kcH5hIY';
 
@@ -108,6 +109,13 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         return <Settings getGoogleToken={getGoogleToken} />;
       case 'admin':
         return wrap(<AdminPage />);
+      case 'weekly-digest':
+        return wrap(
+          <WeeklyDigest
+            onBack={handleBackToHome}
+            onMeetingSelect={handleMeetingSelect}
+          />
+        );
       case 'brain-dump':
         return wrap(<BrainDumpPage />);
       case 'debrief':

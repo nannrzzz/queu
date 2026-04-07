@@ -16,6 +16,12 @@ interface ChatRequestBody {
     workspaceDescription?: string;
     tasks?: string[];
     activityFeed?: string[];
+    userContext?: {
+      name?: string;
+      role?: string;
+      company?: string;
+      workStyle?: string;
+    };
   };
 }
 
@@ -138,6 +144,14 @@ Guidelines:
 
 function buildSystemPrompt(context?: ChatRequestBody['context']): string {
   let p = `You are Queu's AI meeting assistant. You help users prepare for and debrief meetings. Be concise and action-oriented.`;
+
+  if (context?.userContext) {
+    const { name, role, company, workStyle } = context.userContext;
+    const who = [name, role && company ? `${role} at ${company}` : role ?? company].filter(Boolean).join(', ');
+    if (who) p = `You are a meeting assistant for ${who}.\n` + p;
+    if (workStyle) p += `\nThey communicate like this: ${workStyle}`;
+  }
+
   if (context?.project) p += `\n\nWorkspace: ${context.project}`;
   if (context?.workspaceDescription) p += `\nWorkspace context: ${context.workspaceDescription}`;
   if (context?.meetingTitle) p += `\n\nCurrent meeting: ${context.meetingTitle}`;

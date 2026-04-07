@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -54,11 +54,45 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
-  const { getUpcoming, getPast, getMeeting } = useMeetingStore();
+  const { meetings: allStoreMeetings, getUpcoming, getPast, getMeeting } = useMeetingStore();
   const { tasks, addTask, toggleTaskStatus } = useTaskStore();
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+
+  // ─── Pre-meeting nudge ──────────────────────────────────────────────────────
+  const [nudgeMeetingId, setNudgeMeetingId] = useState<string | null>(null);
+  const [nudgeMinutes, setNudgeMinutes] = useState(0);
+  const dismissedRef = useRef<Set<string>>(new Set());
+
+  const checkNudge = () => {
+    const now = Date.now();
+    const soonest = allStoreMeetings
+      .filter((m) => {
+        if (!m.rawStart || m.isPast) return false;
+        if (dismissedRef.current.has(m.id)) return false;
+        const diff = new Date(m.rawStart).getTime() - now;
+        return diff > 0 && diff <= 30 * 60 * 1000;
+      })
+      .sort((a, b) => new Date(a.rawStart!).getTime() - new Date(b.rawStart!).getTime())[0];
+
+    if (soonest) {
+      const mins = Math.round((new Date(soonest.rawStart!).getTime() - now) / 60000);
+      setNudgeMeetingId(soonest.id);
+      setNudgeMinutes(mins);
+    } else {
+      setNudgeMeetingId(null);
+    }
+  };
+
+  useEffect(() => {
+    checkNudge();
+    const interval = setInterval(checkNudge, 60_000);
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allStoreMeetings]);
+
+  const nudgeMeeting = nudgeMeetingId ? getMeeting(nudgeMeetingId) : null;
 
   // Load categories and projects for the active workspace
   useEffect(() => {
@@ -161,6 +195,34 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-foreground mb-4">{getGreeting(user.name)}</h1>
+
+        {/* Pre-meeting nudge */}
+        {nudgeMeeting && (
+          <div className="flex items-center justify-between gap-3 mb-4 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
+            <span className="text-sm font-medium">
+              ⏰ <span className="font-semibold">{nudgeMeeting.title}</span> starts in ~{nudgeMinutes} min
+            </span>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                className="text-xs font-semibold underline underline-offset-2 hover:opacity-80"
+                onClick={() => onMeetingSelect(nudgeMeeting.id)}
+              >
+                Prep →
+              </button>
+              <button
+                aria-label="Dismiss"
+                onClick={() => {
+                  dismissedRef.current.add(nudgeMeeting.id);
+                  setNudgeMeetingId(null);
+                }}
+                className="hover:opacity-80"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Filter bar */}
         <div className="overflow-x-auto -mx-6 px-6">
           <div className="flex gap-2 pb-1">
