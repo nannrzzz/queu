@@ -48,6 +48,14 @@ interface DbProject {
   id: string;
   name: string;
   color: string;
+  workspace_id: string;
+  workspace_name?: string;
+}
+
+interface ProjectGroup {
+  workspaceId: string;
+  workspaceName: string;
+  projects: DbProject[];
 }
 
 interface PreMeetingTabProps {
@@ -101,6 +109,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summary, setSummary] = useState('');
   const [projects, setProjects] = useState<DbProject[]>([]);
+  const [projectGroups, setProjectGroups] = useState<ProjectGroup[]>([]);
   const [showProjectPicker, setShowProjectPicker] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -117,17 +126,37 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
 
   useEffect(() => {
     async function loadProjects() {
-      const wsId = activeWorkspace?.id;
-      if (!wsId) return;
+      if (!user?.id) return;
+      // Load ALL projects across all workspaces, joined with workspace name
       const { data } = await supabase
         .from('projects')
-        .select('id, name, color')
-        .eq('workspace_id', wsId)
+        .select('id, name, color, workspace_id, workspaces(name)')
+        .eq('user_id', user.id)
         .order('name');
-      setProjects((data ?? []) as DbProject[]);
+
+      const rows = (data ?? []) as Array<DbProject & { workspaces: { name: string } | null }>;
+      const flat: DbProject[] = rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        color: r.color,
+        workspace_id: r.workspace_id,
+        workspace_name: r.workspaces?.name ?? 'Workspace',
+      }));
+      setProjects(flat);
+
+      // Group by workspace
+      const groupMap = new Map<string, ProjectGroup>();
+      for (const p of flat) {
+        const key = p.workspace_id;
+        if (!groupMap.has(key)) {
+          groupMap.set(key, { workspaceId: key, workspaceName: p.workspace_name ?? 'Workspace', projects: [] });
+        }
+        groupMap.get(key)!.projects.push(p);
+      }
+      setProjectGroups(Array.from(groupMap.values()));
     }
     void loadProjects();
-  }, [activeWorkspace?.id]);
+  }, [user?.id]);
 
   // ─── Load activity ──────────────────────────────────────────────────────────
 
@@ -329,22 +358,34 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
                     <ChevronDown className="w-3 h-3" />
                   </button>
 
-                  {showProjectPicker && projects.length > 0 && (
-                    <div className="absolute top-full left-0 mt-1 bg-card border border-border rounded-lg shadow-lg z-50 min-w-40 py-1">
-                      {projects.map((p) => (
-                        <button
-                          key={p.id}
-                          onClick={() => void handleAssignProject(p.id)}
-                          className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/30 text-left"
-                        >
-                          <div className={`w-3 h-3 ${p.color} rounded-full flex-shrink-0`} />
-                          {p.name}
-                        </button>
+                  {showProjectPicker && (
+                    <div className="absolute top-full left-0 mt-1 bg-card border border-border rounded-lg shadow-lg z-50 min-w-48 py-1 max-h-72 overflow-y-auto">
+                      {projectGroups.length === 0 && (
+                        <p className="px-3 py-2 text-xs text-muted-foreground">No projects yet</p>
+                      )}
+                      {projectGroups.map((group, gi) => (
+                        <div key={group.workspaceId}>
+                          {projectGroups.length > 1 && (
+                            <p className={`px-3 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wide ${gi > 0 ? 'border-t border-border/50 mt-1 pt-2' : ''}`}>
+                              {group.workspaceName}
+                            </p>
+                          )}
+                          {group.projects.map((p) => (
+                            <button
+                              key={p.id}
+                              onClick={() => void handleAssignProject(p.id)}
+                              className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/30 text-left"
+                            >
+                              <div className={`w-3 h-3 ${p.color} rounded-full flex-shrink-0`} />
+                              {p.name}
+                            </button>
+                          ))}
+                        </div>
                       ))}
                       {meeting?.projectId && (
                         <button
                           onClick={() => { void assignProject(meetingId, null, user.id); setShowProjectPicker(false); }}
-                          className="w-full px-3 py-2 text-xs text-muted-foreground/60 hover:bg-muted/30 text-left border-t border-border/50"
+                          className="w-full px-3 py-2 text-xs text-muted-foreground/60 hover:bg-muted/30 text-left border-t border-border/50 mt-1"
                         >
                           Remove assignment
                         </button>
