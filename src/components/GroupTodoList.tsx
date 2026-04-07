@@ -318,6 +318,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListPr
               tasks={filteredTasks}
               onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
               onTaskClick={(task) => setEditingTask({ ...task })}
+              onQuickAdd={(title, status) => void addTask({ title, description: '', assignedBy: { name: 'You', avatar: user.avatar ?? '' }, dueDate: '', priority: 'medium', status, workspaceId: activeWorkspace?.id ?? 'default' }, user.id)}
             />
           )}
         </div>

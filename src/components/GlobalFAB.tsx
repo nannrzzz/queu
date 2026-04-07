@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Plus, Zap, Copy, StickyNote, CheckSquare, X, Bug, Lightbulb, MessageSquare, CalendarPlus } from 'lucide-react';
+import { Plus, Zap, StickyNote, CheckSquare, Bug, Lightbulb, MessageSquare, CalendarPlus } from 'lucide-react';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { supabase } from '@/lib/supabase';
 import { useUserStore } from '@/store/useUserStore';
+import { useTaskStore } from '@/store/useTaskStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 
 interface GlobalFABProps {
@@ -15,9 +17,10 @@ interface GlobalFABProps {
   onNewTask: () => void;
   onNavigate: (screen: string) => void;
   onMeetingCreated?: (meetingId: string) => void;
+  onNewNote?: () => void;
 }
 
-export function GlobalFAB({ onBrainDump, onNewTask, onNavigate, onMeetingCreated }: GlobalFABProps) {
+export function GlobalFAB({ onBrainDump, onNewTask, onNavigate, onMeetingCreated, onNewNote }: GlobalFABProps) {
   const [open, setOpen] = useState(false);
   const [meetingModalOpen, setMeetingModalOpen] = useState(false);
 
@@ -40,12 +43,7 @@ export function GlobalFAB({ onBrainDump, onNewTask, onNavigate, onMeetingCreated
     {
       label: 'New Note',
       icon: <StickyNote className="w-4 h-4 text-blue-400" />,
-      onClick: () => { setOpen(false); onNavigate('notes'); },
-    },
-    {
-      label: 'Quick Copy',
-      icon: <Copy className="w-4 h-4 text-green-400" />,
-      onClick: () => { setOpen(false); onNavigate('notes'); },
+      onClick: () => { setOpen(false); onNewNote ? onNewNote() : onNavigate('notes'); },
     },
   ];
 
@@ -101,27 +99,34 @@ export function QuickAddTaskDialog({ open, onClose }: QuickAddTaskProps) {
   const [title, setTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const { user } = useUserStore();
+  const { addTask } = useTaskStore();
+  const { currentWorkspace } = useWorkspaceStore();
 
   const handleSave = async () => {
     if (!title.trim()) return;
     setSaving(true);
-    const { error } = await supabase.from('tasks').insert({
-      id: crypto.randomUUID(),
-      user_id: user.id,
-      workspace_id: 'default',
-      title: title.trim(),
-      priority: 'medium',
-      status: 'not-started',
-      assigned_by_name: 'You',
-      assigned_by_avatar: user.avatar ?? '',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    });
-    setSaving(false);
-    if (error) { toast.error('Failed to save task'); return; }
-    toast.success('Task added');
-    setTitle('');
-    onClose();
+    try {
+      await addTask(
+        {
+          title: title.trim(),
+          description: '',
+          assignedBy: { name: 'You', avatar: user.avatar ?? '' },
+          dueDate: '',
+          priority: 'medium',
+          status: 'not-started',
+          workspaceId: currentWorkspace()?.id ?? 'default',
+        },
+        user.id,
+        currentWorkspace()?.id ?? 'default'
+      );
+      toast.success('Task added');
+      setTitle('');
+      onClose();
+    } catch {
+      toast.error('Failed to save task');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

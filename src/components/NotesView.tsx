@@ -284,7 +284,11 @@ function NoteDialog({ open, onClose, initial, defaultType = 'note', onSaved, wor
 
 // ─── Main NotesView ──────────────────────────────────────────────────────────
 
-export function NotesView() {
+interface NotesViewProps {
+  openCreateOnMount?: boolean;
+}
+
+export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
   const { currentWorkspace } = useWorkspaceStore();
   const { user } = useUserStore();
   const activeWorkspace = currentWorkspace();
@@ -292,7 +296,7 @@ export function NotesView() {
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [showDialog, setShowDialog] = useState(false);
+  const [showDialog, setShowDialog] = useState(openCreateOnMount ?? false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [defaultType, setDefaultType] = useState<NoteType>('note');
   const [confirmDelete, setConfirmDelete] = useState<Note | null>(null);

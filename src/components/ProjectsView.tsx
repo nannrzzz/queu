@@ -46,7 +46,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
   const [open, setOpen] = useState(defaultOpen);
   const [taskView, setTaskView] = useState<'list' | 'kanban'>('list');
   const { meetings } = useMeetingStore();
-  const { tasks, toggleTaskStatus, updateTask } = useTaskStore();
+  const { tasks, addTask, toggleTaskStatus, updateTask } = useTaskStore();
   const { user } = useUserStore();
 
   const projectMeetings = meetings.filter((m) => m.projectId === project.id);
@@ -199,6 +199,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
                   <KanbanBoard
                     tasks={projectTasks}
                     onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
+                    onQuickAdd={(title, status) => void addTask({ title, description: '', assignedBy: { name: 'You', avatar: user.avatar ?? '' }, dueDate: '', priority: 'medium', status, workspaceId: project.id }, user.id)}
                   />
                 </div>
               ) : (

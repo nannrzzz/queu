@@ -1,7 +1,9 @@
-import { Clock, AlertCircle, ChevronLeft, ChevronRight, User } from 'lucide-react';
+import { useState } from 'react';
+import { Clock, AlertCircle, ChevronLeft, ChevronRight, User, Plus, X } from 'lucide-react';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Input } from './ui/input';
 import { KANBAN_COLUMNS, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import type { Task } from '@/store/types';
 
@@ -9,6 +11,7 @@ interface KanbanBoardProps {
   tasks: Task[];
   onStatusChange: (taskId: string, newStatus: Task['status']) => void;
   onTaskClick?: (task: Task) => void;
+  onQuickAdd?: (title: string, status: Task['status']) => void;
 }
 
 function KanbanCard({
@@ -120,8 +123,17 @@ function KanbanCard({
   );
 }
 
-export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardProps) {
+export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onQuickAdd }: KanbanBoardProps) {
   const columns = KANBAN_COLUMNS;
+  const [addingToCol, setAddingToCol] = useState<string | null>(null);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+
+  const handleQuickAdd = (colId: string) => {
+    if (!newTaskTitle.trim()) { setAddingToCol(null); return; }
+    onQuickAdd?.(newTaskTitle.trim(), colId as Task['status']);
+    setNewTaskTitle('');
+    setAddingToCol(null);
+  };
 
   return (
     <div className="flex gap-4 overflow-x-auto pb-4 min-h-64">
@@ -134,8 +146,42 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
               <span className="text-xs font-semibold uppercase tracking-wide">
                 {col.label}
               </span>
-              <span className="text-xs font-bold opacity-60">{colTasks.length}</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold opacity-60">{colTasks.length}</span>
+                {onQuickAdd && (
+                  <button
+                    onClick={() => { setAddingToCol(col.id); setNewTaskTitle(''); }}
+                    className="w-4 h-4 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-black/10 transition-all"
+                    title={`Add task to ${col.label}`}
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Inline quick-add input */}
+            {addingToCol === col.id && (
+              <div className="flex items-center gap-1 mb-2">
+                <Input
+                  autoFocus
+                  placeholder="Task title…"
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleQuickAdd(col.id);
+                    if (e.key === 'Escape') { setAddingToCol(null); setNewTaskTitle(''); }
+                  }}
+                  className="h-8 text-sm"
+                />
+                <button onClick={() => handleQuickAdd(col.id)} className="p-1 rounded hover:bg-muted text-primary">
+                  <Plus className="w-4 h-4" />
+                </button>
+                <button onClick={() => { setAddingToCol(null); setNewTaskTitle(''); }} className="p-1 rounded hover:bg-muted text-muted-foreground">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
             {/* Cards */}
             <div className={`space-y-2 min-h-20 p-2 rounded-b-lg border-2 border-dashed ${col.color} bg-muted/20`}>
