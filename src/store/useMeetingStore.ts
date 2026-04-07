@@ -56,7 +56,7 @@ export const useMeetingStore = create<MeetingStore>()(
         // Persist to Supabase
         const { error } = await supabase
           .from('meetings')
-          .update({ project_id: projectId, updated_at: new Date().toISOString() })
+          .update({ project_id: projectId })
           .eq('id', meetingId)
           .eq('user_id', userId);
         if (error) console.error('[useMeetingStore] assignProject error:', error);

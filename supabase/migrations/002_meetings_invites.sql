@@ -5,6 +5,7 @@ alter table meetings add column if not exists google_event_id text;
 alter table meetings add column if not exists google_event_link text;
 alter table meetings add column if not exists duration_minutes int not null default 60;
 alter table meetings add column if not exists updated_at timestamptz default now();
+alter table meetings add column if not exists project_id text;
 
 -- ─── Meeting Invites ──────────────────────────────────────────────────────────
 create extension if not exists "pgcrypto";
