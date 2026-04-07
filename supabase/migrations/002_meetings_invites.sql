@@ -1,8 +1,10 @@
 -- ─── Meetings table additions ─────────────────────────────────────────────────
+-- Note: live table uses user_id (not owner_id) — matches store + server routes
 alter table meetings add column if not exists description text;
 alter table meetings add column if not exists google_event_id text;
 alter table meetings add column if not exists google_event_link text;
 alter table meetings add column if not exists duration_minutes int not null default 60;
+alter table meetings add column if not exists updated_at timestamptz default now();
 
 -- ─── Meeting Invites ──────────────────────────────────────────────────────────
 create extension if not exists "pgcrypto";

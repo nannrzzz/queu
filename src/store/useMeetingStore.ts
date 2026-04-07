@@ -5,7 +5,7 @@ import type { Meeting } from './types';
 
 interface DbMeeting {
   id: string;
-  owner_id: string;
+  user_id: string;
   title: string;
   date_label: string | null;
   time_label: string | null;
@@ -58,7 +58,7 @@ export const useMeetingStore = create<MeetingStore>()(
           .from('meetings')
           .update({ project_id: projectId, updated_at: new Date().toISOString() })
           .eq('id', meetingId)
-          .eq('owner_id', userId);
+          .eq('user_id', userId);
         if (error) console.error('[useMeetingStore] assignProject error:', error);
       },
 
@@ -74,7 +74,7 @@ export const useMeetingStore = create<MeetingStore>()(
         const { data, error } = await supabase
           .from('meetings')
           .select('*')
-          .eq('owner_id', userId)
+          .eq('user_id', userId)
           .order('raw_start', { ascending: true });
 
         if (error) {
@@ -112,7 +112,7 @@ async function upsertMeetingsToSupabase(meetings: Meeting[], userId: string) {
 
   const rows = meetings.map((m) => ({
     id: m.id,
-    owner_id: userId,
+    user_id: userId,
     title: m.title,
     date_label: m.date,
     time_label: m.time,
