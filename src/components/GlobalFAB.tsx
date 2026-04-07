@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus, Zap, Copy, StickyNote, CheckSquare, X, Bug, Lightbulb, MessageSquare } from 'lucide-react';
+import { Plus, Zap, Copy, StickyNote, CheckSquare, X, Bug, Lightbulb, MessageSquare, CalendarPlus } from 'lucide-react';
+import { CreateMeetingModal } from './CreateMeetingModal';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -13,12 +14,19 @@ interface GlobalFABProps {
   onBrainDump: () => void;
   onNewTask: () => void;
   onNavigate: (screen: string) => void;
+  onMeetingCreated?: (meetingId: string) => void;
 }
 
-export function GlobalFAB({ onBrainDump, onNewTask, onNavigate }: GlobalFABProps) {
+export function GlobalFAB({ onBrainDump, onNewTask, onNavigate, onMeetingCreated }: GlobalFABProps) {
   const [open, setOpen] = useState(false);
+  const [meetingModalOpen, setMeetingModalOpen] = useState(false);
 
   const actions = [
+    {
+      label: 'New Meeting',
+      icon: <CalendarPlus className="w-4 h-4 text-purple-400" />,
+      onClick: () => { setOpen(false); setMeetingModalOpen(true); },
+    },
     {
       label: 'Brain Dump',
       icon: <Zap className="w-4 h-4 text-yellow-500" />,
@@ -64,7 +72,13 @@ export function GlobalFAB({ onBrainDump, onNewTask, onNavigate }: GlobalFABProps
         </div>
       )}
 
-      {/* FAB button */}
+      <CreateMeetingModal
+        open={meetingModalOpen}
+        onClose={() => setMeetingModalOpen(false)}
+        onCreated={(id) => { setMeetingModalOpen(false); onMeetingCreated?.(id); }}
+      />
+
+    {/* FAB button */}
       <button
         onClick={() => setOpen(!open)}
         className={`fixed bottom-6 right-6 w-14 h-14 rounded-full shadow-lg bg-primary hover:bg-primary/90 flex items-center justify-center z-50 transition-transform duration-200 ${open ? 'rotate-45' : ''}`}
