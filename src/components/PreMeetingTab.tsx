@@ -126,18 +126,15 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
 
   useEffect(() => {
     async function loadProjects() {
-      if (!workspaces.length) return;
-      // Load ALL projects across all of the user's workspaces
-      const wsIds = workspaces.map((w) => w.id);
+      // Load all projects — RLS scopes to user, workspace filter handled by policy
       const { data, error } = await supabase
         .from('projects')
         .select('id, name, color, workspace_id')
-        .in('workspace_id', wsIds)
         .order('name');
 
       if (error) { console.error('[PreMeetingTab] loadProjects:', error); return; }
 
-      // Build a lookup of workspace id → name from the store (no extra query needed)
+      // Build a lookup of workspace id → name from the local store
       const wsNameMap = new Map(workspaces.map((w) => [w.id, w.name]));
 
       const flat: DbProject[] = (data ?? []).map((r) => ({
@@ -161,7 +158,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
       setProjectGroups(Array.from(groupMap.values()));
     }
     void loadProjects();
-  }, [workspaces]);
+  }, []);
 
   // ─── Load activity ──────────────────────────────────────────────────────────
 
