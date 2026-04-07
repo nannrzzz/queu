@@ -113,6 +113,8 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
   const [showProjectPicker, setShowProjectPicker] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const projectBtnRef = useRef<HTMLButtonElement>(null);
+  const [pickerPos, setPickerPos] = useState<{ top: number; left: number } | null>(null);
 
   const { getMeeting, assignProject } = useMeetingStore();
   const { user } = useUserStore();
@@ -339,7 +341,13 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
                 {/* Project badge / picker */}
                 <div className="relative">
                   <button
-                    onClick={() => setShowProjectPicker((s) => !s)}
+                    ref={projectBtnRef}
+                    onClick={() => {
+                      if (showProjectPicker) { setShowProjectPicker(false); return; }
+                      const rect = projectBtnRef.current?.getBoundingClientRect();
+                      if (rect) setPickerPos({ top: rect.bottom + 6, left: rect.left });
+                      setShowProjectPicker(true);
+                    }}
                     className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border transition-colors ${
                       assignedProject
                         ? 'border-transparent bg-muted hover:bg-muted/70 text-foreground/80'
@@ -360,40 +368,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
                     <ChevronDown className="w-3 h-3" />
                   </button>
 
-                  {showProjectPicker && (
-                    <div className="absolute top-full left-0 mt-1 bg-card border border-border rounded-lg shadow-lg z-50 min-w-48 py-1 max-h-72 overflow-y-auto">
-                      {projectGroups.length === 0 && (
-                        <p className="px-3 py-2 text-xs text-muted-foreground">No projects yet</p>
-                      )}
-                      {projectGroups.map((group, gi) => (
-                        <div key={group.workspaceId}>
-                          {projectGroups.length > 1 && (
-                            <p className={`px-3 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wide ${gi > 0 ? 'border-t border-border/50 mt-1 pt-2' : ''}`}>
-                              {group.workspaceName}
-                            </p>
-                          )}
-                          {group.projects.map((p) => (
-                            <button
-                              key={p.id}
-                              onClick={() => void handleAssignProject(p.id)}
-                              className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/30 text-left"
-                            >
-                              <div className={`w-3 h-3 ${p.color} rounded-full flex-shrink-0`} />
-                              {p.name}
-                            </button>
-                          ))}
-                        </div>
-                      ))}
-                      {meeting?.projectId && (
-                        <button
-                          onClick={() => { void assignProject(meetingId, null, user.id); setShowProjectPicker(false); }}
-                          className="w-full px-3 py-2 text-xs text-muted-foreground/60 hover:bg-muted/30 text-left border-t border-border/50 mt-1"
-                        >
-                          Remove assignment
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  {/* project picker rendered as fixed portal at bottom of component */}
                 </div>
               </div>
             </div>
@@ -572,12 +547,46 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
         ))}
       </div>
 
-      {/* Close project picker on outside click */}
-      {showProjectPicker && (
-        <div
-          className="fixed inset-0 z-40"
-          onClick={() => setShowProjectPicker(false)}
-        />
+      {/* Project picker portal — rendered outside sticky header to avoid stacking context issues */}
+      {showProjectPicker && pickerPos && (
+        <>
+          <div className="fixed inset-0 z-[60]" onClick={() => setShowProjectPicker(false)} />
+          <div
+            className="fixed bg-card border border-border rounded-lg shadow-lg z-[61] min-w-48 py-1 max-h-72 overflow-y-auto"
+            style={{ top: pickerPos.top, left: pickerPos.left }}
+          >
+            {projectGroups.length === 0 && (
+              <p className="px-3 py-2 text-xs text-muted-foreground">No projects yet</p>
+            )}
+            {projectGroups.map((group, gi) => (
+              <div key={group.workspaceId}>
+                {projectGroups.length > 1 && (
+                  <p className={`px-3 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wide ${gi > 0 ? 'border-t border-border/50 mt-1 pt-2' : ''}`}>
+                    {group.workspaceName}
+                  </p>
+                )}
+                {group.projects.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => void handleAssignProject(p.id)}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/30 text-left"
+                  >
+                    <div className={`w-3 h-3 ${p.color} rounded-full flex-shrink-0`} />
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            ))}
+            {meeting?.projectId && (
+              <button
+                onClick={() => { void assignProject(meetingId, null, user.id); setShowProjectPicker(false); }}
+                className="w-full px-3 py-2 text-xs text-muted-foreground/60 hover:bg-muted/30 text-left border-t border-border/50 mt-1"
+              >
+                Remove assignment
+              </button>
+            )}
+          </div>
+        </>
       )}
 
       {/* Meeting Notes panel */}
