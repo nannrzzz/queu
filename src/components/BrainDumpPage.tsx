@@ -371,7 +371,7 @@ function BrainDumpItemCard({
                 <div>
                   <label className="text-xs text-muted-foreground mb-1 block">Column</label>
                   <Select
-                    value={item.status ?? 'not-started'}
+                    value={item.status ?? 'backlog'}
                     onValueChange={(v) => onUpdate({ status: v })}
                   >
                     <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>

@@ -268,7 +268,7 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
         description: item.description ?? null,
         priority: item.priority ?? 'medium',
         due_date: item.due_date ?? null,
-        status: (item as { status?: string }).status ?? 'not-started',
+        status: (item as { status?: string }).status ?? 'backlog',
         category: (item as { category?: string }).category ?? null,
         assigned_by_name: 'Brain Dump',
         assigned_by_avatar: '',
