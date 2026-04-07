@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { useTaskStore } from '@/store/useTaskStore';
+import { useMeetingStore } from '@/store/useMeetingStore';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -43,10 +44,12 @@ interface GroupTodoListProps {
   onBack: () => void;
   onAIHelp: () => void;
   onBrainDump?: () => void;
+  onMeetingSelect?: (meetingId: string) => void;
 }
 
-export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListProps) {
+export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }: GroupTodoListProps) {
   const { tasks, addTask, updateTask, toggleTaskStatus, deleteTask } = useTaskStore();
+  const { getMeeting } = useMeetingStore();
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
@@ -412,6 +415,15 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump }: GroupTodoListPr
                   <div className="mt-2 pt-2 border-t border-border/50 text-sm text-muted-foreground whitespace-pre-wrap">
                     {task.description}
                   </div>
+                )}
+                {task.meetingId && getMeeting(task.meetingId) && (
+                  <button
+                    className="text-xs text-muted-foreground/60 hover:text-primary flex items-center gap-1 cursor-pointer mt-1"
+                    onClick={(e) => { e.stopPropagation(); onMeetingSelect?.(task.meetingId!); }}
+                  >
+                    <Calendar className="w-3 h-3" />
+                    From: {getMeeting(task.meetingId)?.title}
+                  </button>
                 )}
               </div>
             </div>

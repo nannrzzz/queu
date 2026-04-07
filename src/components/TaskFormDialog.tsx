@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
+import { useMeetingStore } from '@/store/useMeetingStore';
 import { toast } from 'sonner';
 import type { Task } from '@/store/types';
 
@@ -28,6 +29,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const { addTask } = useTaskStore();
+  const { getUpcoming } = useMeetingStore();
   const activeWorkspace = currentWorkspace();
   const wsId = activeWorkspace?.id ?? 'default';
 
@@ -39,6 +41,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const [category, setCategory] = useState('');
   const [project, setProject] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
+  const [linkedMeetingId, setLinkedMeetingId] = useState('');
   const [saving, setSaving] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
@@ -69,7 +72,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const reset = () => {
     setTitle(''); setDescription(''); setDueDate('');
     setPriority('medium'); setStatus(defaultStatus ?? 'not-started');
-    setCategory(''); setProject(''); setAssigneeId('');
+    setCategory(''); setProject(''); setAssigneeId(''); setLinkedMeetingId('');
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -92,6 +95,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
           status,
           category: category && category !== '_none' ? category : undefined,
           project: project && project !== '_none' ? project : undefined,
+          meetingId: linkedMeetingId && linkedMeetingId !== '_none' ? linkedMeetingId : undefined,
           workspaceId: wsId,
         },
         user.id,
@@ -229,6 +233,20 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
               </Select>
             </div>
           )}
+
+          {/* Link to meeting */}
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">Link to meeting (optional)</label>
+            <Select value={linkedMeetingId} onValueChange={setLinkedMeetingId}>
+              <SelectTrigger><SelectValue placeholder="Select a meeting…" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_none">No meeting</SelectItem>
+                {getUpcoming().map((m) => (
+                  <SelectItem key={m.id} value={m.id}>{m.title}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <div className="flex gap-2 pt-2">

@@ -27,12 +27,13 @@ interface DebriefViewProps {
 
 // ─── Copy button with flash ────────────────────────────────────────────────────
 
-function CopyButton({ getText, label = "Copy" }: { getText: () => string; label?: string }) {
+function CopyButton({ getText, label = "Copy", onCopied }: { getText: () => string; label?: string; onCopied?: () => void }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(getText());
       setCopied(true);
+      onCopied?.();
       setTimeout(() => setCopied(false), 1500);
     } catch {
       toast.error("Failed to copy");
@@ -344,6 +345,46 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
             <Badge variant="secondary" className="bg-muted text-muted-foreground text-xs">Past Meeting</Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">{meeting.date} · {meeting.time}</p>
+          {debrief && (
+            <div className="mt-2">
+              <CopyButton
+                label="Copy Summary"
+                onCopied={() => toast.success("Summary copied!")}
+                getText={() => {
+                  const lines: string[] = [];
+                  lines.push(`📋 ${meeting.title} — ${meeting.date}`);
+                  if (debrief.broadSummary) {
+                    lines.push('');
+                    lines.push('Summary:');
+                    lines.push(debrief.broadSummary);
+                  }
+                  if (debrief.topics.length > 0) {
+                    lines.push('');
+                    lines.push('Key Topics:');
+                    for (const t of debrief.topics) {
+                      lines.push(`• ${t.title}${t.outcome ? ': ' + t.outcome : ''}`);
+                    }
+                  }
+                  if (debrief.actionItems.length > 0) {
+                    lines.push('');
+                    lines.push('Action Items:');
+                    for (const a of debrief.actionItems) {
+                      lines.push(`• ${a.text}`);
+                    }
+                  }
+                  const openLoops = debrief.openLoops.filter((l) => l.status === 'open');
+                  if (openLoops.length > 0) {
+                    lines.push('');
+                    lines.push('Open Loops:');
+                    for (const l of openLoops) {
+                      lines.push(`• ${l.text}`);
+                    }
+                  }
+                  return lines.join('\n');
+                }}
+              />
+            </div>
+          )}
         </div>
       </div>
 

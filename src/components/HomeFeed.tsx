@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, Globe, Building, AlertCircle } from 'lucide-react';
+import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -37,8 +37,12 @@ function getGreeting(name: string): string {
 }
 
 export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
+  type FilterMode = 'today' | 'project' | 'all' | 'custom';
   const [viewMode, setViewMode] = useState<'upcoming' | 'past'>('upcoming');
-  const [scopeMode, setScopeMode] = useState<'workspace' | 'all'>('workspace');
+  const [filterMode, setFilterMode] = useState<FilterMode>('today');
+  const [filterProjectId, setFilterProjectId] = useState('');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [showCreateTaskDialog, setShowCreateTaskDialog] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDescription, setNewTaskDescription] = useState('');
@@ -50,7 +54,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
-  const { getUpcoming, getPast } = useMeetingStore();
+  const { getUpcoming, getPast, getMeeting } = useMeetingStore();
   const { tasks, addTask, toggleTaskStatus } = useTaskStore();
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
@@ -70,14 +74,53 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
     void loadCategoriesAndProjects();
   }, [activeWorkspace?.id]);
 
+  const todayStr = new Date().toISOString().slice(0, 10);
   const allMeetings = viewMode === 'upcoming' ? getUpcoming() : getPast();
-  const meetings = allMeetings; // meetings aren't workspace-scoped yet (they come from Google Calendar)
 
-  // Scope tasks by workspace or show all
-  const visibleTasks =
-    scopeMode === 'all'
-      ? tasks
-      : tasks.filter((t) => t.workspaceId === activeWorkspace?.id);
+  const meetings = (() => {
+    switch (filterMode) {
+      case 'today':
+        return allMeetings.filter((m) => {
+          const d = m.rawStart ? m.rawStart.slice(0, 10) : '';
+          return d === todayStr;
+        });
+      case 'project':
+        return filterProjectId
+          ? allMeetings.filter((m) => m.projectId === filterProjectId)
+          : allMeetings;
+      case 'custom':
+        return allMeetings.filter((m) => {
+          const d = m.rawStart ? m.rawStart.slice(0, 10) : '';
+          if (!d) return false;
+          return (!customFrom || d >= customFrom) && (!customTo || d <= customTo);
+        });
+      default:
+        return allMeetings;
+    }
+  })();
+
+  const visibleTasks = (() => {
+    switch (filterMode) {
+      case 'today':
+        return tasks.filter((t) => {
+          if (!t.dueDate) return false;
+          return t.dueDate.slice(0, 10) <= todayStr;
+        });
+      case 'project': {
+        if (!filterProjectId) return tasks;
+        const projName = projects.find((p) => p.id === filterProjectId)?.name ?? '';
+        return tasks.filter((t) => t.project === projName);
+      }
+      case 'custom':
+        return tasks.filter((t) => {
+          if (!t.dueDate) return false;
+          const d = t.dueDate.slice(0, 10);
+          return (!customFrom || d >= customFrom) && (!customTo || d <= customTo);
+        });
+      default:
+        return tasks;
+    }
+  })();
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -116,36 +159,60 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="mb-8 flex items-start justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">{getGreeting(user.name)}</h1>
-          <p className="text-muted-foreground">
-            {scopeMode === 'workspace' && activeWorkspace?.name
-              ? `Showing ${activeWorkspace.name}`
-              : 'Showing all workspaces'}
-          </p>
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold text-foreground mb-4">{getGreeting(user.name)}</h1>
+        {/* Filter bar */}
+        <div className="overflow-x-auto -mx-6 px-6">
+          <div className="flex gap-2 pb-1">
+            {(['today', 'project', 'all', 'custom'] as const).map((mode) => (
+              <button
+                key={mode}
+                onClick={() => setFilterMode(mode)}
+                className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors flex-shrink-0 ${
+                  filterMode === mode
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-muted-foreground hover:bg-muted/70'
+                }`}
+              >
+                {mode === 'today' ? 'Today' : mode === 'project' ? 'Project' : mode === 'all' ? 'All' : 'Custom'}
+              </button>
+            ))}
+          </div>
         </div>
-        {/* All / Current workspace toggle */}
-        <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
-          <Button
-            variant={scopeMode === 'workspace' ? 'default' : 'ghost'}
-            size="sm"
-            className="gap-2"
-            onClick={() => setScopeMode('workspace')}
-          >
-            <Building className="w-3 h-3" />
-            {activeWorkspace?.name ?? 'Workspace'}
-          </Button>
-          <Button
-            variant={scopeMode === 'all' ? 'default' : 'ghost'}
-            size="sm"
-            className="gap-2"
-            onClick={() => setScopeMode('all')}
-          >
-            <Globe className="w-3 h-3" />
-            All
-          </Button>
-        </div>
+        {filterMode === 'project' && (
+          <div className="mt-3">
+            <Select value={filterProjectId} onValueChange={setFilterProjectId}>
+              <SelectTrigger className="w-56">
+                <SelectValue placeholder="Pick a project…" />
+              </SelectTrigger>
+              <SelectContent>
+                {projects.length === 0 && (
+                  <SelectItem value="_none" disabled>No projects yet</SelectItem>
+                )}
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {filterMode === 'custom' && (
+          <div className="mt-3 flex items-center gap-2 flex-wrap">
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              className="border border-border rounded-lg px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+            <span className="text-muted-foreground text-sm">to</span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              className="border border-border rounded-lg px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -175,7 +242,12 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
 
           <div className="space-y-4">
             {meetings.length === 0 && (
-              <p className="text-muted-foreground text-sm py-4">No {viewMode} meetings.</p>
+              <p className="text-muted-foreground text-sm py-4">
+                {filterMode === 'today' ? 'No meetings today.' :
+                 filterMode === 'project' ? 'No meetings for this project.' :
+                 filterMode === 'custom' ? 'No meetings in this date range.' :
+                 `No ${viewMode} meetings.`}
+              </p>
             )}
             {meetings.map((meeting) => (
               <Card
@@ -232,7 +304,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold text-foreground">
-              {scopeMode === 'all' ? 'All Tasks' : 'Tasks'}
+              {filterMode === 'today' ? 'Due Today' : filterMode === 'all' ? 'All Tasks' : 'Tasks'}
             </h2>
             <Button size="sm" onClick={() => setShowCreateTaskDialog(true)}>
               <Plus className="w-4 h-4 mr-2" />Add Task
@@ -241,7 +313,12 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
 
           <div className="space-y-3">
             {visibleTasks.length === 0 && (
-              <p className="text-muted-foreground/60 text-sm text-center py-6">No tasks yet.</p>
+              <p className="text-muted-foreground/60 text-sm text-center py-6">
+                {filterMode === 'today' ? 'No tasks due today.' :
+                 filterMode === 'project' ? 'No tasks for this project.' :
+                 filterMode === 'custom' ? 'No tasks in this date range.' :
+                 'No tasks yet.'}
+              </p>
             )}
             {visibleTasks.slice(0, 8).map((task) => (
               <Card
@@ -284,6 +361,15 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                         <Badge variant="outline" className="text-xs">{task.category}</Badge>
                       )}
                     </div>
+                    {task.meetingId && getMeeting(task.meetingId) && (
+                      <button
+                        className="text-xs text-muted-foreground/60 hover:text-primary flex items-center gap-1 cursor-pointer mt-1"
+                        onClick={(e) => { e.stopPropagation(); onMeetingSelect(task.meetingId!); }}
+                      >
+                        <Calendar className="w-3 h-3" />
+                        From: {getMeeting(task.meetingId)?.title}
+                      </button>
+                    )}
                   </div>
                 </div>
               </Card>

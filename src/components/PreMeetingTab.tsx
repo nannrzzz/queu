@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Textarea } from './ui/textarea';
 import { supabase } from '@/lib/supabase';
 import { useMeetingStore } from '@/store/useMeetingStore';
+import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { ai } from '@/lib/api';
@@ -117,6 +118,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
   const [pickerPos, setPickerPos] = useState<{ top: number; left: number } | null>(null);
 
   const { getMeeting, assignProject } = useMeetingStore();
+  const { getTasksByMeeting } = useTaskStore();
   const { user } = useUserStore();
   const { workspaces, currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
@@ -338,7 +340,20 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
                   <Clock className="w-3.5 h-3.5" />
                   {meeting?.date} • {meeting?.time}
                 </div>
-                {/* Project badge / picker */}
+                {/* Linked tasks chip */}
+                {(() => {
+                  const linkedTasks = getTasksByMeeting(meetingId);
+                  if (linkedTasks.length === 0) return null;
+                  return (
+                    <button
+                      onClick={onViewTasks}
+                      className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-muted hover:bg-muted/70 text-muted-foreground/80 transition-colors"
+                    >
+                      {linkedTasks.length} task{linkedTasks.length !== 1 ? 's' : ''} from this meeting
+                    </button>
+                  );
+                })()}
+              {/* Project badge / picker */}
                 <div className="relative">
                   <button
                     ref={projectBtnRef}

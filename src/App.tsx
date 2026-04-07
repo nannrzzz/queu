@@ -97,7 +97,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'friends':
         return <FriendsManager />;
       case 'tasks':
-        return <GroupTodoList onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} onBrainDump={() => setShowBrainDumpCapture(true)} />;
+        return <GroupTodoList onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} onBrainDump={() => setShowBrainDumpCapture(true)} onMeetingSelect={handleMeetingSelect} />;
       case 'projects':
         return <ProjectsView onMeetingSelect={handleMeetingSelect} />;
       case 'notes':
@@ -131,6 +131,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
             onBack={() => setCurrentScreen('pre-meeting')}
             onAIHelp={() => setCurrentScreen('ai-chatbot')}
             onBrainDump={() => setShowBrainDumpCapture(true)}
+            onMeetingSelect={handleMeetingSelect}
           />
         );
       case 'ai-chatbot':
