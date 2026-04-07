@@ -13,6 +13,9 @@ import { toast } from 'sonner';
 type Mode = 'idle' | 'recording' | 'processing' | 'done';
 type InputMode = 'voice' | 'text';
 
+const MAX_RECORDING_SECONDS = 300; // 5 minutes
+const MAX_TEXT_CHARS = 4000;       // ~800 words
+
 interface BrainDumpCaptureProps {
   open: boolean;
   onClose: () => void;
@@ -92,7 +95,15 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
       setDuration(0);
 
       timerRef.current = setInterval(() => {
-        setDuration((d) => d + 1);
+        setDuration((d) => {
+          const next = d + 1;
+          if (next >= MAX_RECORDING_SECONDS) {
+            // Auto-stop at limit
+            toast('Recording limit reached (5 min) — processing now…');
+            handleStopAndProcess();
+          }
+          return next;
+        });
       }, 1000);
     } catch (err) {
       toast.error('Microphone access denied. Use text mode instead.');
@@ -119,6 +130,11 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
         transcript = result.transcript;
       } else {
         transcript = textInput.trim();
+        if (transcript.length > MAX_TEXT_CHARS) {
+          toast.error(`Text is too long. Please keep it under ${MAX_TEXT_CHARS.toLocaleString()} characters (currently ${transcript.length.toLocaleString()}).`);
+          setMode('idle');
+          return;
+        }
       }
 
       if (!transcript) {
@@ -268,14 +284,23 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
             {/* Text UI */}
             {inputMode === 'text' && mode === 'idle' && (
               <div className="space-y-4">
-                <Textarea
-                  placeholder="Just start typing — tasks, ideas, reminders, whatever's in your head…"
-                  value={textInput}
-                  onChange={(e) => setTextInput(e.target.value)}
-                  rows={7}
-                  className="resize-none text-sm"
-                  autoFocus
-                />
+                <div className="relative">
+                  <Textarea
+                    placeholder="Just start typing — tasks, ideas, reminders, whatever's in your head…"
+                    value={textInput}
+                    onChange={(e) => setTextInput(e.target.value.slice(0, MAX_TEXT_CHARS))}
+                    rows={7}
+                    className="resize-none text-sm"
+                    autoFocus
+                  />
+                  <span className={`absolute bottom-2 right-3 text-xs ${
+                    textInput.length > MAX_TEXT_CHARS * 0.8
+                      ? textInput.length >= MAX_TEXT_CHARS ? 'text-red-500 font-medium' : 'text-amber-500'
+                      : 'text-muted-foreground/40'
+                  }`}>
+                    {textInput.length.toLocaleString()} / {MAX_TEXT_CHARS.toLocaleString()}
+                  </span>
+                </div>
                 <div className="flex gap-2">
                   <Button
                     onClick={() => void process()}

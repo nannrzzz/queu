@@ -81,6 +81,11 @@ brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
     return;
   }
 
+  if (transcript.length > 6000) {
+    res.status(400).json({ error: 'Transcript too long. Please keep brain dumps focused and under 6,000 characters.' });
+    return;
+  }
+
   try {
     const openai = getOpenAI();
 
