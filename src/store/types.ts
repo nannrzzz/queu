@@ -18,6 +18,8 @@ export interface Meeting {
   projectId?: string; // FK to projects.id
   zoomMeetingId?: string;
   zoomJoinUrl?: string;
+  recurrence?: string; // none | daily | weekly | biweekly | monthly
+  recurrenceEndDate?: string; // ISO date
 }
 
 export interface Task {
@@ -35,6 +37,7 @@ export interface Task {
   project?: string;
   meetingId?: string;
   workspaceId?: string;
+  updatedAt?: string;
   assignee?: {
     name: string;
     avatar: string;

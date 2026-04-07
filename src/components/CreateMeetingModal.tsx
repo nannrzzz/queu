@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, UserPlus, Calendar, Clock, AlignLeft, Users } from 'lucide-react';
+import { X, UserPlus, Calendar, Clock, AlignLeft, Users, Repeat } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { toast } from 'sonner';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { MEETING_TEMPLATES, type MeetingTemplate } from './MeetingTemplates';
 
 interface Attendee {
   email: string;
@@ -22,11 +23,20 @@ interface CreateMeetingModalProps {
 }
 
 const DURATION_OPTIONS = [
+  { label: '15 min', value: 15 },
   { label: '30 min', value: 30 },
   { label: '45 min', value: 45 },
   { label: '1 hr', value: 60 },
   { label: '1.5 hrs', value: 90 },
   { label: '2 hrs', value: 120 },
+];
+
+const RECURRENCE_OPTIONS = [
+  { label: 'Does not repeat', value: 'none' },
+  { label: 'Daily', value: 'daily' },
+  { label: 'Weekly', value: 'weekly' },
+  { label: 'Biweekly', value: 'biweekly' },
+  { label: 'Monthly', value: 'monthly' },
 ];
 
 export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingModalProps) {
@@ -43,6 +53,9 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
   const [attendeeName, setAttendeeName] = useState('');
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<MeetingTemplate | null>(null);
+  const [recurrence, setRecurrence] = useState('none');
+  const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
 
   const reset = () => {
     setTitle('');
@@ -53,11 +66,24 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
     setAttendeeEmail('');
     setAttendeeName('');
     setAttendees([]);
+    setSelectedTemplate(null);
+    setRecurrence('none');
+    setRecurrenceEndDate('');
   };
 
   const handleClose = () => {
     reset();
     onClose();
+  };
+
+  const handleSelectTemplate = (template: MeetingTemplate) => {
+    setSelectedTemplate(template);
+    setDurationMinutes(template.defaultDuration);
+  };
+
+  const handleClearTemplate = () => {
+    setSelectedTemplate(null);
+    setDurationMinutes(60);
   };
 
   const addAttendee = () => {
@@ -102,6 +128,9 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
           attendees,
           workspaceId,
           clerkToken,
+          recurrence: recurrence !== 'none' ? recurrence : undefined,
+          recurrenceEndDate: recurrenceEndDate || undefined,
+          templateId: selectedTemplate?.id,
         }),
       });
 
@@ -118,6 +147,19 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
       }
 
       toast.success('Meeting created');
+
+      // Pre-populate questions from template
+      if (selectedTemplate) {
+        try {
+          await fetch('/api/meetings/pre-populate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ meetingId, questions: selectedTemplate.questions }),
+          });
+        } catch (prepErr) {
+          console.error('[CreateMeeting] Pre-populate failed:', prepErr);
+        }
+      }
 
       // Send invites if there are attendees
       if (attendees.length > 0) {
@@ -171,6 +213,45 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
         </DialogHeader>
 
         <div className="space-y-4 pt-1">
+          {/* Templates */}
+          <div>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
+              Start from a template <span className="text-xs text-muted-foreground">(optional)</span>
+            </label>
+            <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+              {MEETING_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => selectedTemplate?.id === tpl.id ? handleClearTemplate() : handleSelectTemplate(tpl)}
+                  className={`flex-shrink-0 flex flex-col items-center gap-1 px-3 py-2 rounded-lg border text-xs transition-colors ${
+                    selectedTemplate?.id === tpl.id
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-muted/30 text-muted-foreground hover:border-border/70 hover:bg-muted/50'
+                  }`}
+                  title={tpl.description}
+                >
+                  <span className="text-base leading-none">{tpl.icon}</span>
+                  <span className="font-medium whitespace-nowrap">{tpl.name}</span>
+                </button>
+              ))}
+            </div>
+            {selectedTemplate && (
+              <div className="flex items-center justify-between mt-1.5 px-1">
+                <span className="text-xs text-primary/80">
+                  Using <span className="font-medium">{selectedTemplate.icon} {selectedTemplate.name}</span> template
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearTemplate}
+                  className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5"
+                >
+                  <X className="w-3 h-3" />Clear
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Title */}
           <div>
             <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
@@ -228,6 +309,36 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          {/* Repeat */}
+          <div>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+              <Repeat className="w-3.5 h-3.5" />Repeat
+            </label>
+            <Select value={recurrence} onValueChange={setRecurrence}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RECURRENCE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {recurrence !== 'none' && (
+              <div className="mt-2">
+                <label className="text-xs text-muted-foreground mb-1 block">End date (optional)</label>
+                <input
+                  type="date"
+                  value={recurrenceEndDate}
+                  onChange={(e) => setRecurrenceEndDate(e.target.value)}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                />
+              </div>
+            )}
           </div>
 
           {/* Description */}

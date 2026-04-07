@@ -21,6 +21,7 @@ interface DbTask {
   status: 'backlog' | 'not-started' | 'in-progress' | 'completed';
   category: string | null;
   project: string | null;
+  updated_at: string | null;
 }
 
 function dbRowToTask(row: DbTask): Task {
@@ -42,6 +43,7 @@ function dbRowToTask(row: DbTask): Task {
     project: row.project ?? undefined,
     meetingId: row.meeting_id ?? undefined,
     workspaceId: row.workspace_id,
+    updatedAt: row.updated_at ?? undefined,
   };
 }
 

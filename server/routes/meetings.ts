@@ -49,6 +49,22 @@ interface GoogleCalendarAttendee {
   displayName?: string;
 }
 
+function buildRRule(recurrence: string, recurrenceEndDate?: string): string | null {
+  let rrule: string;
+  switch (recurrence) {
+    case 'weekly': rrule = 'RRULE:FREQ=WEEKLY'; break;
+    case 'biweekly': rrule = 'RRULE:FREQ=WEEKLY;INTERVAL=2'; break;
+    case 'daily': rrule = 'RRULE:FREQ=DAILY'; break;
+    case 'monthly': rrule = 'RRULE:FREQ=MONTHLY'; break;
+    default: return null;
+  }
+  if (recurrenceEndDate) {
+    const until = recurrenceEndDate.replace(/-/g, '');
+    rrule += `;UNTIL=${until}`;
+  }
+  return rrule;
+}
+
 async function pushGoogleCalendarEvent(
   googleToken: string,
   title: string,
@@ -56,7 +72,9 @@ async function pushGoogleCalendarEvent(
   time: string,
   durationMinutes: number,
   description: string | undefined,
-  attendees: Array<{ email: string; name?: string }>
+  attendees: Array<{ email: string; name?: string }>,
+  recurrence?: string,
+  recurrenceEndDate?: string
 ): Promise<{ eventId: string; eventLink: string }> {
   // Build start datetime from date (YYYY-MM-DD) and time (HH:MM)
   const startIso = `${date}T${time}:00`;
@@ -68,12 +86,15 @@ async function pushGoogleCalendarEvent(
     ...(a.name ? { displayName: a.name } : {}),
   }));
 
-  const eventBody = {
+  const rrule = recurrence && recurrence !== 'none' ? buildRRule(recurrence, recurrenceEndDate) : null;
+
+  const eventBody: Record<string, unknown> = {
     summary: title,
     description: description ?? "",
     start: { dateTime: startDate.toISOString(), timeZone: "UTC" },
     end: { dateTime: endDate.toISOString(), timeZone: "UTC" },
     attendees: googleAttendees,
+    ...(rrule ? { recurrence: [rrule] } : {}),
   };
 
   const res = await fetch(
@@ -156,6 +177,9 @@ interface CreateMeetingBody {
   clerkToken: string;
   projectId?: string;
   durationMinutes?: number;
+  recurrence?: string; // none | daily | weekly | biweekly | monthly
+  recurrenceEndDate?: string; // ISO date
+  templateId?: string;
 }
 
 meetingsRouter.post("/create", async (
@@ -172,6 +196,8 @@ meetingsRouter.post("/create", async (
     clerkToken,
     projectId,
     durationMinutes = 60,
+    recurrence,
+    recurrenceEndDate,
   } = req.body;
 
   if (!title || !date || !time || !clerkToken) {
@@ -218,6 +244,8 @@ meetingsRouter.post("/create", async (
     project_id: projectId ?? null,
     duration_minutes: durationMinutes,
     is_past: false,
+    recurrence: recurrence && recurrence !== 'none' ? recurrence : null,
+    recurrence_end_date: recurrenceEndDate ?? null,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   });
@@ -243,7 +271,9 @@ meetingsRouter.post("/create", async (
         time,
         durationMinutes,
         description,
-        attendees
+        attendees,
+        recurrence,
+        recurrenceEndDate
       );
       googleEventId = gcal.eventId;
       googleEventLink = gcal.eventLink;
@@ -423,4 +453,43 @@ meetingsRouter.post("/accept-invite", async (
     meetingId: (invite as { meeting_id: string }).meeting_id,
     meetingTitle: (meeting as { title?: string } | null)?.title ?? null,
   });
+});
+
+// ─── POST /api/meetings/pre-populate ─────────────────────────────────────────
+
+interface PrePopulateBody {
+  meetingId: string;
+  questions: string[];
+}
+
+meetingsRouter.post("/pre-populate", async (
+  req: Request<object, object, PrePopulateBody>,
+  res: Response
+) => {
+  const { meetingId, questions } = req.body;
+
+  if (!meetingId || !questions?.length) {
+    res.status(400).json({ error: "meetingId and questions are required" });
+    return;
+  }
+
+  const supabase = getSupabase();
+
+  const rows = questions.map((question) => ({
+    meeting_id: meetingId,
+    type: "question",
+    content: question,
+    user_name: "Template",
+    user_avatar: null,
+  }));
+
+  const { error } = await supabase.from("meeting_activity").insert(rows);
+
+  if (error) {
+    console.error("[meetings/pre-populate] Insert error:", error);
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  res.json({ inserted: rows.length });
 });

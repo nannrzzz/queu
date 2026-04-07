@@ -34,6 +34,21 @@ interface MeetingRule {
   project_name?: string;
 }
 
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function relativeDate(dateStr: string): string {
+  const date = new Date(dateStr);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return `${diffDays} days ago`;
+  if (diffDays < 14) return '1 week ago';
+  const weeks = Math.floor(diffDays / 7);
+  return `${weeks} weeks ago`;
+}
+
 // ─── Project panel ────────────────────────────────────────────────────────────
 
 interface ProjectsPanelProps {
@@ -58,6 +73,18 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
       (t.meetingId !== undefined && projectMeetings.some((m) => m.id === t.meetingId))
   );
   const completedCount = projectTasks.filter((t) => t.status === 'completed').length;
+
+  // Health indicators
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const completedThisWeek = projectTasks.filter(
+    (t) => t.status === 'completed' && t.updatedAt && t.updatedAt >= sevenDaysAgo
+  ).length;
+  const openBlockers = projectTasks.filter(
+    (t) => t.priority === 'high' && t.status !== 'completed'
+  ).length;
+  const lastPastMeeting = past
+    .filter((m) => m.rawStart)
+    .sort((a, b) => (b.rawStart ?? '').localeCompare(a.rawStart ?? ''))[0];
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -93,15 +120,26 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
           {project.description && (
             <p className="text-sm text-muted-foreground mt-0.5 truncate">{project.description}</p>
           )}
-          <div className="flex items-center gap-4 mt-1 text-xs text-muted-foreground/60">
-            <span className="flex items-center gap-1">
+          <div className="flex items-center gap-3 mt-1 text-xs flex-wrap">
+            <span className="flex items-center gap-1 text-muted-foreground/60">
               <Calendar className="w-3 h-3" />
               {projectMeetings.length} meeting{projectMeetings.length !== 1 ? 's' : ''}
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1 text-muted-foreground/60">
               <CheckSquare className="w-3 h-3" />
               {completedCount}/{projectTasks.length} tasks
             </span>
+            {completedThisWeek > 0 && (
+              <span className="text-green-500 font-medium">✓ {completedThisWeek} this week</span>
+            )}
+            {lastPastMeeting?.rawStart && (
+              <span className="text-muted-foreground/60">
+                Last met: {relativeDate(lastPastMeeting.rawStart)}
+              </span>
+            )}
+            {openBlockers > 0 && (
+              <span className="text-amber-500 font-medium">⚠ {openBlockers} blocker{openBlockers !== 1 ? 's' : ''}</span>
+            )}
           </div>
         </div>
         {open
@@ -203,6 +241,11 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
                 </div>
               ) : (
                 <div className="space-y-2">
+                  {completedThisWeek > 0 && (
+                    <p className="text-xs text-green-500 font-medium flex items-center gap-1 pb-0.5">
+                      ✓ {completedThisWeek} completed this week
+                    </p>
+                  )}
                   {projectTasks.slice(0, 6).map((task) => (
                     <div
                       key={task.id}
