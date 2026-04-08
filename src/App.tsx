@@ -231,6 +231,7 @@ function AuthenticatedApp() {
   const { setUser } = useUserStore();
   const { loadFromSupabase: loadTasksFromSupabase } = useTaskStore();
   const { loadFromSupabase: loadWorkspacesFromSupabase } = useWorkspaceStore();
+  const { loadPending: loadBrainDumpPending } = useBrainDumpStore();
 
   const cachedTokenRef = useRef<{ token: string; expiresAt: number } | null>(null);
   const getGoogleToken = useCallback(async (): Promise<string | null> => {
@@ -270,6 +271,7 @@ function AuthenticatedApp() {
       });
       void loadWorkspacesFromSupabase(user.id);
       void loadTasksFromSupabase(user.id);
+      void loadBrainDumpPending(user.id);
     };
 
     void init();
