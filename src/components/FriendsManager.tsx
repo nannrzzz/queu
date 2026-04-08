@@ -232,16 +232,14 @@ export function FriendsManager() {
   async function resendInvite(member: Member) {
     setResendingId(member.id);
     try {
-      const res = await fetch('/api/meetings/resend-invite', {
+      const res = await fetch('/api/meetings/workspace-invite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: member.email,
+          toName: member.name,
           inviterName: user.name || 'Someone',
-          meetingId: 'workspace-invite',
-          meetingTitle: `${activeWorkspace?.name ?? 'Queu'} Workspace`,
-          meetingDate: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
-          meetingTime: '',
+          workspaceName: activeWorkspace?.name ?? 'Queu',
         }),
       });
       if (!res.ok) throw new Error('Failed to resend');
