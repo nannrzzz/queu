@@ -177,21 +177,25 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
   const [type, setType] = useState<'bug' | 'feature'>('bug');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [errorLog, setErrorLog] = useState('');
   const [saving, setSaving] = useState(false);
   const { user } = useUserStore();
 
-  const reset = () => { setType('bug'); setTitle(''); setDescription(''); };
+  const reset = () => { setType('bug'); setTitle(''); setDescription(''); setErrorLog(''); };
 
   const handleSubmit = async () => {
     if (!title.trim()) return;
     setSaving(true);
+    const fullDescription = type === 'bug'
+      ? [description.trim(), errorLog.trim() ? `--- Error Log ---\n${errorLog.trim()}` : ''].filter(Boolean).join('\n\n')
+      : description.trim();
     const { error } = await supabase.from('feedback').insert({
       user_id: user.id,
       user_email: user.email,
       user_name: user.name,
       type,
       title: title.trim(),
-      description: description.trim() || null,
+      description: fullDescription || null,
       status: 'new',
     });
     setSaving(false);
@@ -203,7 +207,7 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) { reset(); onClose(); } }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <MessageSquare className="w-4 h-4 text-primary" />
@@ -235,32 +239,72 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
             </button>
           </div>
 
-          <div>
-            <label className="text-sm font-medium mb-1.5 block">
-              {type === 'bug' ? 'What went wrong?' : 'What would you like to see?'}
-            </label>
-            <Input
-              placeholder={type === 'bug' ? 'Short description of the bug…' : 'Describe the feature…'}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              autoFocus
-            />
-          </div>
+          {/* Bug-specific fields */}
+          {type === 'bug' ? (
+            <>
+              {/* Helper tip */}
+              <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2.5 text-xs text-amber-600 dark:text-amber-400 leading-relaxed">
+                <strong>💡 Tip:</strong> The more detail you give, the faster we can fix it. If you see an error in your browser, press <kbd className="bg-amber-500/20 px-1 py-0.5 rounded font-mono">F12</kbd> → Console tab → right-click → <strong>Copy all messages</strong> and paste below.
+              </div>
 
-          <div>
-            <label className="text-sm font-medium mb-1.5 block">
-              {type === 'bug' ? 'Steps to reproduce (optional)' : 'More detail (optional)'}
-            </label>
-            <Textarea
-              placeholder={type === 'bug'
-                ? '1. Go to…\n2. Click…\n3. Expected… actual…'
-                : 'Why would this help? How would you use it?'}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={4}
-              className="resize-none"
-            />
-          </div>
+              <div>
+                <label className="text-sm font-medium mb-1.5 block">What went wrong? <span className="text-red-500">*</span></label>
+                <Input
+                  placeholder="Short description — e.g. 'Brain dump won't save'"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium mb-1.5 block">Explain in your own words</label>
+                <Textarea
+                  placeholder={`What were you trying to do?\nWhat happened instead?\nDoes it happen every time?`}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  rows={3}
+                  className="resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium mb-1.5 block">
+                  Error messages / console output
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">(optional but very helpful)</span>
+                </label>
+                <Textarea
+                  placeholder="Paste any error messages or console output here…"
+                  value={errorLog}
+                  onChange={(e) => setErrorLog(e.target.value)}
+                  rows={3}
+                  className="resize-none font-mono text-xs"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="text-sm font-medium mb-1.5 block">What would you like to see? <span className="text-red-500">*</span></label>
+                <Input
+                  placeholder="Describe the feature…"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1.5 block">More detail <span className="text-xs font-normal text-muted-foreground">(optional)</span></label>
+                <Textarea
+                  placeholder="Why would this help? How would you use it?"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  rows={4}
+                  className="resize-none"
+                />
+              </div>
+            </>
+          )}
 
           <div className="flex gap-2">
             <Button onClick={handleSubmit} disabled={!title.trim() || saving} className="flex-1">
