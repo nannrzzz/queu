@@ -35,7 +35,7 @@ type Screen =
   | 'home' | 'friends' | 'tasks' | 'projects' | 'notes'
   | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin' | 'weekly-digest';
 
-const ADMIN_USER_ID = 'user_3BomSdEmKQKh8Z9ttCq6kcH5hIY';
+const ADMIN_USER_ID = 'user_3C5INNVjByhoPpuBYPqUnrbssxt';
 
 interface AppShellProps {
   getGoogleToken?: () => Promise<string | null>;
