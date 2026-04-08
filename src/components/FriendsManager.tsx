@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { useUserStore } from '@/store/useUserStore';
 import { toast } from 'sonner';
 import { ConfirmDialog } from './ui/confirm-dialog';
 
@@ -68,8 +69,10 @@ function formatJoinedDate(iso: string): string {
 
 export function FriendsManager() {
   const { currentWorkspace } = useWorkspaceStore();
+  const { user } = useUserStore();
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
+  const [resendingId, setResendingId] = useState<string | null>(null);
 
   const [members, setMembers] = useState<Member[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -226,6 +229,30 @@ export function FriendsManager() {
     await loadAll();
   }
 
+  async function resendInvite(member: Member) {
+    setResendingId(member.id);
+    try {
+      const res = await fetch('/api/meetings/resend-invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: member.email,
+          inviterName: user.name || 'Someone',
+          meetingId: 'workspace-invite',
+          meetingTitle: `${activeWorkspace?.name ?? 'Queu'} Workspace`,
+          meetingDate: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
+          meetingTime: '',
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to resend');
+      toast.success(`Invite resent to ${member.email}`);
+    } catch {
+      toast.error('Failed to resend invite');
+    } finally {
+      setResendingId(null);
+    }
+  }
+
   async function deleteGroup(id: string) {
     const { error } = await supabase.from('workspace_groups').delete().eq('id', id);
     if (error) { toast.error('Failed to delete group'); return; }
@@ -357,6 +384,15 @@ export function FriendsManager() {
                         <Edit className="w-4 h-4 mr-2" />
                         Edit Member
                       </DropdownMenuItem>
+                      {member.status === 'pending' && (
+                        <DropdownMenuItem
+                          onClick={() => void resendInvite(member)}
+                          disabled={resendingId === member.id}
+                        >
+                          <Mail className="w-4 h-4 mr-2" />
+                          {resendingId === member.id ? 'Sending…' : 'Resend Invite'}
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem
                         className="text-red-600"
                         onClick={() => setConfirmDeleteMemberId(member.id)}
