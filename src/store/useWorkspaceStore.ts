@@ -45,7 +45,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       loadFromSupabase: async (userId: string) => {
         const { data, error } = await supabase
           .from('workspaces')
-          .select('id, name, type, color, description, member_count')
+          .select('id, name, type, color, member_count')
           .eq('owner_id', userId)
           .order('created_at', { ascending: true });
 
@@ -60,7 +60,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           type: (row.type as Workspace['type']) ?? 'work',
           color: (row.color as string) ?? 'bg-blue-500',
           memberCount: (row.member_count as number) ?? 1,
-          description: (row.description as string) ?? undefined,
         }));
 
         set((state) => ({
@@ -82,10 +81,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             name: workspace.name,
             type: workspace.type,
             color: workspace.color,
-            description: workspace.description ?? null,
             member_count: workspace.memberCount ?? 1,
           })
-          .select('id, name, type, color, description, member_count')
+          .select('id, name, type, color, member_count')
           .single();
 
         if (error || !data) {
@@ -99,7 +97,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           type: (data.type as Workspace['type']) ?? 'work',
           color: (data.color as string) ?? 'bg-blue-500',
           memberCount: (data.member_count as number) ?? 1,
-          description: (data.description as string) ?? undefined,
         };
 
         set((state) => ({
@@ -115,7 +112,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         if (updates.name !== undefined) dbUpdates.name = updates.name;
         if (updates.type !== undefined) dbUpdates.type = updates.type;
         if (updates.color !== undefined) dbUpdates.color = updates.color;
-        if (updates.description !== undefined) dbUpdates.description = updates.description;
         if (updates.memberCount !== undefined) dbUpdates.member_count = updates.memberCount;
 
         const { error } = await supabase
