@@ -3,6 +3,7 @@ import multer from 'multer';
 import OpenAI from 'openai';
 import { createClient } from '@supabase/supabase-js';
 import { Readable } from 'stream';
+import { randomUUID } from 'crypto';
 
 export const brainDumpRouter = Router();
 
@@ -266,7 +267,7 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
 
     if (item.type === 'task') {
       const { error } = await supabase.from('tasks').insert({
-        id: crypto.randomUUID(),
+        id: randomUUID(),
         user_id: userId,
         workspace_id: item.workspace_id,
         title: item.title,

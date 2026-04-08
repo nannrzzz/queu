@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
+import { randomUUID } from 'crypto';
 import { createClerkClient, verifyToken } from "@clerk/backend";
 
 export const meetingsRouter = Router();
@@ -214,7 +215,7 @@ meetingsRouter.post("/create", async (
   const supabase = getSupabase();
 
   // Build meeting row — use uuid as id (not a Google Calendar id)
-  const meetingId = crypto.randomUUID();
+  const meetingId = randomUUID();
   const rawStart = new Date(`${date}T${time}:00`).toISOString();
   const dateLabel = new Date(rawStart).toLocaleDateString("en-US", {
     month: "short",
