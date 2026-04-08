@@ -239,7 +239,7 @@ export function WorkspaceSwitcher() {
                 </div>
               </div>
               <div className="flex gap-2 pt-2">
-                <Button onClick={handleEdit} className="flex-1">Save Changes</Button>
+                <Button onClick={() => void handleEdit()} className="flex-1">Save Changes</Button>
                 <Button variant="outline" onClick={() => { setShowEditDialog(false); setEditTarget(null); }}>Cancel</Button>
               </div>
             </div>

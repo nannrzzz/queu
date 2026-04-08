@@ -51,7 +51,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const { user } = useUserStore();
   const isAdmin = user.id === ADMIN_USER_ID;
 
-  const { workspaces } = useWorkspaceStore();
+  const { workspaces, isLoaded: workspacesLoaded } = useWorkspaceStore();
   const { getMeeting } = useMeetingStore();
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
@@ -84,6 +84,15 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     setSelectedMeetingId('');
   };
   const handleNavigate = (screen: string) => setCurrentScreen(screen as Screen);
+
+  // Wait for Supabase load before deciding to show onboarding
+  if (!workspacesLoaded) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   // First-run: no workspaces yet
   if (workspaces.length === 0) {
@@ -221,6 +230,7 @@ function AuthenticatedApp() {
   const { session } = useSession();
   const { setUser } = useUserStore();
   const { loadFromSupabase: loadTasksFromSupabase } = useTaskStore();
+  const { loadFromSupabase: loadWorkspacesFromSupabase } = useWorkspaceStore();
 
   const cachedTokenRef = useRef<{ token: string; expiresAt: number } | null>(null);
   const getGoogleToken = useCallback(async (): Promise<string | null> => {
@@ -260,6 +270,7 @@ function AuthenticatedApp() {
         email: user.primaryEmailAddress?.emailAddress ?? '',
         avatar: user.imageUrl,
       });
+      void loadWorkspacesFromSupabase(user.id);
       void loadTasksFromSupabase(user.id);
     }
   }, [user, setUser, loadTasksFromSupabase]);

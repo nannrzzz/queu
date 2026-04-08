@@ -5,6 +5,7 @@ import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { useUserStore } from '@/store/useUserStore';
 import type { Workspace } from '@/store/types';
 
 const colorOptions = [
@@ -26,24 +27,33 @@ const typeIcons = {
 
 export function Onboarding() {
   const { addWorkspace, setCurrentWorkspace } = useWorkspaceStore();
+  const { user } = useUserStore();
 
   const [name, setName] = useState('');
   const [type, setType] = useState<Workspace['type']>('work');
   const [color, setColor] = useState('bg-blue-500');
   const [description, setDescription] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const Icon = typeIcons[type];
 
-  const handleCreate = () => {
-    if (!name.trim()) return;
-    const ws = addWorkspace({
-      name: name.trim(),
-      type,
-      color,
-      memberCount: 1,
-      description: description.trim() || undefined,
-    });
-    setCurrentWorkspace(ws.id);
+  const handleCreate = async () => {
+    if (!name.trim() || !user.id) return;
+    setSaving(true);
+    setError('');
+    try {
+      const ws = await addWorkspace(
+        { name: name.trim(), type, color, memberCount: 1, description: description.trim() || undefined },
+        user.id
+      );
+      setCurrentWorkspace(ws.id);
+    } catch (err) {
+      setError('Failed to create workspace. Please try again.');
+      console.error('[Onboarding]', err);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -81,7 +91,7 @@ export function Onboarding() {
               placeholder="e.g., Work, Personal, Football Team…"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+              onKeyDown={(e) => e.key === 'Enter' && void handleCreate()}
               autoFocus
             />
           </div>
@@ -147,12 +157,13 @@ export function Onboarding() {
             />
           </div>
 
+          {error && <p className="text-sm text-red-500">{error}</p>}
           <Button
-            onClick={handleCreate}
-            disabled={!name.trim()}
+            onClick={() => void handleCreate()}
+            disabled={!name.trim() || saving || !user.id}
             className="w-full h-11 text-base"
           >
-            Create Workspace & Get Started
+            {saving ? 'Creating…' : 'Create Workspace & Get Started'}
           </Button>
         </div>
       </div>
