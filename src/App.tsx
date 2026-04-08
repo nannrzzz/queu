@@ -250,20 +250,18 @@ function AuthenticatedApp() {
     }
   }, [session]);
 
-  // Keep Supabase token in sync with Clerk session so RLS auth.uid() works
+  // Keep Supabase token in sync with Clerk session so RLS auth.uid() works.
+  // After setting the token, immediately load user data so RLS resolves correctly.
   useEffect(() => {
-    if (!session) { setSupabaseToken(null); return; }
-    // Must use the 'supabase' JWT template so the token is signed with the
-    // Supabase JWT secret and auth.uid() resolves correctly in RLS policies
-    void session.getToken({ template: 'supabase' }).then(setSupabaseToken);
-    const interval = setInterval(() => {
-      void session.getToken({ template: 'supabase' }).then(setSupabaseToken);
-    }, 50_000);
-    return () => clearInterval(interval);
-  }, [session]);
+    if (!session || !user) { setSupabaseToken(null); return; }
 
-  useEffect(() => {
-    if (user) {
+    const init = async () => {
+      // Must use the 'supabase' JWT template so the token is signed with the
+      // Supabase JWT secret and auth.uid() resolves correctly in RLS policies
+      const token = await session.getToken({ template: 'supabase' });
+      setSupabaseToken(token);
+
+      // Now that the token is live, load data
       setUser({
         id: user.id,
         name: user.fullName ?? 'User',
@@ -272,8 +270,15 @@ function AuthenticatedApp() {
       });
       void loadWorkspacesFromSupabase(user.id);
       void loadTasksFromSupabase(user.id);
-    }
-  }, [user, setUser, loadTasksFromSupabase]);
+    };
+
+    void init();
+
+    const interval = setInterval(() => {
+      void session.getToken({ template: 'supabase' }).then(setSupabaseToken);
+    }, 50_000);
+    return () => clearInterval(interval);
+  }, [session, user]);
 
   // Accept invite token from URL (e.g. after signing up via invite link)
   useEffect(() => {
