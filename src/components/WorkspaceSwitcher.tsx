@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { useUserStore } from '@/store/useUserStore';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import type { Workspace } from '@/store/types';
 
@@ -38,6 +39,7 @@ const colorOptions = [
 export function WorkspaceSwitcher() {
   const { workspaces, currentWorkspaceId, currentWorkspace, setCurrentWorkspace, addWorkspace, updateWorkspace, deleteWorkspace } =
     useWorkspaceStore();
+  const { user } = useUserStore();
   const active = currentWorkspace();
 
   const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -53,14 +55,18 @@ export function WorkspaceSwitcher() {
     return <Icon className="w-4 h-4" />;
   };
 
-  const handleCreate = () => {
-    if (!newName.trim()) return;
-    const ws = addWorkspace({ name: newName.trim(), type: newType, color: newColor, memberCount: 1 });
-    setCurrentWorkspace(ws.id);
-    setNewName('');
-    setNewType('work');
-    setNewColor('bg-blue-500');
-    setShowCreateDialog(false);
+  const handleCreate = async () => {
+    if (!newName.trim() || !user.id) return;
+    try {
+      const ws = await addWorkspace({ name: newName.trim(), type: newType, color: newColor, memberCount: 1 }, user.id);
+      setCurrentWorkspace(ws.id);
+      setNewName('');
+      setNewType('work');
+      setNewColor('bg-blue-500');
+      setShowCreateDialog(false);
+    } catch (err) {
+      console.error('[WorkspaceSwitcher] create failed:', err);
+    }
   };
 
   const openEdit = (ws: Workspace, e: React.MouseEvent) => {
@@ -69,15 +75,19 @@ export function WorkspaceSwitcher() {
     setShowEditDialog(true);
   };
 
-  const handleEdit = () => {
-    if (!editTarget || !editTarget.name.trim()) return;
-    updateWorkspace(editTarget.id, {
-      name: editTarget.name.trim(),
-      type: editTarget.type,
-      color: editTarget.color,
-    });
-    setShowEditDialog(false);
-    setEditTarget(null);
+  const handleEdit = async () => {
+    if (!editTarget || !editTarget.name.trim() || !user.id) return;
+    try {
+      await updateWorkspace(editTarget.id, {
+        name: editTarget.name.trim(),
+        type: editTarget.type,
+        color: editTarget.color,
+      }, user.id);
+      setShowEditDialog(false);
+      setEditTarget(null);
+    } catch (err) {
+      console.error('[WorkspaceSwitcher] update failed:', err);
+    }
   };
 
   const [confirmDeleteWs, setConfirmDeleteWs] = useState<Workspace | null>(null);
@@ -105,7 +115,7 @@ export function WorkspaceSwitcher() {
           onTypeChange={setNewType}
           color={newColor}
           onColorChange={setNewColor}
-          onSubmit={handleCreate}
+          onSubmit={() => void handleCreate()}
           getIcon={getIcon}
         />
       </>
@@ -190,7 +200,7 @@ export function WorkspaceSwitcher() {
         onTypeChange={setNewType}
         color={newColor}
         onColorChange={setNewColor}
-        onSubmit={handleCreate}
+        onSubmit={() => void handleCreate()}
         getIcon={getIcon}
       />
 
@@ -253,7 +263,7 @@ export function WorkspaceSwitcher() {
         description="This cannot be undone. All workspace data will be lost."
         confirmLabel="Delete"
         destructive
-        onConfirm={() => { if (confirmDeleteWs) deleteWorkspace(confirmDeleteWs.id); setConfirmDeleteWs(null); }}
+        onConfirm={() => { if (confirmDeleteWs && user.id) void deleteWorkspace(confirmDeleteWs.id, user.id); setConfirmDeleteWs(null); }}
         onCancel={() => setConfirmDeleteWs(null)}
       />
     </>
