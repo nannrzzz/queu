@@ -333,7 +333,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
   }
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6">
+    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4 md:space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
         <Button variant="ghost" size="sm" onClick={onBack} className="mt-1">
@@ -392,7 +392,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
       {!debrief && (
         <Card className="p-6">
           <p className="text-sm text-muted-foreground mb-4">How would you like to add your debrief?</p>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2 md:gap-3">
             <button
               onClick={() => setShowNotesModal(true)}
               className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-muted/30 transition-colors text-center"

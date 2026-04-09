@@ -3,6 +3,7 @@ import { useTheme } from 'next-themes';
 import { Sun, Moon } from 'lucide-react';
 import { useAuth, useUser, useSession } from '@clerk/clerk-react';
 import { Sidebar } from './components/Sidebar';
+import { BottomNav } from './components/BottomNav';
 import { WorkspaceSwitcher } from './components/WorkspaceSwitcher';
 import { HomeFeed } from './components/HomeFeed';
 import { PreMeetingTab } from './components/PreMeetingTab';
@@ -185,19 +186,25 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   return (
     <div className="flex h-screen bg-background">
-      <Sidebar
-        currentScreen={currentScreen}
-        onNavigate={handleNavigate}
-        brainDumpPendingCount={pendingCount}
-        isAdmin={isAdmin}
-        onFeedback={() => setShowFeedback(true)}
-      />
+      {/* Sidebar — desktop only */}
+      <div className="hidden md:flex">
+        <Sidebar
+          currentScreen={currentScreen}
+          onNavigate={handleNavigate}
+          brainDumpPendingCount={pendingCount}
+          isAdmin={isAdmin}
+          onFeedback={() => setShowFeedback(true)}
+        />
+      </div>
+
       <div className="flex-1 flex flex-col overflow-hidden">
-        <div className="bg-background border-b border-border p-4">
-          <div className="flex items-center justify-between">
+        {/* Top header */}
+        <div className="bg-background border-b border-border p-3 md:p-4">
+          <div className="flex items-center justify-between gap-2">
             <WorkspaceSwitcher />
-            <div className="flex items-center gap-4">
-              <div className="text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 md:gap-4">
+              {/* Date — hidden on small screens */}
+              <div className="hidden sm:block text-sm text-muted-foreground">
                 {new Date().toLocaleDateString('en-US', {
                   weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
                 })}
@@ -222,8 +229,13 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
             </div>
           </div>
         </div>
-        <div className="flex-1 overflow-auto">{renderContent()}</div>
+
+        {/* Main content — pad bottom for mobile nav */}
+        <div className="flex-1 overflow-auto pb-16 md:pb-0">{renderContent()}</div>
       </div>
+
+      {/* Bottom nav — mobile only */}
+      <BottomNav currentScreen={currentScreen} onNavigate={handleNavigate} />
 
       <BrainDumpCapture
         open={showBrainDumpCapture}

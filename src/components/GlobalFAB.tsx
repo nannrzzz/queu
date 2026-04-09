@@ -56,7 +56,7 @@ export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated }: GlobalF
 
       {/* Action menu */}
       {open && (
-        <div className="fixed bottom-24 right-6 flex flex-col gap-2 items-end z-50">
+        <div className="fixed right-6 flex flex-col gap-2 items-end z-50 bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+5rem)] md:bottom-24">
           {actions.map((action) => (
             <button
               key={action.label}
@@ -84,7 +84,7 @@ export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated }: GlobalF
     {/* FAB button */}
       <button
         onClick={() => setOpen(!open)}
-        className={`fixed bottom-6 right-6 w-14 h-14 rounded-full shadow-lg bg-primary hover:bg-primary/90 flex items-center justify-center z-50 transition-transform duration-200 ${open ? 'rotate-45' : ''}`}
+        className={`fixed right-6 w-14 h-14 rounded-full shadow-lg bg-primary hover:bg-primary/90 flex items-center justify-center z-50 transition-transform duration-200 bottom-[calc(4rem+env(safe-area-inset-bottom,0px)+0.5rem)] md:bottom-6 ${open ? 'rotate-45' : ''}`}
       >
         <Plus className="w-6 h-6 text-white" />
       </button>

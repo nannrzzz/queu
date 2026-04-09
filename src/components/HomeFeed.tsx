@@ -191,10 +191,10 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-4 md:p-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-foreground mb-4">{getGreeting(user.name)}</h1>
+        <h1 className="text-xl md:text-3xl font-bold text-foreground mb-3 md:mb-4">{getGreeting(user.name)}</h1>
 
         {/* Pre-meeting nudge */}
         {nudgeMeeting && (
@@ -277,7 +277,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-8">
         {/* Meetings */}
         <div className="lg:col-span-2 space-y-6">
           <div className="flex items-center justify-between">
@@ -314,7 +314,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
             {meetings.map((meeting) => (
               <Card
                 key={meeting.id}
-                className="p-6 cursor-pointer hover:shadow-md transition-shadow"
+                className="p-4 md:p-6 cursor-pointer hover:shadow-md transition-shadow active:opacity-80"
                 onClick={() => onMeetingSelect(meeting.id)}
               >
                 <div className="flex items-start justify-between">

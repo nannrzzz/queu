@@ -520,9 +520,9 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-foreground">Settings</h1>
+    <div className="p-4 md:p-6 max-w-7xl mx-auto">
+      <div className="mb-4 md:mb-6">
+        <h1 className="text-xl md:text-2xl font-bold text-foreground">Settings</h1>
         <p className="text-muted-foreground">
           {activeWorkspace?.id
             ? `Managing: ${activeWorkspace.name}`
@@ -530,8 +530,10 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         </p>
       </div>
 
-      <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-7 max-w-3xl">
+      <Tabs defaultValue="profile" className="space-y-4 md:space-y-6">
+        {/* Scrollable tab strip on mobile */}
+        <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
+        <TabsList className="grid w-max md:w-full grid-cols-7 max-w-3xl min-w-full">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           <TabsTrigger value="projects">Projects</TabsTrigger>
@@ -540,6 +542,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
         </TabsList>
+        </div>
 
         {/* ─── Profile Tab ────────────────────────────────────────────────── */}
         <TabsContent value="profile">

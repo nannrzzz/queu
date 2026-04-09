@@ -176,11 +176,11 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
 
   return (
     <>
-    <div className="flex gap-4 overflow-x-auto pb-4 min-h-64">
+    <div className="flex gap-3 md:gap-4 overflow-x-auto pb-4 min-h-64 snap-x snap-mandatory md:snap-none px-1">
       {columns.map((col, colIndex) => {
         const colTasks = tasks.filter((t) => t.status === col.id);
         return (
-          <div key={col.id} className="flex-shrink-0 w-64">
+          <div key={col.id} className="flex-shrink-0 w-72 md:w-64 snap-start">
             {/* Column header */}
             <div className={`flex items-center justify-between px-3 py-2 rounded-t-lg mb-2 ${col.headerColor}`}>
               <span className="text-xs font-semibold uppercase tracking-wide">
