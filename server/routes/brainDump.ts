@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
-import OpenAI from 'openai';
+import OpenAI, { toFile } from 'openai';
 import { createClient } from '@supabase/supabase-js';
 import { Readable } from 'stream';
 import { randomUUID } from 'crypto';
@@ -36,9 +36,21 @@ brainDumpRouter.post(
     try {
       const openai = getOpenAI();
 
-      // Whisper requires a File-like object with a name + type
-      const audioFile = new File([req.file.buffer], 'audio.webm', {
-        type: req.file.mimetype || 'audio/webm',
+      // Use OpenAI's toFile() helper — the `File` Web API doesn't exist in Node.js.
+      // Derive the correct extension from the actual mimetype so Whisper can
+      // identify the codec (Safari records mp4, Chrome records webm, etc.)
+      const extMap: Record<string, string> = {
+        'audio/webm': 'webm',
+        'audio/ogg': 'ogg',
+        'audio/mp4': 'mp4',
+        'audio/mpeg': 'mp3',
+        'audio/wav': 'wav',
+        'audio/x-wav': 'wav',
+      };
+      const baseType = (req.file.mimetype || '').split(';')[0].trim();
+      const ext = extMap[baseType] ?? 'webm';
+      const audioFile = await toFile(req.file.buffer, `audio.${ext}`, {
+        type: baseType || 'audio/webm',
       });
 
       const transcription = await openai.audio.transcriptions.create({

@@ -138,8 +138,20 @@ export interface BrainDumpSession {
 
 export const brainDump = {
   transcribe: async (audioBlob: Blob): Promise<{ transcript: string }> => {
+    // Derive a filename extension that matches the actual blob type so Whisper
+    // can correctly identify the codec (Safari records mp4, Chrome records webm, etc.)
+    const extMap: Record<string, string> = {
+      'audio/webm': 'webm',
+      'audio/ogg': 'ogg',
+      'audio/mp4': 'mp4',
+      'audio/mpeg': 'mp3',
+      'audio/wav': 'wav',
+      'audio/x-wav': 'wav',
+    };
+    const baseType = audioBlob.type.split(';')[0].trim();
+    const ext = extMap[baseType] ?? 'webm';
     const form = new FormData();
-    form.append('audio', audioBlob, 'audio.webm');
+    form.append('audio', audioBlob, `audio.${ext}`);
     const res = await fetch('/api/brain-dump/transcribe', { method: 'POST', body: form });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: 'Transcription failed' }));

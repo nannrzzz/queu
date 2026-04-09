@@ -77,13 +77,20 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
     onClose();
   };
 
+  // Pick the best supported mimeType for this browser (Safari doesn't support webm)
+  const getSupportedMimeType = () => {
+    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    return candidates.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
+  };
+
   const startRecording = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       chunksRef.current = [];
 
-      const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      const mimeType = getSupportedMimeType();
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (e) => {
