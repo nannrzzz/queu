@@ -11,7 +11,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
-import { useKanbanColumnsStore } from '@/store/useKanbanColumnsStore';
+import { useKanbanColumnsStore, useKanbanColumns } from '@/store/useKanbanColumnsStore';
 import { toast } from 'sonner';
 import type { Task } from '@/store/types';
 
@@ -33,13 +33,14 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const { getUpcoming } = useMeetingStore();
   const activeWorkspace = currentWorkspace();
   const wsId = activeWorkspace?.id ?? 'default';
-  const { columnsFor, loadColumns } = useKanbanColumnsStore();
+  const { loadColumns } = useKanbanColumnsStore();
 
   useEffect(() => {
     if (wsId && wsId !== 'default') void loadColumns(wsId);
   }, [wsId]);
 
-  const kanbanColumns = columnsFor(wsId);
+  // Reactive — re-renders when columns change
+  const kanbanColumns = useKanbanColumns(wsId);
   // Fall back to static defaults if columns haven't loaded yet
   const columnOptions = kanbanColumns.length > 0
     ? kanbanColumns.map((c) => ({ value: c.status_key, label: c.name }))

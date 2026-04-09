@@ -15,6 +15,8 @@ interface KanbanColumnsStore {
   columnsByWorkspace: Record<string, KanbanColumn[]>;
   loadingWorkspaces: Set<string>;
 
+  // NOTE: use useKanbanColumns(workspaceId) hook for reactive access;
+  // columnsFor is for non-reactive reads only.
   columnsFor: (workspaceId: string) => KanbanColumn[];
   loadColumns: (workspaceId: string) => Promise<void>;
   addColumn: (workspaceId: string, userId: string, name: string, color?: string) => Promise<KanbanColumn>;
@@ -135,3 +137,12 @@ export const useKanbanColumnsStore = create<KanbanColumnsStore>()((set, get) => 
     });
   },
 }));
+
+/**
+ * Reactive hook — subscribes to columnsByWorkspace so components re-render
+ * whenever columns for the given workspace change (add/update/delete/reorder).
+ * Use this in components instead of columnsFor().
+ */
+export function useKanbanColumns(workspaceId: string): KanbanColumn[] {
+  return useKanbanColumnsStore((s) => s.columnsByWorkspace[workspaceId] ?? []);
+}

@@ -5,7 +5,7 @@ import { Badge } from './ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { TaskFormDialog } from './TaskFormDialog';
 import { KANBAN_COLUMNS, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
-import { useKanbanColumnsStore, type KanbanColumn } from '@/store/useKanbanColumnsStore';
+import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import type { Task } from '@/store/types';
 
@@ -156,14 +156,15 @@ function KanbanCard({
 export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardProps) {
   const { currentWorkspace } = useWorkspaceStore();
   const workspaceId = currentWorkspace()?.id ?? '';
-  const { columnsFor, loadColumns } = useKanbanColumnsStore();
+  const { loadColumns } = useKanbanColumnsStore();
   const [addingStatus, setAddingStatus] = useState<Task['status'] | null>(null);
 
   useEffect(() => {
     if (workspaceId) void loadColumns(workspaceId);
   }, [workspaceId]);
 
-  const rawColumns = columnsFor(workspaceId);
+  // Reactive — re-renders whenever columns change in the store
+  const rawColumns = useKanbanColumns(workspaceId);
   // Deduplicate by status_key — if user added a column that collided with an
   // existing one (before the UUID fix), keep only the first occurrence.
   const seenKeys = new Set<string>();

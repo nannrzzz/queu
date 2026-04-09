@@ -18,7 +18,7 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { AlertCircle } from 'lucide-react';
 import type { Meeting } from '@/store/types';
 import { ConfirmDialog } from './ui/confirm-dialog';
-import { useKanbanColumnsStore, type KanbanColumn } from '@/store/useKanbanColumnsStore';
+import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
 import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 
 const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
@@ -856,7 +856,7 @@ interface BoardTabProps {
 }
 
 function BoardTab({ workspaceId, userId }: BoardTabProps) {
-  const { columnsFor, loadColumns, addColumn, updateColumn, deleteColumn, reorderColumns } =
+  const { loadColumns, addColumn, updateColumn, deleteColumn, reorderColumns } =
     useKanbanColumnsStore();
   const isOwner = useIsWorkspaceOwner(workspaceId);
 
@@ -874,7 +874,8 @@ function BoardTab({ workspaceId, userId }: BoardTabProps) {
     if (workspaceId) void loadColumns(workspaceId);
   }, [workspaceId]);
 
-  const columns = columnsFor(workspaceId);
+  // Reactive — re-renders whenever columns change
+  const columns = useKanbanColumns(workspaceId);
 
   const handleAdd = async () => {
     if (!newColName.trim() || !isOwner) return;
