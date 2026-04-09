@@ -164,9 +164,17 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
   }, [workspaceId]);
 
   const rawColumns = columnsFor(workspaceId);
+  // Deduplicate by status_key — if user added a column that collided with an
+  // existing one (before the UUID fix), keep only the first occurrence.
+  const seenKeys = new Set<string>();
+  const uniqueColumns = rawColumns.filter((c) => {
+    if (seenKeys.has(c.status_key)) return false;
+    seenKeys.add(c.status_key);
+    return true;
+  });
   // Fall back to static defaults while loading
-  const columns = rawColumns.length > 0
-    ? rawColumns.map(toDisplayColumn)
+  const columns = uniqueColumns.length > 0
+    ? uniqueColumns.map(toDisplayColumn)
     : KANBAN_COLUMNS;
 
   return (

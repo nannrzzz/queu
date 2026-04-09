@@ -11,6 +11,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
+import { useKanbanColumnsStore } from '@/store/useKanbanColumnsStore';
 import { toast } from 'sonner';
 import type { Task } from '@/store/types';
 
@@ -32,6 +33,22 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const { getUpcoming } = useMeetingStore();
   const activeWorkspace = currentWorkspace();
   const wsId = activeWorkspace?.id ?? 'default';
+  const { columnsFor, loadColumns } = useKanbanColumnsStore();
+
+  useEffect(() => {
+    if (wsId && wsId !== 'default') void loadColumns(wsId);
+  }, [wsId]);
+
+  const kanbanColumns = columnsFor(wsId);
+  // Fall back to static defaults if columns haven't loaded yet
+  const columnOptions = kanbanColumns.length > 0
+    ? kanbanColumns.map((c) => ({ value: c.status_key, label: c.name }))
+    : [
+        { value: 'backlog',     label: 'Backlog' },
+        { value: 'not-started', label: 'To Do' },
+        { value: 'in-progress', label: 'In Progress' },
+        { value: 'completed',   label: 'Done' },
+      ];
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -165,10 +182,9 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
               <Select value={status} onValueChange={(v: Task['status']) => setStatus(v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="backlog">Backlog</SelectItem>
-                  <SelectItem value="not-started">To Do</SelectItem>
-                  <SelectItem value="in-progress">In Progress</SelectItem>
-                  <SelectItem value="completed">Done</SelectItem>
+                  {columnOptions.map((col) => (
+                    <SelectItem key={col.value} value={col.value}>{col.label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

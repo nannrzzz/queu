@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
+import { randomUUID } from 'crypto';
 
 export const workspaceRouter = Router();
 
@@ -343,8 +344,9 @@ workspaceRouter.post('/:workspaceId/columns', async (req: Request, res: Response
     pos = ((last as { position: number } | null)?.position ?? -1) + 1;
   }
 
-  // Generate a slug from the name for status_key
-  const statusKey = name.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+  // Use a UUID-based status_key so it can never collide with existing columns,
+  // regardless of what the user names the column.
+  const statusKey = `col-${randomUUID()}`;
 
   const { data, error } = await supabase
     .from('kanban_columns')
