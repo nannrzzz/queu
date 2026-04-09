@@ -168,17 +168,10 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
 
   // Reactive — re-renders whenever columns change in the store
   const rawColumns = useKanbanColumns(workspaceId);
-  // Deduplicate by status_key — guard against any legacy collisions
-  const seenKeys = new Set<string>();
-  const uniqueColumns = rawColumns.filter((c) => {
-    if (seenKeys.has(c.status_key)) return false;
-    seenKeys.add(c.status_key);
-    return true;
-  });
-  // Only fall back to static defaults while the fetch is genuinely in-flight
-  // (rawColumns is EMPTY_COLUMNS constant). Once loaded, always use DB columns.
-  const columns = uniqueColumns.length > 0
-    ? uniqueColumns.map(toDisplayColumn)
+  // Fall back to static defaults only while the initial fetch is in-flight.
+  // Once the DB responds (even with 0 custom columns), trust the DB.
+  const columns = rawColumns.length > 0
+    ? rawColumns.map(toDisplayColumn)
     : KANBAN_COLUMNS;
 
   return (
