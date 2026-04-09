@@ -154,8 +154,11 @@ function KanbanCard({
 }
 
 export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardProps) {
-  const { currentWorkspace } = useWorkspaceStore();
-  const workspaceId = currentWorkspace()?.id ?? '';
+  // Use a selector so this re-renders if currentWorkspaceId changes
+  const workspaceId = useWorkspaceStore((s) => {
+    const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId);
+    return ws?.id ?? s.workspaces[0]?.id ?? '';
+  });
   const { loadColumns } = useKanbanColumnsStore();
   const [addingStatus, setAddingStatus] = useState<Task['status'] | null>(null);
 
@@ -165,15 +168,15 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
 
   // Reactive — re-renders whenever columns change in the store
   const rawColumns = useKanbanColumns(workspaceId);
-  // Deduplicate by status_key — if user added a column that collided with an
-  // existing one (before the UUID fix), keep only the first occurrence.
+  // Deduplicate by status_key — guard against any legacy collisions
   const seenKeys = new Set<string>();
   const uniqueColumns = rawColumns.filter((c) => {
     if (seenKeys.has(c.status_key)) return false;
     seenKeys.add(c.status_key);
     return true;
   });
-  // Fall back to static defaults while loading
+  // Only fall back to static defaults while the fetch is genuinely in-flight
+  // (rawColumns is EMPTY_COLUMNS constant). Once loaded, always use DB columns.
   const columns = uniqueColumns.length > 0
     ? uniqueColumns.map(toDisplayColumn)
     : KANBAN_COLUMNS;
