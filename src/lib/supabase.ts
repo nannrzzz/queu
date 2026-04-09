@@ -8,9 +8,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 // ─── Token store ──────────────────────────────────────────────────────────────
-// Clerk's session token is stored here and refreshed by initSupabaseAuth().
-// The accessToken callback is called before every Supabase request,
-// so auth.uid() in RLS policies resolves to the Clerk user ID.
+// Clerk session token — refreshed on a 50 s interval by AuthenticatedApp.
+// The accessToken callback is invoked before every Supabase request so that
+// auth.uid() in RLS policies resolves to the Clerk user ID.
 
 let _clerkToken: string | null = null;
 
@@ -19,26 +19,14 @@ export function setSupabaseToken(token: string | null) {
 }
 
 // ─── Supabase client ──────────────────────────────────────────────────────────
+// accessToken (supabase-js ≥ 2.47) is the correct channel for third-party JWTs.
+// It is called per-request inside fetchWithAuth; returning null falls back to
+// the anon key (which means auth.uid() = null and RLS will block writes).
 
 export const supabase = createClient(
   supabaseUrl ?? 'https://placeholder.supabase.co',
   supabaseAnonKey ?? 'placeholder',
   {
-    global: {
-      // Inject Clerk JWT into every request so auth.uid() works in RLS
-      fetch: async (url, options = {}) => {
-        const headers = new Headers((options.headers as HeadersInit | undefined) ?? {});
-        if (_clerkToken) {
-          headers.set('Authorization', `Bearer ${_clerkToken}`);
-        }
-        return fetch(url, { ...options, headers });
-      },
-    },
-    auth: {
-      // We manage auth externally via Clerk — disable Supabase's own auth session
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
+    accessToken: async () => _clerkToken,
   }
 );

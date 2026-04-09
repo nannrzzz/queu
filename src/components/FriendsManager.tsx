@@ -172,6 +172,25 @@ export function FriendsManager() {
     setInviteName('');
     setInviteGroups([]);
     setShowInviteDialog(false);
+
+    // Send the invite email with a token via the new workspace invite endpoint
+    try {
+      await fetch('/api/workspace/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspaceId,
+          email: inviteEmail.trim(),
+          toName: inviteName.trim() || undefined,
+          inviterName: user.name || 'Someone',
+          workspaceName: activeWorkspace?.name ?? 'Queu',
+        }),
+      });
+    } catch {
+      // Email failure is non-fatal — member row is already created
+      console.warn('[FriendsManager] invite email failed');
+    }
+
     toast.success('Invite sent!');
     await loadAll();
   }
@@ -232,10 +251,11 @@ export function FriendsManager() {
   async function resendInvite(member: Member) {
     setResendingId(member.id);
     try {
-      const res = await fetch('/api/meetings/workspace-invite', {
+      const res = await fetch('/api/workspace/invite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          workspaceId,
           email: member.email,
           toName: member.name,
           inviterName: user.name || 'Someone',

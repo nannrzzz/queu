@@ -14,6 +14,7 @@ import { ProjectsView } from './components/ProjectsView';
 import { NotesView } from './components/NotesView';
 import { DebriefView } from './components/DebriefView';
 import { Onboarding } from './components/Onboarding';
+import { InvitedOnboarding } from './components/InvitedOnboarding';
 import { AuthGate } from './components/AuthGate';
 import { BrainDumpCapture } from './components/BrainDumpCapture';
 import { BrainDumpPage } from './components/BrainDumpPage';
@@ -27,6 +28,7 @@ import { useWorkspaceStore } from './store/useWorkspaceStore';
 import { useMeetingStore } from './store/useMeetingStore';
 import { useBrainDumpStore } from './store/useBrainDumpStore';
 import { useCalendarSync } from './hooks/useCalendarSync';
+import { toast } from 'sonner';
 import { setSupabaseToken } from './lib/supabase';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
@@ -56,6 +58,17 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
     useCalendarSync({ getGoogleToken });
+
+  // Listen for workspace-join toast events (from the existing-user invite accept flow)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ message: string; type: string }>).detail;
+      if (detail.type === 'success') toast.success(detail.message);
+      else toast(detail.message);
+    };
+    window.addEventListener('queu:toast', handler);
+    return () => window.removeEventListener('queu:toast', handler);
+  }, []);
 
   // Listen for navigate events dispatched from child components (e.g. ProjectsView)
   useEffect(() => {
@@ -96,6 +109,13 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   // First-run: no workspaces yet
   if (workspaces.length === 0) {
+    // If the user arrived via a workspace invite link, skip "create workspace" and
+    // show the invite-join screen instead.
+    const urlParams = new URLSearchParams(window.location.search);
+    const workspaceInviteToken = urlParams.get('workspace_invite_token');
+    if (workspaceInviteToken) {
+      return <InvitedOnboarding token={workspaceInviteToken} />;
+    }
     return <Onboarding />;
   }
 
@@ -258,8 +278,18 @@ function AuthenticatedApp() {
 
     const init = async () => {
       // Must use the 'supabase' JWT template so the token is signed with the
-      // Supabase JWT secret and auth.uid() resolves correctly in RLS policies
-      const token = await session.getToken({ template: 'supabase' });
+      // Supabase JWT secret and auth.uid() resolves correctly in RLS policies.
+      let token: string | null = null;
+      try {
+        token = await session.getToken({ template: 'supabase' });
+      } catch (err) {
+        console.error('[Queu] Failed to get Supabase JWT from Clerk — check that the "supabase" JWT template exists in your Clerk dashboard:', err);
+      }
+
+      if (!token) {
+        console.warn('[Queu] Clerk returned a null Supabase JWT — RLS writes will be blocked until a valid token is obtained.');
+      }
+
       setSupabaseToken(token);
 
       // Now that the token is live, load data
@@ -276,20 +306,24 @@ function AuthenticatedApp() {
 
     void init();
 
+    // Refresh the Clerk→Supabase JWT every 50 s (tokens expire in ~60 s).
+    // Only update when we actually receive a token — never wipe a valid token
+    // with null due to a transient Clerk error.
     const interval = setInterval(() => {
-      void session.getToken({ template: 'supabase' }).then(setSupabaseToken);
+      void session.getToken({ template: 'supabase' }).then((t) => {
+        if (t) setSupabaseToken(t);
+      });
     }, 50_000);
     return () => clearInterval(interval);
   }, [session, user]);
 
-  // Accept invite token from URL (e.g. after signing up via invite link)
+  // Accept meeting invite token from URL
   useEffect(() => {
     if (!user) return;
     const params = new URLSearchParams(window.location.search);
     const inviteToken = params.get('invite_token');
     if (!inviteToken) return;
 
-    // Remove the token from the URL so it doesn't re-trigger
     const url = new URL(window.location.href);
     url.searchParams.delete('invite_token');
     window.history.replaceState({}, '', url.toString());
@@ -308,7 +342,74 @@ function AuthenticatedApp() {
         }
       })
       .catch((err: unknown) => {
-        console.error('[AcceptInvite] Failed to accept invite:', err);
+        console.error('[AcceptInvite] Failed to accept meeting invite:', err);
+      });
+  }, [user]);
+
+  // Accept workspace invite token from URL — handles existing users who click
+  // an invite email while already signed in. New users are handled in AppShell
+  // before auth (InvitedOnboarding). Existing users land here and we silently join.
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    const wsToken = params.get('workspace_invite_token');
+    if (!wsToken) return;
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete('workspace_invite_token');
+    window.history.replaceState({}, '', url.toString());
+
+    const email = user.primaryEmailAddress?.emailAddress ?? '';
+    fetch('/api/workspace/accept-invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: wsToken, userId: user.id, email }),
+    })
+      .then((r) => r.json())
+      .then((data: unknown) => {
+        const result = data as {
+          workspaceId?: string;
+          workspaceName?: string;
+          workspaceType?: string;
+          workspaceColor?: string;
+          alreadyAccepted?: boolean;
+          error?: string;
+        };
+        if (result.error) {
+          console.error('[WorkspaceInvite] Error:', result.error);
+          return;
+        }
+        if (result.workspaceId && result.workspaceName) {
+          // Add joined workspace to store and switch to it
+          const { workspaces: currentWs } = useWorkspaceStore.getState();
+          const alreadyInStore = currentWs.some((w) => w.id === result.workspaceId);
+          if (!alreadyInStore) {
+            useWorkspaceStore.setState((s) => ({
+              workspaces: [
+                ...s.workspaces,
+                {
+                  id: result.workspaceId!,
+                  name: result.workspaceName!,
+                  type: (result.workspaceType ?? 'work') as import('./store/types').Workspace['type'],
+                  color: result.workspaceColor ?? 'bg-blue-500',
+                  memberCount: 1,
+                },
+              ],
+              currentWorkspaceId: result.workspaceId!,
+            }));
+          } else {
+            useWorkspaceStore.getState().setCurrentWorkspace(result.workspaceId!);
+          }
+          // Toast confirmation — dispatch a custom event that any toast listener can pick up
+          window.dispatchEvent(
+            new CustomEvent('queu:toast', {
+              detail: { message: `You've joined ${result.workspaceName}`, type: 'success' },
+            })
+          );
+        }
+      })
+      .catch((err: unknown) => {
+        console.error('[WorkspaceInvite] Failed to accept invite:', err);
       });
   }, [user]);
 

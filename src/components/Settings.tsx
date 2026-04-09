@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video } from 'lucide-react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -18,6 +18,8 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { AlertCircle } from 'lucide-react';
 import type { Meeting } from '@/store/types';
 import { ConfirmDialog } from './ui/confirm-dialog';
+import { useKanbanColumnsStore, type KanbanColumn } from '@/store/useKanbanColumnsStore';
+import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 
 const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
 
@@ -529,12 +531,13 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       </div>
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-6 max-w-2xl">
+        <TabsList className="grid w-full grid-cols-7 max-w-3xl">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           <TabsTrigger value="projects">Projects</TabsTrigger>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
           <TabsTrigger value="integrations">Integrations</TabsTrigger>
+          <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
         </TabsList>
 
@@ -682,6 +685,11 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         </TabsContent>
 
         {/* ─── Workspace Tab ──────────────────────────────────────────────── */}
+        {/* ─── Board Tab ─────────────────────────────────────────────────── */}
+        <TabsContent value="board" className="space-y-6">
+          <BoardTab workspaceId={workspaceId} userId={user.id} />
+        </TabsContent>
+
         <TabsContent value="workspace" className="space-y-6">
           <WorkspaceSettingsTab workspaceId={workspaceId} workspaceName={activeWorkspace?.name} />
         </TabsContent>
@@ -836,6 +844,243 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         onConfirm={() => { if (confirmDeleteProject) void deleteProject(confirmDeleteProject.id); setConfirmDeleteProject(null); }}
         onCancel={() => setConfirmDeleteProject(null)}
       />
+    </div>
+  );
+}
+
+// ─── Board Tab (Kanban column config — owner only) ────────────────────────────
+
+interface BoardTabProps {
+  workspaceId: string;
+  userId: string;
+}
+
+function BoardTab({ workspaceId, userId }: BoardTabProps) {
+  const { columnsFor, loadColumns, addColumn, updateColumn, deleteColumn, reorderColumns } =
+    useKanbanColumnsStore();
+  const isOwner = useIsWorkspaceOwner(workspaceId);
+
+  const [loading, setLoading] = useState(false);
+  const [newColName, setNewColName] = useState('');
+  const [newColColor, setNewColColor] = useState('bg-blue-400');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editColor, setEditColor] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (workspaceId) void loadColumns(workspaceId);
+  }, [workspaceId]);
+
+  const columns = columnsFor(workspaceId);
+
+  const handleAdd = async () => {
+    if (!newColName.trim() || !isOwner) return;
+    setLoading(true);
+    try {
+      await addColumn(workspaceId, userId, newColName.trim(), newColColor);
+      setNewColName('');
+      setNewColColor('bg-blue-400');
+      toast.success('Column added');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to add column');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveEdit = async (col: KanbanColumn) => {
+    try {
+      await updateColumn(workspaceId, col.id, userId, {
+        name: editName.trim() || col.name,
+        color: editColor || col.color,
+      });
+      setEditingId(null);
+      toast.success('Column updated');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update column');
+    }
+  };
+
+  const handleDelete = async (col: KanbanColumn) => {
+    try {
+      await deleteColumn(workspaceId, col.id, userId);
+      setDeletingId(null);
+      toast.success('Column deleted');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete column');
+    }
+  };
+
+  // Drag-to-reorder
+  const handleDragStart = (id: string) => setDraggingId(id);
+  const handleDragOver = (e: React.DragEvent, id: string) => {
+    e.preventDefault();
+    setDragOverId(id);
+  };
+  const handleDrop = async (targetId: string) => {
+    if (!draggingId || draggingId === targetId) {
+      setDraggingId(null);
+      setDragOverId(null);
+      return;
+    }
+    const ids = columns.map((c) => c.id);
+    const fromIdx = ids.indexOf(draggingId);
+    const toIdx = ids.indexOf(targetId);
+    const reordered = [...ids];
+    reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, draggingId);
+    setDraggingId(null);
+    setDragOverId(null);
+    try {
+      await reorderColumns(workspaceId, userId, reordered);
+    } catch (err) {
+      toast.error('Failed to reorder columns');
+    }
+  };
+
+  const boardColorOptions = [
+    'bg-gray-400', 'bg-blue-400', 'bg-indigo-400', 'bg-purple-400',
+    'bg-pink-400', 'bg-red-400', 'bg-orange-400', 'bg-yellow-400',
+    'bg-green-400', 'bg-teal-400',
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <div className="flex items-center gap-2 mb-1">
+          <Kanban className="w-5 h-5 text-primary" />
+          <h2 className="text-lg font-semibold text-foreground">Kanban Columns</h2>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Customize the columns on your board. Drag to reorder.
+          {!isOwner && <span className="ml-1 text-amber-500">(Owner only — view mode)</span>}
+        </p>
+      </div>
+
+      {/* Column list */}
+      <div className="space-y-2">
+        {columns.map((col) => (
+          <div
+            key={col.id}
+            draggable={isOwner}
+            onDragStart={() => handleDragStart(col.id)}
+            onDragOver={(e) => handleDragOver(e, col.id)}
+            onDrop={() => void handleDrop(col.id)}
+            onDragEnd={() => { setDraggingId(null); setDragOverId(null); }}
+            className={`flex items-center gap-3 p-3 rounded-xl border bg-card transition-all ${
+              dragOverId === col.id ? 'border-primary bg-primary/5' : 'border-border'
+            } ${draggingId === col.id ? 'opacity-40' : ''}`}
+          >
+            {isOwner && (
+              <GripVertical className="w-4 h-4 text-muted-foreground/40 cursor-grab flex-shrink-0" />
+            )}
+            <div className={`w-3 h-3 ${col.color} rounded-full flex-shrink-0`} />
+
+            {editingId === col.id ? (
+              <>
+                <Input
+                  className="h-8 text-sm flex-1"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void handleSaveEdit(col)}
+                  autoFocus
+                />
+                <div className="flex gap-1">
+                  {boardColorOptions.map((c) => (
+                    <button
+                      key={c}
+                      className={`w-5 h-5 ${c} rounded-full border-2 transition-transform ${
+                        editColor === c ? 'border-foreground scale-110' : 'border-transparent'
+                      }`}
+                      onClick={() => setEditColor(c)}
+                    />
+                  ))}
+                </div>
+                <Button size="sm" onClick={() => void handleSaveEdit(col)}>
+                  <Check className="w-3.5 h-3.5" />
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+              </>
+            ) : (
+              <>
+                <span className="flex-1 text-sm font-medium text-foreground">{col.name}</span>
+                {col.is_default && (
+                  <Badge variant="secondary" className="text-xs">default</Badge>
+                )}
+                {isOwner && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm" variant="ghost"
+                      onClick={() => { setEditingId(col.id); setEditName(col.name); setEditColor(col.color); }}
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button
+                      size="sm" variant="ghost"
+                      className="text-red-500 hover:text-red-600"
+                      onClick={() => setDeletingId(col.id)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Add column — owner only */}
+      {isOwner && (
+        <Card className="p-4 space-y-3">
+          <h3 className="text-sm font-semibold text-foreground">Add Column</h3>
+          <div className="flex gap-2">
+            <Input
+              placeholder="Column name…"
+              value={newColName}
+              onChange={(e) => setNewColName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && void handleAdd()}
+              className="flex-1"
+            />
+            <Button onClick={() => void handleAdd()} disabled={!newColName.trim() || loading}>
+              <Plus className="w-4 h-4 mr-1" />Add
+            </Button>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground mb-2">Color</p>
+            <div className="flex flex-wrap gap-1.5">
+              {boardColorOptions.map((c) => (
+                <button
+                  key={c}
+                  className={`w-6 h-6 ${c} rounded-full border-2 transition-transform ${
+                    newColColor === c ? 'border-foreground scale-110' : 'border-transparent'
+                  }`}
+                  onClick={() => setNewColColor(c)}
+                />
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Delete confirm */}
+      {deletingId && (
+        <ConfirmDialog
+          open={!!deletingId}
+          title="Delete column?"
+          description={`This will permanently delete the "${columns.find((c) => c.id === deletingId)?.name ?? ''}" column. Any tasks in this column must be moved first.`}
+          confirmLabel="Delete"
+          variant="destructive"
+          onConfirm={() => {
+            const col = columns.find((c) => c.id === deletingId);
+            if (col) void handleDelete(col);
+          }}
+          onCancel={() => setDeletingId(null)}
+        />
+      )}
     </div>
   );
 }

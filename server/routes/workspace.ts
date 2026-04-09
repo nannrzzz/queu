@@ -1,0 +1,553 @@
+import { Router, type Request, type Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
+
+export const workspaceRouter = Router();
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function getSupabase() {
+  return createClient(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
+    process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
+  );
+}
+
+function getResendApiKey() {
+  return process.env.RESEND_API_KEY;
+}
+
+// ─── POST /api/workspace/invite ───────────────────────────────────────────────
+// Replaces the old /api/meetings/workspace-invite.
+// Now stores a token and puts it in the email link.
+// Body: { workspaceId, email, toName?, inviterName, workspaceName, frontendUrl? }
+
+interface WorkspaceInviteBody {
+  workspaceId: string;
+  email: string;
+  toName?: string;
+  inviterName: string;
+  workspaceName: string;
+  frontendUrl?: string;
+}
+
+workspaceRouter.post('/invite', async (req: Request, res: Response) => {
+  const { workspaceId, email, toName, inviterName, workspaceName, frontendUrl } =
+    req.body as WorkspaceInviteBody;
+
+  if (!workspaceId || !email || !inviterName || !workspaceName) {
+    res.status(400).json({ error: 'workspaceId, email, inviterName, and workspaceName are required' });
+    return;
+  }
+
+  const supabase = getSupabase();
+
+  // Upsert invite — if one already exists for this email+workspace, reuse it
+  const { data: existing } = await supabase
+    .from('workspace_invites')
+    .select('invite_token')
+    .eq('workspace_id', workspaceId)
+    .eq('email', email)
+    .eq('status', 'pending')
+    .maybeSingle();
+
+  let inviteToken: string;
+
+  if (existing) {
+    inviteToken = (existing as { invite_token: string }).invite_token;
+  } else {
+    const { data: newInvite, error } = await supabase
+      .from('workspace_invites')
+      .insert({
+        workspace_id: workspaceId,
+        invited_by: 'system', // overridden below if userId is passed
+        email,
+        name: toName ?? null,
+      })
+      .select('invite_token')
+      .single();
+
+    if (error || !newInvite) {
+      res.status(500).json({ error: error?.message ?? 'Failed to create invite' });
+      return;
+    }
+    inviteToken = (newInvite as { invite_token: string }).invite_token;
+  }
+
+  const baseUrl = frontendUrl || process.env.FRONTEND_URL || 'http://localhost:3000';
+  // New users → sign-up with token; existing users → root with token (App.tsx handles both)
+  const signupLink = `${baseUrl}/sign-up?workspace_invite_token=${inviteToken}`;
+  const existingUserLink = `${baseUrl}/?workspace_invite_token=${inviteToken}`;
+
+  const apiKey = getResendApiKey();
+  if (!apiKey) {
+    // Dev mode — return token so it can be tested without email
+    res.json({ ok: true, inviteToken, signupLink, existingUserLink, emailSent: false });
+    return;
+  }
+
+  const subject = `${inviterName} invited you to join ${workspaceName} on Queu`;
+  const htmlBody = `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:40px 0;">
+    <tr><td align="center">
+      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
+        <tr>
+          <td style="background:linear-gradient(135deg,#6366f1,#8b5cf6);padding:32px 40px;text-align:center;">
+            <div style="display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;background:rgba(255,255,255,0.2);border-radius:12px;margin-bottom:12px;">
+              <span style="color:#ffffff;font-weight:800;font-size:22px;">Q</span>
+            </div>
+            <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;letter-spacing:-0.3px;">You're Invited</h1>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:36px 40px;">
+            <p style="margin:0 0 8px;color:#6b7280;font-size:14px;">Hi${toName ? ` ${toName}` : ''},</p>
+            <p style="margin:0 0 28px;color:#111827;font-size:16px;line-height:1.6;">
+              <strong>${inviterName}</strong> has invited you to join the <strong>${workspaceName}</strong> workspace on Queu.
+            </p>
+            <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:20px 24px;margin-bottom:28px;">
+              <p style="margin:0 0 4px;font-size:18px;font-weight:700;color:#111827;">${workspaceName}</p>
+              <p style="margin:0;font-size:14px;color:#6b7280;">Queu Workspace</p>
+            </div>
+            <div style="text-align:center;margin-bottom:16px;">
+              <a href="${signupLink}" style="display:inline-block;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;">
+                Join ${workspaceName}
+              </a>
+            </div>
+            <p style="margin:0 0 28px;font-size:13px;color:#9ca3af;text-align:center;">
+              Already have a Queu account?
+              <a href="${existingUserLink}" style="color:#6366f1;text-decoration:none;">Click here instead</a>
+            </p>
+            <p style="margin:0;font-size:13px;color:#9ca3af;text-align:center;">Sent via <a href="https://www.queu.app" style="color:#6366f1;text-decoration:none;">Queu</a> — AI-powered meeting prep &amp; debrief</p>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+  try {
+    const emailRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: 'Queu <invites@queu.app>', to: [email], subject, html: htmlBody }),
+    });
+    if (!emailRes.ok) {
+      const err = await emailRes.text();
+      throw new Error(err);
+    }
+    res.json({ ok: true, emailSent: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[workspace/invite]', message);
+    res.status(500).json({ error: message });
+  }
+});
+
+// ─── POST /api/workspace/accept-invite ───────────────────────────────────────
+// Body: { token, userId, email, name? }
+// Returns: { workspaceId, workspaceName }
+
+interface AcceptInviteBody {
+  token: string;
+  userId: string;
+  email: string;
+  name?: string;
+}
+
+workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
+  const { token, userId, email, name } = req.body as AcceptInviteBody;
+
+  if (!token || !userId || !email) {
+    res.status(400).json({ error: 'token, userId, and email are required' });
+    return;
+  }
+
+  const supabase = getSupabase();
+
+  // Look up the invite
+  const { data: invite, error: fetchErr } = await supabase
+    .from('workspace_invites')
+    .select('id, workspace_id, status, name')
+    .eq('invite_token', token)
+    .maybeSingle();
+
+  if (fetchErr || !invite) {
+    res.status(404).json({ error: 'Invite not found' });
+    return;
+  }
+
+  const inv = invite as { id: string; workspace_id: string; status: string; name: string | null };
+
+  if (inv.status === 'accepted') {
+    // Idempotent — already accepted, just return the workspace info
+    const { data: ws } = await supabase
+      .from('workspaces')
+      .select('id, name, type, color')
+      .eq('id', inv.workspace_id)
+      .maybeSingle();
+    const w = ws as { id: string; name: string; type: string; color: string } | null;
+    res.json({ workspaceId: inv.workspace_id, workspaceName: w?.name ?? '', alreadyAccepted: true });
+    return;
+  }
+
+  if (inv.status === 'expired') {
+    res.status(410).json({ error: 'This invite has expired. Ask the workspace owner to resend.' });
+    return;
+  }
+
+  // Fetch workspace details
+  const { data: workspace } = await supabase
+    .from('workspaces')
+    .select('id, name, type, color')
+    .eq('id', inv.workspace_id)
+    .maybeSingle();
+
+  const ws = workspace as { id: string; name: string; type: string; color: string } | null;
+  if (!ws) {
+    res.status(404).json({ error: 'Workspace no longer exists' });
+    return;
+  }
+
+  // Add to workspace_members if not already there
+  const { data: existingMember } = await supabase
+    .from('workspace_members')
+    .select('id')
+    .eq('workspace_id', inv.workspace_id)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (!existingMember) {
+    const { error: memberErr } = await supabase.from('workspace_members').insert({
+      workspace_id: inv.workspace_id,
+      user_id: userId,
+      email,
+      name: name ?? inv.name ?? email.split('@')[0],
+      status: 'active',
+      role: 'member',
+    });
+    if (memberErr) {
+      console.error('[workspace/accept-invite] member insert error:', memberErr.message);
+      // Non-fatal — still mark accepted
+    }
+  }
+
+  // Mark invite accepted
+  await supabase
+    .from('workspace_invites')
+    .update({ status: 'accepted', accepted_at: new Date().toISOString() })
+    .eq('invite_token', token);
+
+  res.json({
+    workspaceId: ws.id,
+    workspaceName: ws.name,
+    workspaceType: ws.type,
+    workspaceColor: ws.color,
+  });
+});
+
+// ─── GET /api/workspace/:workspaceId/columns ─────────────────────────────────
+// Returns ordered kanban columns for a workspace.
+// Seeds defaults if none exist yet.
+
+const DEFAULT_COLUMNS = [
+  { name: 'Backlog',      status_key: 'backlog',      color: 'bg-gray-400',   position: 0, is_default: true  },
+  { name: 'To Do',        status_key: 'not-started',  color: 'bg-blue-400',   position: 1, is_default: false },
+  { name: 'In Progress',  status_key: 'in-progress',  color: 'bg-yellow-400', position: 2, is_default: false },
+  { name: 'Done',         status_key: 'completed',    color: 'bg-green-400',  position: 3, is_default: true  },
+];
+
+workspaceRouter.get('/:workspaceId/columns', async (req: Request, res: Response) => {
+  const { workspaceId } = req.params;
+  const supabase = getSupabase();
+
+  let { data: columns, error } = await supabase
+    .from('kanban_columns')
+    .select('*')
+    .eq('workspace_id', workspaceId)
+    .order('position', { ascending: true });
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  // Seed defaults if empty
+  if (!columns || columns.length === 0) {
+    const rows = DEFAULT_COLUMNS.map((c) => ({ ...c, workspace_id: workspaceId }));
+    const { data: seeded, error: seedErr } = await supabase
+      .from('kanban_columns')
+      .insert(rows)
+      .select('*')
+      .order('position', { ascending: true });
+
+    if (seedErr) {
+      res.status(500).json({ error: seedErr.message });
+      return;
+    }
+    columns = seeded;
+  }
+
+  res.json({ columns: columns ?? [] });
+});
+
+// ─── POST /api/workspace/:workspaceId/columns ─────────────────────────────────
+// Add a new column. Owner-only (validated via userId in body).
+// Body: { userId, name, color?, position? }
+
+interface AddColumnBody {
+  userId: string;
+  name: string;
+  color?: string;
+  position?: number;
+}
+
+workspaceRouter.post('/:workspaceId/columns', async (req: Request, res: Response) => {
+  const { workspaceId } = req.params;
+  const { userId, name, color, position } = req.body as AddColumnBody;
+
+  if (!userId || !name?.trim()) {
+    res.status(400).json({ error: 'userId and name are required' });
+    return;
+  }
+
+  const supabase = getSupabase();
+
+  // Verify owner
+  const { data: ws } = await supabase
+    .from('workspaces')
+    .select('id')
+    .eq('id', workspaceId)
+    .eq('owner_id', userId)
+    .maybeSingle();
+
+  if (!ws) {
+    res.status(403).json({ error: 'Only the workspace owner can manage columns' });
+    return;
+  }
+
+  // Get current max position if not provided
+  let pos = position;
+  if (pos === undefined) {
+    const { data: last } = await supabase
+      .from('kanban_columns')
+      .select('position')
+      .eq('workspace_id', workspaceId)
+      .order('position', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    pos = ((last as { position: number } | null)?.position ?? -1) + 1;
+  }
+
+  // Generate a slug from the name for status_key
+  const statusKey = name.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+
+  const { data, error } = await supabase
+    .from('kanban_columns')
+    .insert({
+      workspace_id: workspaceId,
+      name: name.trim(),
+      color: color ?? 'bg-gray-400',
+      position: pos,
+      status_key: statusKey,
+      is_default: false,
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  res.json({ column: data });
+});
+
+// ─── PATCH /api/workspace/:workspaceId/columns/:columnId ─────────────────────
+// Update name, color, or position. Owner-only.
+// Body: { userId, name?, color?, position? }
+
+interface UpdateColumnBody {
+  userId: string;
+  name?: string;
+  color?: string;
+  position?: number;
+}
+
+workspaceRouter.patch('/:workspaceId/columns/:columnId', async (req: Request, res: Response) => {
+  const { workspaceId, columnId } = req.params;
+  const { userId, name, color, position } = req.body as UpdateColumnBody;
+
+  if (!userId) {
+    res.status(400).json({ error: 'userId is required' });
+    return;
+  }
+
+  const supabase = getSupabase();
+
+  // Verify owner
+  const { data: ws } = await supabase
+    .from('workspaces')
+    .select('id')
+    .eq('id', workspaceId)
+    .eq('owner_id', userId)
+    .maybeSingle();
+
+  if (!ws) {
+    res.status(403).json({ error: 'Only the workspace owner can manage columns' });
+    return;
+  }
+
+  const updates: Record<string, unknown> = {};
+  if (name !== undefined) updates.name = name.trim();
+  if (color !== undefined) updates.color = color;
+  if (position !== undefined) updates.position = position;
+
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ error: 'No fields to update' });
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from('kanban_columns')
+    .update(updates)
+    .eq('id', columnId)
+    .eq('workspace_id', workspaceId)
+    .select('*')
+    .single();
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  res.json({ column: data });
+});
+
+// ─── DELETE /api/workspace/:workspaceId/columns/:columnId ────────────────────
+// Delete a column. Owner-only. Blocked if it's the last remaining column
+// or if it has tasks in it (to prevent data loss).
+// Body: { userId }
+
+workspaceRouter.delete('/:workspaceId/columns/:columnId', async (req: Request, res: Response) => {
+  const { workspaceId, columnId } = req.params;
+  const { userId } = req.body as { userId: string };
+
+  if (!userId) {
+    res.status(400).json({ error: 'userId is required' });
+    return;
+  }
+
+  const supabase = getSupabase();
+
+  // Verify owner
+  const { data: ws } = await supabase
+    .from('workspaces')
+    .select('id')
+    .eq('id', workspaceId)
+    .eq('owner_id', userId)
+    .maybeSingle();
+
+  if (!ws) {
+    res.status(403).json({ error: 'Only the workspace owner can manage columns' });
+    return;
+  }
+
+  // Fetch the column
+  const { data: col } = await supabase
+    .from('kanban_columns')
+    .select('id, status_key, is_default')
+    .eq('id', columnId)
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+
+  const column = col as { id: string; status_key: string; is_default: boolean } | null;
+  if (!column) {
+    res.status(404).json({ error: 'Column not found' });
+    return;
+  }
+
+  // Block deletion if it would leave zero columns
+  const { count } = await supabase
+    .from('kanban_columns')
+    .select('id', { count: 'exact', head: true })
+    .eq('workspace_id', workspaceId);
+
+  if ((count ?? 0) <= 1) {
+    res.status(400).json({ error: 'Cannot delete the last column' });
+    return;
+  }
+
+  // Block if tasks exist in this column (prevent silent data loss)
+  const { count: taskCount } = await supabase
+    .from('tasks')
+    .select('id', { count: 'exact', head: true })
+    .eq('workspace_id', workspaceId)
+    .eq('status', column.status_key);
+
+  if ((taskCount ?? 0) > 0) {
+    res.status(400).json({
+      error: `Move or reassign the ${taskCount} task(s) in this column before deleting it`,
+    });
+    return;
+  }
+
+  const { error } = await supabase
+    .from('kanban_columns')
+    .delete()
+    .eq('id', columnId)
+    .eq('workspace_id', workspaceId);
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  res.json({ ok: true });
+});
+
+// ─── POST /api/workspace/:workspaceId/columns/reorder ────────────────────────
+// Bulk-update positions. Owner-only.
+// Body: { userId, order: string[] }  — array of column IDs in new order
+
+workspaceRouter.post('/:workspaceId/columns/reorder', async (req: Request, res: Response) => {
+  const { workspaceId } = req.params;
+  const { userId, order } = req.body as { userId: string; order: string[] };
+
+  if (!userId || !Array.isArray(order)) {
+    res.status(400).json({ error: 'userId and order[] are required' });
+    return;
+  }
+
+  const supabase = getSupabase();
+
+  // Verify owner
+  const { data: ws } = await supabase
+    .from('workspaces')
+    .select('id')
+    .eq('id', workspaceId)
+    .eq('owner_id', userId)
+    .maybeSingle();
+
+  if (!ws) {
+    res.status(403).json({ error: 'Only the workspace owner can manage columns' });
+    return;
+  }
+
+  // Update each column's position
+  const updates = order.map((id, index) =>
+    supabase
+      .from('kanban_columns')
+      .update({ position: index })
+      .eq('id', id)
+      .eq('workspace_id', workspaceId)
+  );
+
+  await Promise.all(updates);
+
+  res.json({ ok: true });
+});

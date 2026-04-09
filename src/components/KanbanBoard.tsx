@@ -1,16 +1,28 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Clock, AlertCircle, ChevronLeft, ChevronRight, User, Plus } from 'lucide-react';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { TaskFormDialog } from './TaskFormDialog';
 import { KANBAN_COLUMNS, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
+import { useKanbanColumnsStore, type KanbanColumn } from '@/store/useKanbanColumnsStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import type { Task } from '@/store/types';
 
 interface KanbanBoardProps {
   tasks: Task[];
   onStatusChange: (taskId: string, newStatus: Task['status']) => void;
   onTaskClick?: (task: Task) => void;
+}
+
+// Map a KanbanColumn to the shape KANBAN_COLUMNS uses so KanbanCard works unchanged
+function toDisplayColumn(col: KanbanColumn) {
+  return {
+    id: col.status_key as Task['status'],
+    label: col.name,
+    color: `border-${col.color.replace('bg-', '')}40` || 'border-border',
+    headerColor: `${col.color}/10 text-${col.color.replace('bg-', '')}`,
+  };
 }
 
 function KanbanCard({
@@ -123,8 +135,20 @@ function KanbanCard({
 }
 
 export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardProps) {
-  const columns = KANBAN_COLUMNS;
+  const { currentWorkspace } = useWorkspaceStore();
+  const workspaceId = currentWorkspace()?.id ?? '';
+  const { columnsFor, loadColumns } = useKanbanColumnsStore();
   const [addingStatus, setAddingStatus] = useState<Task['status'] | null>(null);
+
+  useEffect(() => {
+    if (workspaceId) void loadColumns(workspaceId);
+  }, [workspaceId]);
+
+  const rawColumns = columnsFor(workspaceId);
+  // Fall back to static defaults while loading
+  const columns = rawColumns.length > 0
+    ? rawColumns.map(toDisplayColumn)
+    : KANBAN_COLUMNS;
 
   return (
     <>
