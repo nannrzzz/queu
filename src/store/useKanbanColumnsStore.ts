@@ -138,11 +138,15 @@ export const useKanbanColumnsStore = create<KanbanColumnsStore>()((set, get) => 
   },
 }));
 
+// Stable empty array — used as fallback so Zustand's reference equality check
+// doesn't see a new [] on every render and trigger an infinite loop.
+const EMPTY_COLUMNS: KanbanColumn[] = [];
+
 /**
  * Reactive hook — subscribes to columnsByWorkspace so components re-render
  * whenever columns for the given workspace change (add/update/delete/reorder).
  * Use this in components instead of columnsFor().
  */
 export function useKanbanColumns(workspaceId: string): KanbanColumn[] {
-  return useKanbanColumnsStore((s) => s.columnsByWorkspace[workspaceId] ?? []);
+  return useKanbanColumnsStore((s) => s.columnsByWorkspace[workspaceId] ?? EMPTY_COLUMNS);
 }
