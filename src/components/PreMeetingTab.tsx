@@ -418,7 +418,24 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
             </div>
           </div>
 
-          {/* Live Meeting Banner — reserved for future use */}
+          {/* Join link — Zoom or Google Meet */}
+          {meeting?.zoomJoinUrl && (
+            <a
+              href={meeting.zoomJoinUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 px-4 py-2 mb-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 hover:bg-blue-500/20 transition-colors text-sm font-semibold w-fit"
+            >
+              <span className="text-base">📹</span>
+              {meeting.zoomMeetingId
+                ? `Join Zoom Meeting`
+                : `Join Meeting`}
+              {meeting.zoomMeetingId && (
+                <span className="text-xs font-normal text-blue-400/80 ml-1">ID: {meeting.zoomMeetingId}</span>
+              )}
+              <span className="text-blue-400/60 text-xs">↗</span>
+            </a>
+          )}
 
           {/* Action Buttons */}
           <div className="flex gap-2 flex-wrap">

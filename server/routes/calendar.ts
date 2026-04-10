@@ -11,9 +11,20 @@ function getClerk() {
 interface GoogleCalendarEvent {
   id: string;
   summary?: string;
+  description?: string;
+  location?: string;
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string; date?: string };
   attendees?: Array<{ displayName?: string; email: string; self?: boolean }>;
+  conferenceData?: {
+    entryPoints?: Array<{
+      entryPointType: string; // 'video' | 'phone' | 'sip' | 'more'
+      uri: string;
+      label?: string;
+    }>;
+    conferenceSolution?: { name?: string };
+  };
+  hangoutLink?: string;
 }
 
 interface GoogleCalendarListEntry {
@@ -242,6 +253,18 @@ function mapGoogleEvent(event: GoogleCalendarEvent, now: Date, tz = 'UTC') {
       avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(a.displayName ?? a.email)}&size=32&background=random`,
     }));
 
+  // Extract video/conference join URL — check conferenceData first, then location + description
+  const videoEntry = event.conferenceData?.entryPoints?.find((ep) => ep.entryPointType === 'video');
+  const conferenceJoinUrl = videoEntry?.uri ?? event.hangoutLink ?? null;
+
+  // Detect Zoom from location or description
+  const zoomUrlPattern = /https:\/\/[\w.]*zoom\.us\/j\/[\d?&=]+/;
+  const searchText = `${event.location ?? ''} ${event.description ?? ''}`;
+  const zoomMatch = searchText.match(zoomUrlPattern);
+  const zoomJoinUrl = zoomMatch ? zoomMatch[0] : null;
+  const zoomMeetingIdMatch = zoomJoinUrl?.match(/\/j\/(\d+)/);
+  const zoomMeetingId = zoomMeetingIdMatch ? zoomMeetingIdMatch[1] : null;
+
   return {
     id: event.id,
     title: event.summary ?? '(No title)',
@@ -253,6 +276,13 @@ function mapGoogleEvent(event: GoogleCalendarEvent, now: Date, tz = 'UTC') {
     attendees,
     additionalAttendees: (event.attendees?.length ?? 0) > 5 ? (event.attendees?.length ?? 0) - 5 : undefined,
     rawStart: startRaw,
+    // Meeting details
+    location: event.location ?? null,
+    description: event.description ?? null,
+    zoomJoinUrl,
+    zoomMeetingId,
+    conferenceJoinUrl, // Google Meet or other video
+    conferenceName: event.conferenceData?.conferenceSolution?.name ?? null,
   };
 }
 

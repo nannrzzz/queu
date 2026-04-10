@@ -469,7 +469,20 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                       </div>
                     </div>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-muted-foreground/60" />
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    {meeting.zoomJoinUrl && !meeting.isPast && (
+                      <a
+                        href={meeting.zoomJoinUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition-colors border border-blue-500/20"
+                      >
+                        Join
+                      </a>
+                    )}
+                    <ChevronRight className="w-5 h-5 text-muted-foreground/60" />
+                  </div>
                 </div>
               </Card>
             ))}

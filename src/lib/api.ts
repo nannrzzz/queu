@@ -49,6 +49,13 @@ export interface CalendarEvent {
   attendees: Array<{ id: string; name: string; avatar: string }>;
   additionalAttendees?: number;
   rawStart: string;
+  // Meeting details
+  location?: string | null;
+  description?: string | null;
+  zoomJoinUrl?: string | null;
+  zoomMeetingId?: string | null;
+  conferenceJoinUrl?: string | null;
+  conferenceName?: string | null;
 }
 
 export interface CalendarListItem {

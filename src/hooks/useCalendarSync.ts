@@ -120,13 +120,13 @@ function calendarEventToMeeting(event: CalendarEvent): Meeting {
     rawStart: event.rawStart,
   };
 
-  // Detect Zoom meeting from event location or description
-  const zoomUrlPattern = /https:\/\/[\w.]*zoom\.us\/j\/(\d+)/;
-  const textToSearch = `${(event as CalendarEvent & { location?: string }).location ?? ""} ${(event as CalendarEvent & { description?: string }).description ?? ""}`;
-  const zoomMatch = textToSearch.match(zoomUrlPattern);
-  if (zoomMatch) {
-    meeting.zoomMeetingId = zoomMatch[1];
-    meeting.zoomJoinUrl = zoomMatch[0];
+  // Use server-extracted Zoom info (from location, description, or conferenceData)
+  if (event.zoomJoinUrl) {
+    meeting.zoomJoinUrl = event.zoomJoinUrl;
+    meeting.zoomMeetingId = event.zoomMeetingId ?? undefined;
+  } else if (event.conferenceJoinUrl) {
+    // Google Meet or other video platform — store in zoomJoinUrl as generic join link
+    meeting.zoomJoinUrl = event.conferenceJoinUrl;
   }
 
   return meeting;
