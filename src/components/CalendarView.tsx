@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Calendar, CheckSquare, Clock, AlertCircle, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
@@ -11,6 +11,8 @@ import { isOverdue } from '@/lib/horizons';
 interface CalendarViewProps {
   onMeetingSelect?: (meetingId: string) => void;
 }
+
+// ─── Utilities ────────────────────────────────────────────────────────────────
 
 function isSameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() &&
@@ -30,9 +32,8 @@ function toDateStr(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-// Get Monday of the week containing `date`
 function getWeekBounds(date: Date): { start: Date; end: Date } {
-  const day = date.getDay(); // 0=Sun
+  const day = date.getDay();
   const diffToMon = day === 0 ? -6 : 1 - day;
   const mon = new Date(date);
   mon.setDate(date.getDate() + diffToMon);
@@ -50,7 +51,6 @@ function formatTime(hour: number, minute: number) {
   return `${h}${m} ${ampm}`;
 }
 
-// Parse a display time string like "10:30 AM" into total minutes since midnight
 function parseTimeToMinutes(timeStr: string): number | null {
   if (!timeStr) return null;
   const match = timeStr.match(/(\d+):?(\d*)\s*(AM|PM)/i);
@@ -75,9 +75,92 @@ const DURATION_OPTIONS = [
   { label: '2 hrs', value: 120 },
 ];
 
-// Available hours window (configurable later via preferences)
-const WORK_START = 8 * 60;  // 8:00 AM in minutes
-const WORK_END   = 18 * 60; // 6:00 PM in minutes
+// Hours 6 AM – 10 PM
+const HOURS = Array.from({ length: 17 }, (_, i) => i + 6);
+const MINUTES = [0, 15, 30, 45];
+
+// ─── Slot generator ───────────────────────────────────────────────────────────
+
+type Slot = { startMins: number; label: string; timeStr: string };
+
+function getSlotsForDate(
+  dateStr: string,
+  meetingsByDate: Record<string, { time: string }[]>,
+  winStartMins: number,
+  winEndMins: number,
+  dur: number
+): Slot[] {
+  const busy: Array<{ start: number; end: number }> = [];
+  (meetingsByDate[dateStr] ?? []).forEach((m) => {
+    const startMins = parseTimeToMinutes(m.time);
+    if (startMins !== null) busy.push({ start: startMins, end: startMins + 60 });
+  });
+  busy.sort((a, b) => a.start - b.start);
+
+  const slots: Slot[] = [];
+  let cursor = winStartMins;
+
+  for (const b of busy) {
+    if (cursor + dur <= b.start) {
+      for (let s = cursor; s + dur <= Math.min(b.start, winEndMins); s += 15) {
+        const h = Math.floor(s / 60); const mn = s % 60;
+        slots.push({
+          startMins: s,
+          label: `${formatTime(h, mn)} – ${formatTime(Math.floor((s + dur) / 60), (s + dur) % 60)}`,
+          timeStr: `${String(h).padStart(2, '0')}:${String(mn).padStart(2, '0')}`,
+        });
+      }
+    }
+    cursor = Math.max(cursor, b.end);
+  }
+  for (let s = cursor; s + dur <= winEndMins; s += 15) {
+    const h = Math.floor(s / 60); const mn = s % 60;
+    slots.push({
+      startMins: s,
+      label: `${formatTime(h, mn)} – ${formatTime(Math.floor((s + dur) / 60), (s + dur) % 60)}`,
+      timeStr: `${String(h).padStart(2, '0')}:${String(mn).padStart(2, '0')}`,
+    });
+  }
+  return slots;
+}
+
+// ─── Hour/Minute picker component ─────────────────────────────────────────────
+
+function TimePicker({
+  hour, minute, onHourChange, onMinuteChange, label,
+}: {
+  hour: number; minute: number;
+  onHourChange: (h: number) => void;
+  onMinuteChange: (m: number) => void;
+  label: string;
+}) {
+  return (
+    <div>
+      <label className="text-[10px] font-semibold text-muted-foreground uppercase mb-1 block">{label}</label>
+      <div className="flex items-center gap-1">
+        <Select value={String(hour)} onValueChange={(v) => onHourChange(Number(v))}>
+          <SelectTrigger className="h-7 text-xs w-24"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {HOURS.map((h) => (
+              <SelectItem key={h} value={String(h)}>{formatTime(h, 0)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-[10px] text-muted-foreground">:</span>
+        <Select value={String(minute)} onValueChange={(v) => onMinuteChange(Number(v))}>
+          <SelectTrigger className="h-7 text-xs w-16"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {MINUTES.map((m) => (
+              <SelectItem key={m} value={String(m)}>{String(m).padStart(2, '0')}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
 
 export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
   const today = new Date();
@@ -85,13 +168,17 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [selectedDate, setSelectedDate] = useState<Date | null>(today);
   const [weekExpanded, setWeekExpanded] = useState(false);
-  const [slotDuration, setSlotDuration] = useState(60);
   const [slotsExpanded, setSlotsExpanded] = useState(false);
-  // Find a Time filters
-  const [slotDateOverride, setSlotDateOverride] = useState<string>(''); // YYYY-MM-DD, empty = use selectedDate
-  const [slotDayPart, setSlotDayPart] = useState<'any' | 'morning' | 'afternoon' | 'evening'>('any');
-  const [slotTimeFrom, setSlotTimeFrom] = useState(''); // HH:MM
-  const [slotTimeTo, setSlotTimeTo] = useState('');   // HH:MM
+  const [expandedSlotDay, setExpandedSlotDay] = useState<string | null>(null);
+
+  // Find a Time state — defaults to 9:00 AM – 5:00 PM
+  const [slotDuration, setSlotDuration] = useState(60);
+  const [slotRangeFrom, setSlotRangeFrom] = useState('');
+  const [slotRangeTo,   setSlotRangeTo]   = useState('');
+  const [slotWinFromH,  setSlotWinFromH]  = useState(9);
+  const [slotWinFromM,  setSlotWinFromM]  = useState(0);
+  const [slotWinToH,    setSlotWinToH]    = useState(17);
+  const [slotWinToM,    setSlotWinToM]    = useState(0);
 
   const { tasks } = useTaskStore();
   const { meetings } = useMeetingStore();
@@ -100,6 +187,7 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
   const daysInMonth = getDaysInMonth(viewYear, viewMonth);
   const firstDay = getFirstDayOfMonth(viewYear, viewMonth);
 
+  // ─── Date maps ───────────────────────────────────────────────────────────────
   const tasksByDate = useMemo(() => {
     const map: Record<string, typeof tasks> = {};
     tasks.forEach((t) => {
@@ -122,24 +210,24 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
     return map;
   }, [meetings]);
 
+  // ─── Navigation ──────────────────────────────────────────────────────────────
   const prevMonth = () => {
     if (viewMonth === 0) { setViewYear(viewYear - 1); setViewMonth(11); }
     else setViewMonth(viewMonth - 1);
     setSelectedDate(null);
   };
-
   const nextMonth = () => {
     if (viewMonth === 11) { setViewYear(viewYear + 1); setViewMonth(0); }
     else setViewMonth(viewMonth + 1);
     setSelectedDate(null);
   };
-
   const goToday = () => {
     setViewYear(today.getFullYear());
     setViewMonth(today.getMonth());
     setSelectedDate(today);
   };
 
+  // ─── Grid ────────────────────────────────────────────────────────────────────
   const cells: (number | null)[] = [
     ...Array(firstDay).fill(null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
@@ -147,105 +235,61 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
   while (cells.length % 7 !== 0) cells.push(null);
 
   const selectedStr = selectedDate ? toDateStr(selectedDate) : null;
-  const selectedTasks = selectedStr ? (tasksByDate[selectedStr] ?? []) : [];
+  const selectedTasks    = selectedStr ? (tasksByDate[selectedStr]    ?? []) : [];
   const selectedMeetings = selectedStr ? (meetingsByDate[selectedStr] ?? []) : [];
 
-  // ─── Week of selected date ───────────────────────────────────────────────
+  // ─── Week items ───────────────────────────────────────────────────────────────
   const weekItems = useMemo(() => {
     if (!selectedDate) return { tasks: [], meetings: [] };
     const { start, end } = getWeekBounds(selectedDate);
     const wTasks: typeof tasks = [];
     const wMeetings: typeof meetings = [];
-
     tasks.forEach((t) => {
       if (!t.dueDate || t.dueDate === 'No due date') return;
       const d = new Date(t.dueDate);
       if (d >= start && d <= end && t.dueDate.slice(0, 10) !== selectedStr) wTasks.push(t);
     });
-
     meetings.forEach((m) => {
       if (!m.rawStart) return;
       const d = new Date(m.rawStart);
       if (d >= start && d <= end && m.rawStart.slice(0, 10) !== selectedStr) wMeetings.push(m);
     });
-
     return { tasks: wTasks, meetings: wMeetings };
   }, [selectedDate, tasks, meetings, selectedStr]);
 
   const weekTotal = weekItems.tasks.length + weekItems.meetings.length;
 
-  // ─── Find a Time: open slots with filters ──────────────────────────────
-  const { slotDateStr, slotDisplayDate } = useMemo(() => {
-    if (slotDateOverride) {
-      const d = new Date(slotDateOverride + 'T12:00:00');
-      return {
-        slotDateStr: slotDateOverride,
-        slotDisplayDate: d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
-      };
-    }
-    return {
-      slotDateStr: selectedStr ?? '',
-      slotDisplayDate: selectedDate
-        ? selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-        : '',
-    };
-  }, [slotDateOverride, selectedStr, selectedDate]);
+  // ─── Find a Time: day list ───────────────────────────────────────────────────
+  const winStartMins = slotWinFromH * 60 + slotWinFromM;
+  const winEndMins   = slotWinToH   * 60 + slotWinToM;
 
-  const openSlots = useMemo(() => {
-    if (!slotDateStr) return [];
-
-    // Determine window based on day-part filter
-    const DAY_PART_RANGES: Record<string, [number, number]> = {
-      any:       [WORK_START, WORK_END],
-      morning:   [6 * 60,  12 * 60],
-      afternoon: [12 * 60, 17 * 60],
-      evening:   [17 * 60, 21 * 60],
-    };
-    let [winStart, winEnd] = DAY_PART_RANGES[slotDayPart] ?? [WORK_START, WORK_END];
-
-    // Override with manual time range if provided
-    if (slotTimeFrom) { const m = parseTimeToMinutes(slotTimeFrom.replace(':', ' ') + ' AM'); if (m !== null) winStart = m; else { const t = slotTimeFrom.split(':'); winStart = parseInt(t[0]) * 60 + parseInt(t[1] ?? '0'); } }
-    if (slotTimeTo)   { const m = parseTimeToMinutes(slotTimeTo.replace(':', ' ') + ' AM');   if (m !== null) winEnd   = m; else { const t = slotTimeTo.split(':');   winEnd   = parseInt(t[0]) * 60 + parseInt(t[1] ?? '0'); } }
-    // Simpler: just parse HH:MM directly
-    if (slotTimeFrom) { const [h, m] = slotTimeFrom.split(':').map(Number); winStart = h * 60 + (m ?? 0); }
-    if (slotTimeTo)   { const [h, m] = slotTimeTo.split(':').map(Number);   winEnd   = h * 60 + (m ?? 0); }
-
-    // Build busy intervals from meetings on the target date
-    const busy: Array<{ start: number; end: number }> = [];
-    (meetingsByDate[slotDateStr] ?? []).forEach((m) => {
-      if (!m.time) return;
-      const startMins = parseTimeToMinutes(m.time);
-      if (startMins === null) return;
-      busy.push({ start: startMins, end: startMins + 60 });
-    });
-    busy.sort((a, b) => a.start - b.start);
-
-    const slots: Array<{ startMins: number; label: string; dateStr: string; timeStr: string }> = [];
-    let cursor = winStart;
-
-    for (const b of busy) {
-      if (cursor + slotDuration <= b.start) {
-        for (let s = cursor; s + slotDuration <= Math.min(b.start, winEnd); s += 30) {
-          const h = Math.floor(s / 60); const m = s % 60;
-          slots.push({ startMins: s, label: `${formatTime(h, m)} – ${formatTime(Math.floor((s + slotDuration) / 60), (s + slotDuration) % 60)}`, dateStr: slotDateStr, timeStr: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` });
-        }
+  const slotDays = useMemo(() => {
+    const days: string[] = [];
+    if (slotRangeFrom && slotRangeTo) {
+      const start = new Date(slotRangeFrom + 'T12:00:00');
+      const end   = new Date(slotRangeTo   + 'T12:00:00');
+      // cap at 14 days
+      const cap = new Date(start); cap.setDate(start.getDate() + 13);
+      const endCapped = end > cap ? cap : end;
+      for (const d = new Date(start); d <= endCapped; d.setDate(d.getDate() + 1)) {
+        days.push(toDateStr(new Date(d)));
       }
-      cursor = Math.max(cursor, b.end);
+    } else if (selectedStr) {
+      days.push(selectedStr);
     }
-    for (let s = cursor; s + slotDuration <= winEnd; s += 30) {
-      const h = Math.floor(s / 60); const m = s % 60;
-      slots.push({ startMins: s, label: `${formatTime(h, m)} – ${formatTime(Math.floor((s + slotDuration) / 60), (s + slotDuration) % 60)}`, dateStr: slotDateStr, timeStr: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` });
-    }
+    return days.map((dateStr) => ({
+      dateStr,
+      label: new Date(dateStr + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
+      slots: getSlotsForDate(dateStr, meetingsByDate as Record<string, { time: string }[]>, winStartMins, winEndMins, slotDuration),
+    }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotRangeFrom, slotRangeTo, selectedStr, meetingsByDate, slotDuration, winStartMins, winEndMins]);
 
-    return slots.slice(0, 12);
-  }, [slotDateStr, meetingsByDate, slotDuration, slotDayPart, slotTimeFrom, slotTimeTo]);
-
-  const openCreateWithSlot = (dateStr: string, timeStr: string) => {
-    // Pass the slot to CreateMeetingModal via a custom event
+  const openCreateWithSlot = useCallback((dateStr: string, timeStr: string) => {
     window.dispatchEvent(new CustomEvent('open-create-meeting', {
       detail: { date: dateStr, time: timeStr, duration: slotDuration },
     }));
-  };
+  }, [slotDuration]);
 
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto">
@@ -285,13 +329,12 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
 
           const dateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
           const dayDate = new Date(viewYear, viewMonth, day);
-          const isToday = isSameDay(dayDate, today);
+          const isToday    = isSameDay(dayDate, today);
           const isSelected = selectedDate ? isSameDay(dayDate, selectedDate) : false;
-          const dayTasks = tasksByDate[dateStr] ?? [];
+          const dayTasks    = tasksByDate[dateStr]    ?? [];
           const dayMeetings = meetingsByDate[dateStr] ?? [];
-          const hasOverdue = dayTasks.some((t) => isOverdue(t.dueDate) && t.status !== 'completed');
+          const hasOverdue  = dayTasks.some((t) => isOverdue(t.dueDate) && t.status !== 'completed');
 
-          // Highlight days in same week as selected
           const inSameWeek = selectedDate ? (() => {
             const { start, end } = getWeekBounds(selectedDate);
             return dayDate >= start && dayDate <= end;
@@ -301,24 +344,17 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
             <button
               key={dateStr}
               onClick={() => { setSelectedDate(dayDate); setWeekExpanded(false); setSlotsExpanded(false); }}
-              className={`aspect-square flex flex-col items-center justify-start pt-1.5 rounded-lg transition-colors relative
-                ${isSelected
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : isToday
-                  ? 'bg-primary/10 text-primary'
-                  : inSameWeek
-                  ? 'bg-muted/60 text-foreground'
+              className={`aspect-square flex flex-col items-center justify-start pt-1.5 rounded-lg transition-colors
+                ${isSelected ? 'bg-primary text-primary-foreground shadow-sm'
+                  : isToday ? 'bg-primary/10 text-primary'
+                  : inSameWeek ? 'bg-muted/60 text-foreground'
                   : 'hover:bg-muted text-foreground'}`}
             >
               <span className={`text-xs font-semibold leading-none ${isSelected ? 'text-primary-foreground' : ''}`}>{day}</span>
               {(dayTasks.length > 0 || dayMeetings.length > 0) && (
                 <div className="flex gap-0.5 mt-1 flex-wrap justify-center px-0.5">
-                  {dayMeetings.length > 0 && (
-                    <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/70' : 'bg-blue-400'}`} />
-                  )}
-                  {dayTasks.length > 0 && (
-                    <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/70' : hasOverdue ? 'bg-red-400' : 'bg-emerald-400'}`} />
-                  )}
+                  {dayMeetings.length > 0 && <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/70' : 'bg-blue-400'}`} />}
+                  {dayTasks.length > 0    && <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/70' : hasOverdue ? 'bg-red-400' : 'bg-emerald-400'}`} />}
                 </div>
               )}
             </button>
@@ -337,7 +373,7 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
             <p className="text-sm text-muted-foreground/60 text-center py-4">Nothing scheduled.</p>
           )}
 
-          {/* Meetings this day */}
+          {/* Meetings */}
           {selectedMeetings.length > 0 && (
             <div className="space-y-2">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{eventSingular}s</p>
@@ -358,7 +394,7 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
             </div>
           )}
 
-          {/* Tasks this day */}
+          {/* Tasks */}
           {selectedTasks.length > 0 && (
             <div className="space-y-2">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Tasks Due</p>
@@ -380,13 +416,12 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
             </div>
           )}
 
-          {/* ─── Week of section ─────────────────────────────────────────── */}
+          {/* Week of section */}
           {(() => {
             const { start } = getWeekBounds(selectedDate);
             const monLabel = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
             const sunDate = new Date(start); sunDate.setDate(start.getDate() + 6);
             const sunLabel = sunDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
             return (
               <div className="border border-border rounded-xl overflow-hidden">
                 <button
@@ -403,24 +438,16 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
                   </div>
                   {weekExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
                 </button>
-
                 {weekExpanded && (
                   <div className="px-4 py-3 space-y-3">
-                    {weekTotal === 0 && (
-                      <p className="text-sm text-muted-foreground/60 text-center py-2">Nothing else this week.</p>
-                    )}
-
-                    {/* Group by day */}
+                    {weekTotal === 0 && <p className="text-sm text-muted-foreground/60 text-center py-2">Nothing else this week.</p>}
                     {Array.from({ length: 7 }, (_, i) => {
-                      const d = new Date(start);
-                      d.setDate(start.getDate() + i);
+                      const d = new Date(start); d.setDate(start.getDate() + i);
                       const dStr = toDateStr(d);
-                      const dTasks = (tasksByDate[dStr] ?? []);
-                      const dMeetings = (meetingsByDate[dStr] ?? []);
+                      const dTasks    = tasksByDate[dStr]    ?? [];
+                      const dMeetings = meetingsByDate[dStr] ?? [];
                       if (dTasks.length === 0 && dMeetings.length === 0) return null;
-                      // Skip the selected day (already shown above)
                       if (dStr === selectedStr) return null;
-
                       return (
                         <div key={dStr}>
                           <p className="text-[10px] font-semibold text-muted-foreground uppercase mb-1.5">
@@ -428,11 +455,7 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
                           </p>
                           <div className="space-y-1.5 pl-2 border-l-2 border-border">
                             {dMeetings.map((m) => (
-                              <button
-                                key={m.id}
-                                className="w-full text-left flex items-center gap-2 text-xs hover:text-primary transition-colors"
-                                onClick={() => onMeetingSelect?.(m.id)}
-                              >
+                              <button key={m.id} className="w-full text-left flex items-center gap-2 text-xs hover:text-primary transition-colors" onClick={() => onMeetingSelect?.(m.id)}>
                                 <Calendar className="w-3 h-3 text-blue-400 flex-shrink-0" />
                                 <span className="truncate">{m.title}</span>
                                 <span className="text-muted-foreground/60 flex-shrink-0">{m.time}</span>
@@ -454,7 +477,7 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
             );
           })()}
 
-          {/* ─── Find a Time ─────────────────────────────────────────────── */}
+          {/* ─── Find a Time ─────────────────────────────────────────────────── */}
           <div className="border border-border rounded-xl overflow-hidden">
             <button
               className="w-full flex items-center justify-between px-4 py-3 bg-muted/30 hover:bg-muted/50 transition-colors"
@@ -463,26 +486,22 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
               <div className="flex items-center gap-2">
                 <Sparkles className="w-3.5 h-3.5 text-primary" />
                 <span className="text-xs font-semibold text-foreground">Find a Time</span>
-                <span className="text-[10px] text-muted-foreground/60">open slots for a new {eventSingular.toLowerCase()}</span>
+                <span className="text-[10px] text-muted-foreground/60">find open slots for a new {eventSingular.toLowerCase()}</span>
               </div>
               {slotsExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
             </button>
 
             {slotsExpanded && (
-              <div className="px-4 py-3 space-y-3">
-                {/* Date label — which date are we finding time for? */}
-                <div className="flex items-center gap-2 py-1.5 px-2 bg-primary/5 border border-primary/20 rounded-lg">
-                  <Calendar className="w-3.5 h-3.5 text-primary flex-shrink-0" />
-                  <span className="text-xs font-semibold text-primary">{slotDisplayDate || 'Select a date on the calendar'}</span>
-                </div>
+              <div className="px-4 py-4 space-y-4">
 
-                {/* Filter row */}
-                <div className="grid grid-cols-2 gap-2">
+                {/* ── Controls ───────────────────────────────────────────── */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
                   {/* Duration */}
                   <div>
-                    <label className="text-[10px] font-semibold text-muted-foreground uppercase mb-1 block">Duration</label>
+                    <label className="text-[10px] font-semibold text-muted-foreground uppercase mb-1 block">Meeting Duration</label>
                     <Select value={String(slotDuration)} onValueChange={(v) => setSlotDuration(Number(v))}>
-                      <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {DURATION_OPTIONS.map((o) => (
                           <SelectItem key={o.value} value={String(o.value)}>{o.label}</SelectItem>
@@ -491,59 +510,98 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
                     </Select>
                   </div>
 
-                  {/* Day part */}
+                  {/* Date range */}
                   <div>
-                    <label className="text-[10px] font-semibold text-muted-foreground uppercase mb-1 block">Time of day</label>
-                    <Select value={slotDayPart} onValueChange={(v) => setSlotDayPart(v as typeof slotDayPart)}>
-                      <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any time</SelectItem>
-                        <SelectItem value="morning">Morning (6 AM–12 PM)</SelectItem>
-                        <SelectItem value="afternoon">Afternoon (12–5 PM)</SelectItem>
-                        <SelectItem value="evening">Evening (5–9 PM)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Date override */}
-                  <div>
-                    <label className="text-[10px] font-semibold text-muted-foreground uppercase mb-1 block">Date (optional)</label>
-                    <input
-                      type="date"
-                      value={slotDateOverride}
-                      onChange={(e) => setSlotDateOverride(e.target.value)}
-                      className="w-full h-7 text-xs border border-border rounded-md px-2 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
-                    />
-                  </div>
-
-                  {/* Time range */}
-                  <div>
-                    <label className="text-[10px] font-semibold text-muted-foreground uppercase mb-1 block">Custom window</label>
+                    <label className="text-[10px] font-semibold text-muted-foreground uppercase mb-1 block">Date Range</label>
                     <div className="flex items-center gap-1">
-                      <input type="time" value={slotTimeFrom} onChange={(e) => setSlotTimeFrom(e.target.value)}
-                        className="flex-1 h-7 text-xs border border-border rounded-md px-1.5 bg-background text-foreground focus:outline-none" />
+                      <input
+                        type="date"
+                        value={slotRangeFrom}
+                        onChange={(e) => { setSlotRangeFrom(e.target.value); setExpandedSlotDay(null); }}
+                        className="flex-1 h-8 text-xs border border-border rounded-md px-2 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
+                      />
                       <span className="text-[10px] text-muted-foreground">–</span>
-                      <input type="time" value={slotTimeTo} onChange={(e) => setSlotTimeTo(e.target.value)}
-                        className="flex-1 h-7 text-xs border border-border rounded-md px-1.5 bg-background text-foreground focus:outline-none" />
+                      <input
+                        type="date"
+                        value={slotRangeTo}
+                        onChange={(e) => { setSlotRangeTo(e.target.value); setExpandedSlotDay(null); }}
+                        className="flex-1 h-8 text-xs border border-border rounded-md px-2 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
+                      />
                     </div>
+                    {!slotRangeFrom && !slotRangeTo && selectedDate && (
+                      <p className="text-[10px] text-muted-foreground/60 mt-1">Showing slots for {selectedDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</p>
+                    )}
                   </div>
+
+                  {/* Available hours from */}
+                  <TimePicker
+                    label="Available from"
+                    hour={slotWinFromH} minute={slotWinFromM}
+                    onHourChange={setSlotWinFromH}
+                    onMinuteChange={setSlotWinFromM}
+                  />
+
+                  {/* Available hours to */}
+                  <TimePicker
+                    label="Available until"
+                    hour={slotWinToH} minute={slotWinToM}
+                    onHourChange={setSlotWinToH}
+                    onMinuteChange={setSlotWinToM}
+                  />
                 </div>
 
-                {openSlots.length === 0 && (
-                  <p className="text-sm text-muted-foreground/60 text-center py-2">No open slots matching your filters.</p>
-                )}
+                {/* ── Day cards ──────────────────────────────────────────── */}
+                <div className="space-y-2">
+                  {slotDays.length === 0 && (
+                    <p className="text-sm text-muted-foreground/60 text-center py-3">
+                      {selectedDate ? 'No open slots in that window.' : 'Select a date on the calendar to get started.'}
+                    </p>
+                  )}
 
-                <div className="grid grid-cols-2 gap-2">
-                  {openSlots.map((slot) => (
-                    <button
-                      key={slot.startMins}
-                      onClick={() => openCreateWithSlot(slot.dateStr, slot.timeStr)}
-                      className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-card hover:border-primary/50 hover:bg-primary/5 transition-colors text-left"
-                    >
-                      <Clock className="w-3.5 h-3.5 text-primary/60 flex-shrink-0" />
-                      <span className="text-xs font-medium text-foreground">{slot.label}</span>
-                    </button>
-                  ))}
+                  {slotDays.map(({ dateStr, label, slots }) => {
+                    const isOpen = expandedSlotDay === dateStr;
+                    return (
+                      <div key={dateStr} className="border border-border rounded-lg overflow-hidden">
+                        <button
+                          className="w-full flex items-center justify-between px-3 py-2.5 bg-card hover:bg-muted/40 transition-colors"
+                          onClick={() => setExpandedSlotDay(isOpen ? null : dateStr)}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-medium text-foreground">{label}</span>
+                            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                              slots.length === 0
+                                ? 'bg-red-500/10 text-red-500'
+                                : 'bg-emerald-500/10 text-emerald-600'
+                            }`}>
+                              {slots.length === 0 ? 'Fully booked' : `${slots.length} open`}
+                            </span>
+                          </div>
+                          {slots.length > 0 && (
+                            isOpen
+                              ? <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                              : <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                          )}
+                        </button>
+
+                        {isOpen && slots.length > 0 && (
+                          <div className="px-3 pb-3 pt-1">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                              {slots.map((slot) => (
+                                <button
+                                  key={slot.startMins}
+                                  onClick={() => openCreateWithSlot(dateStr, slot.timeStr)}
+                                  className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-border bg-muted/30 hover:border-primary/50 hover:bg-primary/5 transition-colors text-left"
+                                >
+                                  <Clock className="w-3 h-3 text-primary/60 flex-shrink-0" />
+                                  <span className="text-xs font-medium text-foreground">{slot.label}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
