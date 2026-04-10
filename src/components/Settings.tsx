@@ -272,6 +272,39 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
         </Card>
       )}
 
+      {/* Multi-account guide */}
+      <Card className="p-4 border-blue-500/20 bg-blue-500/5">
+        <div className="flex items-start gap-3">
+          <div className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+            <span className="text-base">📅</span>
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-foreground mb-1">Want to sync a different Google account?</p>
+            <p className="text-sm text-muted-foreground mb-2">
+              Queu syncs with the Google account you signed in with. To include calendars from another account (e.g. a work email), share those calendars to your primary Google account — they'll appear here automatically.
+            </p>
+            <div className="space-y-1 text-xs text-muted-foreground mb-3">
+              <p className="font-medium text-foreground/80">How to share a calendar from another Google account:</p>
+              <ol className="list-decimal list-inside space-y-1 pl-1">
+                <li>Sign into the <em>other</em> Google account at calendar.google.com</li>
+                <li>Find the calendar you want → click the three dots → <strong>Settings and sharing</strong></li>
+                <li>Under <strong>Share with specific people</strong>, add your primary email</li>
+                <li>Set permission to <strong>See all event details</strong> (or higher)</li>
+                <li>Accept the sharing invite in your primary account, then sync here</li>
+              </ol>
+            </div>
+            <a
+              href="https://support.google.com/calendar/answer/37082"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-semibold text-blue-500 hover:text-blue-400 underline underline-offset-2"
+            >
+              Google's official guide → share calendars between accounts ↗
+            </a>
+          </div>
+        </div>
+      </Card>
+
       {calendars.length > 0 && (
         <Card className="p-6">
           <div className="space-y-3">

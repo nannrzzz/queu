@@ -105,7 +105,6 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
   const [inlineDateTaskId, setInlineDateTaskId] = useState<string | null>(null);
   const [inlineDateDraft, setInlineDateDraft] = useState<string>('');
-  const [hideCompleted, setHideCompleted] = useState(true);
   const [showCompletedSection, setShowCompletedSection] = useState(false);
   const [completedPulse, setCompletedPulse] = useState<string | null>(null);
 
@@ -493,15 +492,6 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                   Snooze overdue +1d
                 </button>
               )}
-              <button
-                onClick={() => setHideCompleted((v) => !v)}
-                className={`text-xs font-medium transition-colors ${
-                  hideCompleted ? 'text-muted-foreground hover:text-foreground' : 'text-primary'
-                }`}
-                title={hideCompleted ? 'Show completed tasks' : 'Hide completed tasks'}
-              >
-                {hideCompleted ? 'Show done' : 'Hide done'}
-              </button>
               <Button size="sm" onClick={() => setShowCreateTaskDialog(true)}>
                 <Plus className="w-4 h-4 mr-2" />Add Task
               </Button>
@@ -652,7 +642,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                     <ChevronDown className={`w-3 h-3 transition-transform ${showCompletedSection ? 'rotate-180' : ''}`} />
                     Completed ({completedTasks.length})
                   </button>
-                  {showCompletedSection && !hideCompleted && (
+                  {showCompletedSection && (
                     <div className="space-y-2 mt-2">
                       {completedTasks.slice(0, 5).map((task) => (
                         <Card key={task.id} className="p-3 border-l-4 border-l-muted opacity-60">
