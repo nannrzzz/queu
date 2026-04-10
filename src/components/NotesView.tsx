@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Copy, Check, Edit, Trash2, ChevronDown, ChevronRight, FileText, Zap, X } from 'lucide-react';
+import { Plus, Copy, Check, Edit, Trash2, ChevronDown, ChevronRight, FileText, Zap, X, Pin, PinOff } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -20,6 +20,7 @@ interface Note {
   content: string;
   created_at: string;
   updated_at: string;
+  is_pinned?: boolean;
 }
 
 // ─── Quick Copy Card ─────────────────────────────────────────────────────────
@@ -28,10 +29,12 @@ function QuickCopyCard({
   note,
   onEdit,
   onDelete,
+  onTogglePin,
 }: {
   note: Note;
   onEdit: (note: Note) => void;
   onDelete: (id: string) => void;
+  onTogglePin: (id: string, pinned: boolean) => void;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -42,9 +45,10 @@ function QuickCopyCard({
   };
 
   return (
-    <Card className="p-4 bg-card group">
+    <Card className={`p-4 bg-card group ${note.is_pinned ? 'ring-1 ring-primary/30' : ''}`}>
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-2 flex-1 min-w-0">
+          {note.is_pinned && <Pin className="w-3 h-3 text-primary flex-shrink-0" />}
           <Zap className="w-4 h-4 text-yellow-500 flex-shrink-0" />
           <h3 className="font-medium text-foreground truncate">{note.title}</h3>
         </div>
@@ -62,6 +66,15 @@ function QuickCopyCard({
             )}
           </Button>
           <button
+            onClick={() => onTogglePin(note.id, !note.is_pinned)}
+            className={`p-1.5 rounded transition-colors opacity-0 group-hover:opacity-100 ${
+              note.is_pinned ? 'text-primary hover:bg-primary/10' : 'text-muted-foreground/40 hover:text-primary hover:bg-primary/10'
+            }`}
+            title={note.is_pinned ? 'Unpin' : 'Pin to top'}
+          >
+            {note.is_pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+          </button>
+          <button
             onClick={() => onEdit(note)}
             className="p-1.5 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted transition-colors opacity-0 group-hover:opacity-100"
             title="Edit"
@@ -70,7 +83,7 @@ function QuickCopyCard({
           </button>
           <button
             onClick={() => onDelete(note.id)}
-            className="p-1.5 rounded text-muted-foreground/40 hover:text-red-500 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100"
+            className="p-1.5 rounded text-muted-foreground/40 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors opacity-0 group-hover:opacity-100"
             title="Delete"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -301,6 +314,8 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
   const [defaultType, setDefaultType] = useState<NoteType>('note');
   const [confirmDelete, setConfirmDelete] = useState<Note | null>(null);
 
+  const pinnedQuickCopies = notes.filter((n) => n.type === 'quick-copy' && n.is_pinned);
+  const unpinnedQuickCopies = notes.filter((n) => n.type === 'quick-copy' && !n.is_pinned);
   const quickCopies = notes.filter((n) => n.type === 'quick-copy');
   const regularNotes = notes.filter((n) => n.type === 'note');
 
@@ -338,6 +353,16 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
     if (error) { toast.error('Failed to delete'); return; }
     toast.success('Deleted');
     await load();
+  };
+
+  const togglePin = async (id: string, pinned: boolean) => {
+    setNotes((prev) => prev.map((n) => n.id === id ? { ...n, is_pinned: pinned } : n));
+    const { error } = await supabase.from('notes').update({ is_pinned: pinned }).eq('id', id);
+    if (error) {
+      // revert
+      setNotes((prev) => prev.map((n) => n.id === id ? { ...n, is_pinned: !pinned } : n));
+      toast.error('Failed to pin note');
+    }
   };
 
   const openCreate = (type: NoteType) => {
@@ -392,22 +417,33 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
         </div>
       )}
 
+      {/* Pinned Quick Copies */}
+      {pinnedQuickCopies.length > 0 && (
+        <div className="mb-6">
+          <div className="flex items-center gap-2 mb-3">
+            <Pin className="w-4 h-4 text-primary" />
+            <h2 className="text-sm font-semibold text-foreground/80 uppercase tracking-wide">Pinned</h2>
+            <span className="text-xs text-muted-foreground/60 bg-muted px-2 py-0.5 rounded-full">{pinnedQuickCopies.length}</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {pinnedQuickCopies.map((note) => (
+              <QuickCopyCard key={note.id} note={note} onEdit={handleEdit} onDelete={handleDelete} onTogglePin={togglePin} />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Quick Copies section */}
       {quickCopies.length > 0 && (
         <div className="mb-8">
           <div className="flex items-center gap-2 mb-4">
             <Zap className="w-4 h-4 text-yellow-500" />
             <h2 className="text-sm font-semibold text-foreground/80 uppercase tracking-wide">Quick Copy</h2>
-            <span className="text-xs text-muted-foreground/60 bg-muted px-2 py-0.5 rounded-full">{quickCopies.length}</span>
+            <span className="text-xs text-muted-foreground/60 bg-muted px-2 py-0.5 rounded-full">{unpinnedQuickCopies.length}</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {quickCopies.map((note) => (
-              <QuickCopyCard
-                key={note.id}
-                note={note}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-              />
+            {unpinnedQuickCopies.map((note) => (
+              <QuickCopyCard key={note.id} note={note} onEdit={handleEdit} onDelete={handleDelete} onTogglePin={togglePin} />
             ))}
           </div>
         </div>

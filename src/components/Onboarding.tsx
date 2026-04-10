@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Textarea } from './ui/textarea';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
+import { injectSampleData } from '@/lib/sampleData';
 import type { Workspace } from '@/store/types';
 
 const colorOptions = [
@@ -55,6 +56,8 @@ export function Onboarding() {
         user.id
       );
       setCurrentWorkspace(ws.id);
+      // Best-effort sample data — doesn't block onboarding
+      void injectSampleData(user.id, ws.id);
     } catch (err) {
       setError('Failed to create workspace. Please try again.');
       console.error('[Onboarding]', err);

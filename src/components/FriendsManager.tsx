@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical, NotebookPen } from 'lucide-react';
+import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical, NotebookPen, Calendar, ChevronDown, ChevronUp } from 'lucide-react';
+import { useMeetingStore } from '@/store/useMeetingStore';
 import { Textarea } from './ui/textarea';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -73,6 +74,8 @@ export function FriendsManager() {
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const { meetings } = useMeetingStore();
+  const [expandedMeetingHistoryId, setExpandedMeetingHistoryId] = useState<string | null>(null);
 
   const [members, setMembers] = useState<Member[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -448,6 +451,45 @@ export function FriendsManager() {
                   <div className="text-xs text-muted-foreground pt-2 border-t">
                     Joined {formatJoinedDate(member.joined_at)}
                   </div>
+
+                  {/* Meeting history */}
+                  {(() => {
+                    const sharedMeetings = meetings.filter((m) =>
+                      m.attendees.some((a) => a.name.toLowerCase() === member.name.toLowerCase()) ||
+                      (member.email && m.attendees.some((a) =>
+                        'email' in a && (a as {email?: string}).email?.toLowerCase() === member.email.toLowerCase()
+                      ))
+                    ).sort((a, b) => new Date(b.rawStart ?? 0).getTime() - new Date(a.rawStart ?? 0).getTime());
+
+                    if (sharedMeetings.length === 0) return null;
+                    const isOpen = expandedMeetingHistoryId === member.id;
+
+                    return (
+                      <div className="pt-2 border-t">
+                        <button
+                          className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors w-full"
+                          onClick={() => setExpandedMeetingHistoryId(isOpen ? null : member.id)}
+                        >
+                          <Calendar className="w-3 h-3" />
+                          {sharedMeetings.length} shared meeting{sharedMeetings.length !== 1 ? 's' : ''}
+                          {isOpen ? <ChevronUp className="w-3 h-3 ml-auto" /> : <ChevronDown className="w-3 h-3 ml-auto" />}
+                        </button>
+                        {isOpen && (
+                          <div className="mt-2 space-y-1.5 pl-2 border-l-2 border-border">
+                            {sharedMeetings.slice(0, 5).map((m) => (
+                              <div key={m.id} className="text-xs text-muted-foreground">
+                                <span className="font-medium text-foreground">{m.title}</span>
+                                <span className="ml-1 text-muted-foreground/60">{m.date}</span>
+                              </div>
+                            ))}
+                            {sharedMeetings.length > 5 && (
+                              <p className="text-[10px] text-muted-foreground/50">+{sharedMeetings.length - 5} more</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </Card>
             ))}

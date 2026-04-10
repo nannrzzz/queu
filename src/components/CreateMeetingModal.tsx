@@ -20,6 +20,7 @@ interface CreateMeetingModalProps {
   open: boolean;
   onClose: () => void;
   onCreated?: (meetingId: string) => void;
+  prefill?: { date?: string; time?: string; duration?: number };
 }
 
 const DURATION_OPTIONS = [
@@ -39,15 +40,15 @@ const RECURRENCE_OPTIONS = [
   { label: 'Monthly', value: 'monthly' },
 ];
 
-export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingModalProps) {
+export function CreateMeetingModal({ open, onClose, onCreated, prefill }: CreateMeetingModalProps) {
   const { getToken } = useAuth();
   const { user } = useUserStore();
   const { currentWorkspaceId } = useWorkspaceStore();
 
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [time, setTime] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState(60);
+  const [date, setDate] = useState(() => prefill?.date ?? new Date().toISOString().slice(0, 10));
+  const [time, setTime] = useState(() => prefill?.time ?? '');
+  const [durationMinutes, setDurationMinutes] = useState(() => prefill?.duration ?? 60);
   const [description, setDescription] = useState('');
   const [attendeeEmail, setAttendeeEmail] = useState('');
   const [attendeeName, setAttendeeName] = useState('');
@@ -59,8 +60,8 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
 
   const reset = () => {
     setTitle('');
-    setDate(new Date().toISOString().slice(0, 10));
-    setTime('');
+    setDate(prefill?.date ?? new Date().toISOString().slice(0, 10));
+    setTime(prefill?.time ?? '');
     setDurationMinutes(60);
     setDescription('');
     setAttendeeEmail('');

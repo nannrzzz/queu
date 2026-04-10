@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat, X } from 'lucide-react';
+import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat, X, Star } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -66,8 +66,9 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
-  const { confettiOnComplete } = usePreferencesStore();
+  const { confettiOnComplete, pinnedTaskIds, pinTask, unpinTask } = usePreferencesStore();
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
+  const [inlineDateTaskId, setInlineDateTaskId] = useState<string | null>(null);
   const [completedPulse, setCompletedPulse] = useState<string | null>(null);
 
   // ─── Pre-meeting nudge ──────────────────────────────────────────────────────
@@ -467,10 +468,18 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                 </button>
               </div>
             )}
-            {visibleTasks.slice(0, 8).map((task) => (
+            {[...visibleTasks].sort((a, b) => {
+              const aP = pinnedTaskIds.includes(a.id) ? 0 : 1;
+              const bP = pinnedTaskIds.includes(b.id) ? 0 : 1;
+              return aP - bP;
+            }).slice(0, 8).map((task) => {
+              const isPinnedTask = pinnedTaskIds.includes(task.id);
+              return (
               <Card
                 key={task.id}
-                className={`p-4 border-l-4 ${getPriorityColor(task.priority)} transition-all duration-200 hover:shadow-sm`}
+                className={`p-4 border-l-4 ${getPriorityColor(task.priority)} transition-all duration-200 hover:shadow-sm group ${
+                  isPinnedTask ? 'ring-1 ring-primary/20' : ''
+                }`}
               >
                 <div className="flex items-start gap-3">
                   <div className="relative mt-1">
@@ -483,18 +492,31 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                       <span className="absolute inset-0 rounded-sm animate-ping bg-green-400/40 pointer-events-none" />
                     )}
                   </div>
-                  <div className="flex-1">
-                    <h4
-                      className={`font-medium mb-1 flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'}`}
-                      onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
-                    >
-                      {task.title}
-                      {task.description && (
-                        expandedTaskId === task.id
-                          ? <ChevronUp className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
-                          : <ChevronDown className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
-                      )}
-                    </h4>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start gap-1 mb-1">
+                      <h4
+                        className={`font-medium flex items-center gap-1 cursor-pointer flex-1 min-w-0 ${task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'}`}
+                        onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
+                      >
+                        {isPinnedTask && <Star className="w-3 h-3 text-amber-400 flex-shrink-0 fill-amber-400" />}
+                        <span className="truncate">{task.title}</span>
+                        {task.description && (
+                          expandedTaskId === task.id
+                            ? <ChevronUp className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
+                            : <ChevronDown className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
+                        )}
+                      </h4>
+                      {/* Pin button — visible on hover */}
+                      <button
+                        onClick={() => isPinnedTask ? unpinTask(task.id) : pinTask(task.id)}
+                        className={`p-0.5 rounded flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ${
+                          isPinnedTask ? 'text-amber-400' : 'text-muted-foreground/30 hover:text-amber-400'
+                        }`}
+                        title={isPinnedTask ? 'Unpin' : 'Pin to top'}
+                      >
+                        <Star className={`w-3.5 h-3.5 ${isPinnedTask ? 'fill-amber-400' : ''}`} />
+                      </button>
+                    </div>
                     {expandedTaskId === task.id && task.description && (
                       <p className="text-sm text-muted-foreground mb-2 whitespace-pre-wrap">{task.description}</p>
                     )}
@@ -503,12 +525,31 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                         <User className="w-3 h-3" />
                         <span>{task.assignedBy.name}</span>
                       </div>
-                      <div className={`flex items-center gap-1 ${isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-red-500' : ''}`}>
-                        {isOverdue(task.dueDate) && task.status !== 'completed'
-                          ? <AlertCircle className="w-3 h-3" />
-                          : <Clock className="w-3 h-3" />}
-                        <span>{isoToDisplayLabel(task.dueDate)}</span>
-                      </div>
+                      {/* Inline date edit */}
+                      {inlineDateTaskId === task.id ? (
+                        <div className="flex-1" onClick={(e) => e.stopPropagation()}>
+                          <HorizonPicker
+                            value={task.dueDate}
+                            onChange={(newDate) => {
+                              void updateTask(task.id, { dueDate: newDate }, user.id);
+                              setInlineDateTaskId(null);
+                            }}
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          className={`flex items-center gap-1 hover:text-primary transition-colors ${
+                            isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-red-500' : ''
+                          }`}
+                          onClick={() => setInlineDateTaskId(task.id)}
+                          title="Click to change due date"
+                        >
+                          {isOverdue(task.dueDate) && task.status !== 'completed'
+                            ? <AlertCircle className="w-3 h-3" />
+                            : <Clock className="w-3 h-3" />}
+                          <span>{isoToDisplayLabel(task.dueDate)}</span>
+                        </button>
+                      )}
                       {task.category && (
                         <Badge variant="outline" className="text-xs">{task.category}</Badge>
                       )}
@@ -525,7 +566,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                   </div>
                 </div>
               </Card>
-            ))}
+            );})}
             {visibleTasks.length > 8 && (
               <p className="text-xs text-muted-foreground/60 text-center">
                 +{visibleTasks.length - 8} more — go to All Tasks

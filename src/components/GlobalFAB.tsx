@@ -23,10 +23,17 @@ export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated }: GlobalF
   const [open, setOpen] = useState(false);
   const [meetingModalOpen, setMeetingModalOpen] = useState(false);
   const [taskFormOpen, setTaskFormOpen] = useState(false);
+  const [meetingPrefill, setMeetingPrefill] = useState<{ date?: string; time?: string; duration?: number } | null>(null);
 
   // Allow other components to trigger the meeting modal via custom event
+  // Supports optional prefill detail from CalendarView slot selection
   useEffect(() => {
-    const handler = () => setMeetingModalOpen(true);
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ date?: string; time?: string; duration?: number } | undefined>).detail;
+      if (detail?.date || detail?.time) setMeetingPrefill(detail ?? null);
+      else setMeetingPrefill(null);
+      setMeetingModalOpen(true);
+    };
     window.addEventListener('open-create-meeting', handler);
     return () => window.removeEventListener('open-create-meeting', handler);
   }, []);
@@ -79,8 +86,9 @@ export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated }: GlobalF
 
       <CreateMeetingModal
         open={meetingModalOpen}
-        onClose={() => setMeetingModalOpen(false)}
-        onCreated={(id) => { setMeetingModalOpen(false); onMeetingCreated?.(id); }}
+        prefill={meetingPrefill ?? undefined}
+        onClose={() => { setMeetingModalOpen(false); setMeetingPrefill(null); }}
+        onCreated={(id) => { setMeetingModalOpen(false); setMeetingPrefill(null); onMeetingCreated?.(id); }}
       />
 
     <TaskFormDialog

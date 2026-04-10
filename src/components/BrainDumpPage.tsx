@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   Zap, CheckSquare, StickyNote, ChevronDown, ChevronUp,
-  Loader2, Check, Trash2, Edit2, ListChecks,
+  Loader2, Check, Trash2, Edit2, ListChecks, Link2,
 } from 'lucide-react';
+import { useMeetingStore } from '@/store/useMeetingStore';
+import { supabase } from '@/lib/supabase';
 import { supabase } from '@/lib/supabase';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -83,6 +85,23 @@ export function BrainDumpPage() {
     } finally {
       setCommittingIds((s) => { const n = new Set(s); n.delete(itemId); return n; });
     }
+  };
+
+  const handleLinkToMeeting = async (itemId: string, meetingId: string, meetingTitle: string) => {
+    // Save as a pre-meeting note in the notes table
+    const item = sessions.flatMap((s) => s.brain_dump_items).find((i) => i.id === itemId);
+    if (!item) return;
+    const { error } = await supabase.from('notes').insert({
+      user_id: user.id,
+      workspace_id: currentWorkspace()?.id ?? 'default',
+      meeting_id: meetingId,
+      type: 'note',
+      title: item.title || 'Brain Dump Note',
+      content: item.description || item.title || '',
+    });
+    if (error) { toast.error('Failed to link to meeting'); return; }
+    await deleteItem(itemId);
+    toast.success(`Linked to "${meetingTitle}" as a pre-meeting note`);
   };
 
   const handleCommitAll = async () => {
@@ -220,6 +239,7 @@ export function BrainDumpPage() {
                             onDelete={() => void handleDelete(item.id)}
                             onUpdate={(updates) => void updateItem(item.id, updates)}
                             onEditDone={() => setEditingId(null)}
+                            onLinkToMeeting={(meetingId, meetingTitle) => void handleLinkToMeeting(item.id, meetingId, meetingTitle)}
                           />
                         </div>
                       </div>
@@ -259,6 +279,7 @@ export function BrainDumpPage() {
                             onDelete={() => void handleDelete(item.id)}
                             onUpdate={(updates) => void updateItem(item.id, updates)}
                             onEditDone={() => setEditingId(null)}
+                            onLinkToMeeting={(meetingId, meetingTitle) => void handleLinkToMeeting(item.id, meetingId, meetingTitle)}
                           />
                         </div>
                       </div>
@@ -289,15 +310,19 @@ interface ItemCardProps {
   onCommit: () => void;
   onDelete: () => void;
   onUpdate: (updates: Partial<BrainDumpItem>) => void;
+  onLinkToMeeting?: (meetingId: string, meetingTitle: string) => void;
 }
 
 function BrainDumpItemCard({
   item, workspaces, defaultWorkspaceId, isCommitting,
-  isEditing, onEdit, onEditDone, onCommit, onDelete, onUpdate,
+  isEditing, onEdit, onEditDone, onCommit, onDelete, onUpdate, onLinkToMeeting,
 }: ItemCardProps) {
   const [localTitle, setLocalTitle] = useState(item.title);
   const [localDesc, setLocalDesc] = useState(item.description ?? '');
   const [categories, setCategories] = useState<Category[]>([]);
+  const [showLinkMenu, setShowLinkMenu] = useState(false);
+  const { meetings } = useMeetingStore();
+  const upcomingMeetings = meetings.filter((m) => !m.isPast).slice(0, 8);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -473,6 +498,33 @@ function BrainDumpItemCard({
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
+            <div className="relative">
+              <button
+                onClick={() => setShowLinkMenu((v) => !v)}
+                className="p-1.5 rounded text-muted-foreground/60 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                title="Link to a meeting as a pre-meeting note"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+              </button>
+              {showLinkMenu && (
+                <div className="absolute right-0 bottom-8 bg-popover border border-border rounded-lg shadow-lg p-2 w-56 z-50">
+                  <p className="text-[10px] font-semibold text-muted-foreground uppercase px-2 mb-1">Link to upcoming meeting</p>
+                  {upcomingMeetings.length === 0 && (
+                    <p className="text-xs text-muted-foreground/60 px-2 py-1">No upcoming meetings</p>
+                  )}
+                  {upcomingMeetings.map((m) => (
+                    <button
+                      key={m.id}
+                      className="w-full text-left px-2 py-1.5 rounded hover:bg-muted text-xs text-foreground transition-colors"
+                      onClick={() => { onLinkToMeeting?.(m.id, m.title); setShowLinkMenu(false); }}
+                    >
+                      <span className="font-medium">{m.title}</span>
+                      <span className="text-muted-foreground/60 ml-1">{m.date}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <Button
               size="sm"
               className="h-7 px-3 text-xs ml-1"
