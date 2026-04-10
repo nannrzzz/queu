@@ -20,6 +20,7 @@ interface DbMeeting {
   zoom_join_url: string | null;
   recurrence: string | null;
   recurrence_end_date: string | null;
+  duration_minutes: number | null;
 }
 
 interface MeetingStore {
@@ -102,6 +103,7 @@ export const useMeetingStore = create<MeetingStore>()(
           zoomJoinUrl: row.zoom_join_url ?? undefined,
           recurrence: row.recurrence ?? undefined,
           recurrenceEndDate: row.recurrence_end_date ?? undefined,
+          durationMinutes: row.duration_minutes ?? undefined,
         }));
 
         set({ meetings });

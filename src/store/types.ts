@@ -20,6 +20,7 @@ export interface Meeting {
   zoomJoinUrl?: string;
   recurrence?: string; // none | daily | weekly | biweekly | monthly
   recurrenceEndDate?: string; // ISO date
+  durationMinutes?: number;
 }
 
 export interface Task {

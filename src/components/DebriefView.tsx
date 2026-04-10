@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import {
-  ArrowLeft, Copy, Check, Edit2, Plus, X, Sparkles, FileText, LayoutList, Send, Loader2,
+  ArrowLeft, Copy, Check, CheckSquare, Edit2, Plus, X, Sparkles, FileText, LayoutList, Send, Loader2,
 } from "lucide-react";
 import { useMeetingStore } from "../store/useMeetingStore";
 import { useTaskStore } from "../store/useTaskStore";
@@ -253,6 +253,21 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
       ),
     };
     await saveDebrief(updated);
+  }
+
+  async function sendAllActionsToTasks() {
+    if (!debrief) return;
+    const pending = debrief.actionItems.filter((a) => a.status !== 'task');
+    if (!pending.length) { toast('All action items already sent to tasks'); return; }
+    await Promise.all(pending.map((a) =>
+      addTask(
+        { title: a.text, assignedBy: { name: user.name, avatar: user.avatar }, dueDate: '', priority: 'medium', status: 'not-started', meetingId, workspaceId },
+        user.id, workspaceId
+      )
+    ));
+    const updated = { ...debrief, actionItems: debrief.actionItems.map((a) => ({ ...a, status: 'task' as const })) };
+    await saveDebrief(updated);
+    toast.success(`${pending.length} action item${pending.length !== 1 ? 's' : ''} sent to Tasks`);
   }
 
   // ─── Task creation dialog ────────────────────────────────────────────────────
@@ -635,6 +650,16 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                       .join("\n")
                   }
                 />
+                {debrief.actionItems.some((a) => a.status !== 'task') && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs text-emerald-600 hover:text-emerald-500 hover:bg-emerald-500/10"
+                    onClick={() => void sendAllActionsToTasks()}
+                  >
+                    <CheckSquare className="w-3.5 h-3.5 mr-1" />Send all to Tasks
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => setShowAddActionModal(true)}>
                   <Plus className="w-4 h-4 mr-1" /> Add
                 </Button>

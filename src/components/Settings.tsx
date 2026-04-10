@@ -142,13 +142,35 @@ function ProfileTab() {
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Work style / How I communicate</label>
+            <label className="text-sm font-medium mb-1.5 block">Work style / How I communicate</label>
+            <p className="text-xs text-muted-foreground mb-2">
+              The AI uses this to match your tone and give better answers. Be direct — describe how you think and communicate.
+            </p>
             <Textarea
               rows={3}
-              placeholder="e.g. Direct communicator. Prefer data before opinions. Give me context before asking for decisions."
+              placeholder={'Examples:\n• "Direct. Give me the bottom line first, details after."\n• "I\'m a COO — I think in systems and tradeoffs."\n• "Skip the preamble. Just tell me what to do next."'}
               value={workStyle}
               onChange={(e) => setWorkStyle(e.target.value)}
             />
+            {!workStyle && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[
+                  'Direct communicator',
+                  'Prefer data over opinions',
+                  'Think in systems',
+                  'Brief answers only',
+                  'Context before decisions',
+                ].map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    onClick={() => setWorkStyle((prev) => prev ? `${prev}. ${suggestion}` : suggestion)}
+                    className="text-[10px] px-2 py-1 rounded-full border border-border text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+                  >
+                    + {suggestion}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <Button onClick={handleSave} disabled={!displayName.trim()}>
             <Save className="w-4 h-4 mr-2" />

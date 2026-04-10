@@ -15,11 +15,21 @@ interface ProjectAIChatbotProps {
   context?: ChatContext;
 }
 
-const QUICK_ACTIONS = [
+const BASE_QUICK_ACTIONS = [
   { label: 'Next Action Items', prompt: 'What are my most important action items right now?' },
   { label: 'Summarize Tasks', prompt: 'Give me a quick summary of current task status across the team.' },
   { label: 'What am I missing?', prompt: 'Based on current tasks and meetings, what important things might I be missing or forgetting?' },
 ];
+
+function getQuickActions(projectName?: string) {
+  if (!projectName) return BASE_QUICK_ACTIONS;
+  return [
+    ...BASE_QUICK_ACTIONS,
+    { label: `Blockers on ${projectName}`, prompt: `What tasks or issues are blocking progress on ${projectName}?` },
+    { label: `Who's overdue on ${projectName}?`, prompt: `Which team members have overdue tasks on ${projectName}? What should happen next?` },
+    { label: `${projectName} status`, prompt: `Give me a concise status update on ${projectName} — what's done, what's in progress, and what's at risk?` },
+  ];
+}
 
 export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const { user } = useUserStore();
@@ -188,7 +198,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       {/* Quick actions */}
       <div className="px-4 py-2">
         <div className="flex gap-2 overflow-x-auto pb-2 max-w-3xl mx-auto">
-          {QUICK_ACTIONS.map((action) => (
+          {getQuickActions(context?.project ?? activeWorkspace?.name).map((action) => (
             <Button
               key={action.label}
               variant="outline"

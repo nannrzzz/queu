@@ -28,6 +28,8 @@ export function BrainDumpPage() {
   const [committingAll, setCommittingAll] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // Track locally-saved items so they show greyed-out with Undo instead of vanishing
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -79,12 +81,19 @@ export function BrainDumpPage() {
     setCommittingIds((s) => new Set(s).add(itemId));
     try {
       await commitItem(itemId, user.id);
-      toast.success('Saved!');
+      // Mark as saved locally (stays visible but greyed)
+      setSavedIds((s) => new Set(s).add(itemId));
     } catch {
       toast.error('Failed to save item');
     } finally {
       setCommittingIds((s) => { const n = new Set(s); n.delete(itemId); return n; });
     }
+  };
+
+  const handleUndo = async (itemId: string) => {
+    await deleteItem(itemId);
+    setSavedIds((s) => { const n = new Set(s); n.delete(itemId); return n; });
+    toast('Item restored to inbox');
   };
 
   const handleLinkToMeeting = async (itemId: string, meetingId: string, meetingTitle: string) => {
@@ -187,8 +196,10 @@ export function BrainDumpPage() {
       {/* Sessions */}
       <div className="space-y-8">
         {sessions.map((session) => {
+          // Show pending items + locally-saved items (greyed) together
           const pending = session.brain_dump_items.filter((i) => !i.committed);
-          if (!pending.length) return null;
+          const recentlySaved = session.brain_dump_items.filter((i) => i.committed && savedIds.has(i.id));
+          if (!pending.length && !recentlySaved.length) return null;
 
           const transcriptExpanded = expandedTranscripts.has(session.id);
           const tasks = pending.filter((i) => i.type === 'task');
@@ -234,9 +245,11 @@ export function BrainDumpPage() {
                             defaultWorkspaceId={currentWorkspace()?.id ?? ''}
                             isCommitting={committingIds.has(item.id)}
                             isEditing={editingId === item.id}
+                            isSaved={savedIds.has(item.id)}
                             onEdit={() => setEditingId(editingId === item.id ? null : item.id)}
                             onCommit={() => void handleCommit(item.id)}
                             onDelete={() => void handleDelete(item.id)}
+                            onUndo={() => void handleUndo(item.id)}
                             onUpdate={(updates) => void updateItem(item.id, updates)}
                             onEditDone={() => setEditingId(null)}
                             onLinkToMeeting={(meetingId, meetingTitle) => void handleLinkToMeeting(item.id, meetingId, meetingTitle)}
@@ -274,9 +287,11 @@ export function BrainDumpPage() {
                             defaultWorkspaceId={currentWorkspace()?.id ?? ''}
                             isCommitting={committingIds.has(item.id)}
                             isEditing={editingId === item.id}
+                            isSaved={savedIds.has(item.id)}
                             onEdit={() => setEditingId(editingId === item.id ? null : item.id)}
                             onCommit={() => void handleCommit(item.id)}
                             onDelete={() => void handleDelete(item.id)}
+                            onUndo={() => void handleUndo(item.id)}
                             onUpdate={(updates) => void updateItem(item.id, updates)}
                             onEditDone={() => setEditingId(null)}
                             onLinkToMeeting={(meetingId, meetingTitle) => void handleLinkToMeeting(item.id, meetingId, meetingTitle)}
@@ -285,6 +300,30 @@ export function BrainDumpPage() {
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* Recently saved items (greyed out with Undo) */}
+              {recentlySaved.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-border/50">
+                  <p className="text-[10px] font-semibold text-muted-foreground uppercase">Just saved</p>
+                  {recentlySaved.map((item) => (
+                    <BrainDumpItemCard
+                      key={item.id}
+                      item={item}
+                      workspaces={workspaces}
+                      defaultWorkspaceId={currentWorkspace()?.id ?? ''}
+                      isCommitting={false}
+                      isEditing={false}
+                      isSaved
+                      onEdit={() => {}}
+                      onEditDone={() => {}}
+                      onCommit={() => {}}
+                      onDelete={() => void handleDelete(item.id)}
+                      onUndo={() => void handleUndo(item.id)}
+                      onUpdate={() => {}}
+                    />
+                  ))}
                 </div>
               )}
             </div>
@@ -305,17 +344,19 @@ interface ItemCardProps {
   defaultWorkspaceId: string;
   isCommitting: boolean;
   isEditing: boolean;
+  isSaved?: boolean;
   onEdit: () => void;
   onEditDone: () => void;
   onCommit: () => void;
   onDelete: () => void;
+  onUndo?: () => void;
   onUpdate: (updates: Partial<BrainDumpItem>) => void;
   onLinkToMeeting?: (meetingId: string, meetingTitle: string) => void;
 }
 
 function BrainDumpItemCard({
   item, workspaces, defaultWorkspaceId, isCommitting,
-  isEditing, onEdit, onEditDone, onCommit, onDelete, onUpdate, onLinkToMeeting,
+  isEditing, isSaved, onEdit, onEditDone, onCommit, onDelete, onUndo, onUpdate, onLinkToMeeting,
 }: ItemCardProps) {
   const [localTitle, setLocalTitle] = useState(item.title);
   const [localDesc, setLocalDesc] = useState(item.description ?? '');
@@ -342,7 +383,11 @@ function BrainDumpItemCard({
   };
 
   return (
-    <Card className={`p-4 border-l-4 ${item.type === 'task' ? 'border-l-primary' : 'border-l-blue-400'}`}>
+    <Card className={`p-4 border-l-4 transition-opacity ${
+      isSaved
+        ? 'border-l-emerald-500 opacity-50'
+        : item.type === 'task' ? 'border-l-primary' : 'border-l-blue-400'
+    }`}>
       {isEditing ? (
         <div className="space-y-3">
           {/* Type toggle */}
@@ -525,17 +570,31 @@ function BrainDumpItemCard({
                 </div>
               )}
             </div>
-            <Button
-              size="sm"
-              className="h-7 px-3 text-xs ml-1"
-              onClick={onCommit}
-              disabled={isCommitting}
-            >
-              {isCommitting
-                ? <Loader2 className="w-3 h-3 animate-spin" />
-                : <><Check className="w-3 h-3 mr-1" />Save</>
-              }
-            </Button>
+            {isSaved ? (
+              <div className="flex items-center gap-1.5 ml-1">
+                <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium">
+                  <Check className="w-3 h-3" />Saved
+                </span>
+                <button
+                  onClick={onUndo}
+                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
+                >
+                  Undo
+                </button>
+              </div>
+            ) : (
+              <Button
+                size="sm"
+                className="h-7 px-3 text-xs ml-1"
+                onClick={onCommit}
+                disabled={isCommitting}
+              >
+                {isCommitting
+                  ? <Loader2 className="w-3 h-3 animate-spin" />
+                  : <><Check className="w-3 h-3 mr-1" />Save</>
+                }
+              </Button>
+            )}
           </div>
         </div>
       )}

@@ -20,6 +20,41 @@ import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import type { Task } from '@/store/types';
 
+// ─── Attendee Avatar with popover ─────────────────────────────────────────────
+function AttendeeAvatar({ attendee, allTasks }: { attendee: { id: string; name: string; avatar: string }; allTasks: Task[] }) {
+  const [open, setOpen] = useState(false);
+  const openTasks = allTasks.filter(
+    (t) => t.status !== 'completed' &&
+      (t.assignee?.name?.toLowerCase() === attendee.name.toLowerCase() ||
+       t.assignedBy?.name?.toLowerCase() === attendee.name.toLowerCase())
+  ).slice(0, 4);
+
+  return (
+    <div className="relative" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <Avatar className="w-6 h-6 border-2 border-card cursor-pointer">
+        <AvatarImage src={attendee.avatar} alt={attendee.name} />
+        <AvatarFallback className="text-[9px]">{attendee.name[0]}</AvatarFallback>
+      </Avatar>
+      {open && (
+        <div className="absolute bottom-8 left-0 z-50 w-48 bg-popover border border-border rounded-lg shadow-lg p-3 pointer-events-none">
+          <p className="text-xs font-semibold text-foreground mb-1">{attendee.name}</p>
+          {openTasks.length === 0 ? (
+            <p className="text-[10px] text-muted-foreground/60">No open tasks</p>
+          ) : (
+            <div className="space-y-1">
+              <p className="text-[10px] font-medium text-muted-foreground uppercase">Open tasks</p>
+              {openTasks.map((t) => (
+                <p key={t.id} className="text-[10px] text-foreground/80 truncate">• {t.title}</p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+import type { Task } from '@/store/types';
+
 interface HomeFeedProps {
   onMeetingSelect: (meetingId: string) => void;
 }
@@ -407,15 +442,25 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                       >
                         {meeting.project}
                       </Badge>
+                      {meeting.durationMinutes && (
+                        <Badge variant="outline" className="text-xs text-muted-foreground border-muted-foreground/30">
+                          {meeting.durationMinutes < 60
+                            ? `${meeting.durationMinutes} min`
+                            : meeting.durationMinutes % 60 === 0
+                            ? `${meeting.durationMinutes / 60} hr`
+                            : `${Math.floor(meeting.durationMinutes / 60)}h ${meeting.durationMinutes % 60}m`}
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <Users className="w-4 h-4 text-muted-foreground" />
                       <div className="flex -space-x-2">
                         {meeting.attendees.map((a) => (
-                          <Avatar key={a.id} className="w-6 h-6 border-2 border-card">
-                            <AvatarImage src={a.avatar} alt={a.name} />
-                            <AvatarFallback>{a.name[0]}</AvatarFallback>
-                          </Avatar>
+                          <AttendeeAvatar
+                            key={a.id}
+                            attendee={a}
+                            allTasks={tasks}
+                          />
                         ))}
                         {meeting.additionalAttendees && (
                           <div className="w-6 h-6 bg-muted/70 border-2 border-card rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">

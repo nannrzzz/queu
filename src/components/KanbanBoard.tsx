@@ -266,7 +266,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
                 {col.label}
               </span>
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold opacity-60">{colTasks.length}</span>
+                <span className="text-xs font-bold bg-black/10 dark:bg-white/10 px-1.5 py-0.5 rounded-full min-w-[20px] text-center">{colTasks.length}</span>
                 <button
                   onClick={() => setAddingStatus(col.id as Task['status'])}
                   className="w-4 h-4 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-black/10 transition-all"

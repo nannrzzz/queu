@@ -1,4 +1,5 @@
 import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2, CalendarDays } from 'lucide-react';
+import { useMeetingStore } from '@/store/useMeetingStore';
 import { useClerk } from '@clerk/clerk-react';
 import { Button } from './ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -47,6 +48,10 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
   const { tasks } = useTaskStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+
+  const { meetings } = useMeetingStore();
+  const todayDateStr = new Date().toISOString().slice(0, 10);
+  const todayMeetingCount = meetings.filter((m) => m.rawStart && m.rawStart.slice(0, 10) === todayDateStr).length;
 
   const urgentCount = tasks.filter((t) => {
     if (t.status === 'completed') return false;
@@ -106,6 +111,13 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
                     isActive ? 'bg-primary/20 text-primary' : 'bg-destructive/15 text-destructive'
                   }`}>
                     {urgentCount}
+                  </span>
+                )}
+                {item.id === 'calendar' && todayMeetingCount > 0 && (
+                  <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${
+                    isActive ? 'bg-primary/20 text-primary' : 'bg-blue-500/15 text-blue-500'
+                  }`}>
+                    {todayMeetingCount}
                   </span>
                 )}
               </Button>

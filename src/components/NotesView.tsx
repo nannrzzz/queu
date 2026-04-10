@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Copy, Check, Edit, Trash2, ChevronDown, ChevronRight, FileText, Zap, X, Pin, PinOff } from 'lucide-react';
+import { Plus, Copy, Check, Edit, Trash2, ChevronDown, ChevronRight, FileText, Zap, X, Pin, PinOff, Search } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -314,10 +314,15 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
   const [defaultType, setDefaultType] = useState<NoteType>('note');
   const [confirmDelete, setConfirmDelete] = useState<Note | null>(null);
 
-  const pinnedQuickCopies = notes.filter((n) => n.type === 'quick-copy' && n.is_pinned);
-  const unpinnedQuickCopies = notes.filter((n) => n.type === 'quick-copy' && !n.is_pinned);
-  const quickCopies = notes.filter((n) => n.type === 'quick-copy');
-  const regularNotes = notes.filter((n) => n.type === 'note');
+  const [searchQuery, setSearchQuery] = useState('');
+  const sq = searchQuery.toLowerCase();
+  const filteredNotes = sq
+    ? notes.filter((n) => n.title.toLowerCase().includes(sq) || n.content.toLowerCase().includes(sq))
+    : notes;
+  const pinnedQuickCopies = filteredNotes.filter((n) => n.type === 'quick-copy' && n.is_pinned);
+  const unpinnedQuickCopies = filteredNotes.filter((n) => n.type === 'quick-copy' && !n.is_pinned);
+  const quickCopies = filteredNotes.filter((n) => n.type === 'quick-copy');
+  const regularNotes = filteredNotes.filter((n) => n.type === 'note');
 
   const load = async () => {
     const { data, error } = await supabase
@@ -374,7 +379,24 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
   return (
     <div className="p-6 max-w-6xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-col gap-3 mb-8">
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
+          <input
+            type="text"
+            placeholder="Search notes and quick copies…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+          {searchQuery && (
+            <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/50 hover:text-foreground">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Notes</h1>
           <p className="text-muted-foreground text-sm mt-1">
@@ -391,6 +413,7 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
             New Note
           </Button>
         </div>
+        </div>
       </div>
 
       {isLoading && (
@@ -399,6 +422,13 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
         </div>
       )}
 
+      {!isLoading && searchQuery && filteredNotes.length === 0 && (
+        <div className="text-center py-12">
+          <Search className="w-10 h-10 text-muted-foreground/20 mx-auto mb-3" />
+          <p className="text-sm text-muted-foreground">No notes match "{searchQuery}"</p>
+          <button onClick={() => setSearchQuery('')} className="text-xs text-primary hover:underline mt-1">Clear search</button>
+        </div>
+      )}
       {!isLoading && notes.length === 0 && (
         <div className="text-center py-16">
           <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
