@@ -583,22 +583,43 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
                           )}
                         </button>
 
-                        {isOpen && slots.length > 0 && (
-                          <div className="px-3 pb-3 pt-1">
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                              {slots.map((slot) => (
-                                <button
-                                  key={slot.startMins}
-                                  onClick={() => openCreateWithSlot(dateStr, slot.timeStr)}
-                                  className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-border bg-muted/30 hover:border-primary/50 hover:bg-primary/5 transition-colors text-left"
-                                >
-                                  <Clock className="w-3 h-3 text-primary/60 flex-shrink-0" />
-                                  <span className="text-xs font-medium text-foreground">{slot.label}</span>
-                                </button>
+                        {isOpen && slots.length > 0 && (() => {
+                          // Group slots by hour
+                          const byHour = new Map<number, Slot[]>();
+                          slots.forEach((s) => {
+                            const h = Math.floor(s.startMins / 60);
+                            if (!byHour.has(h)) byHour.set(h, []);
+                            byHour.get(h)!.push(s);
+                          });
+                          return (
+                            <div className="px-3 pb-3 pt-2 space-y-2.5">
+                              {Array.from(byHour.entries()).map(([hour, hourSlots]) => (
+                                <div key={hour} className="flex items-center gap-2 flex-wrap">
+                                  {/* Hour label */}
+                                  <span className="text-xs font-semibold text-muted-foreground w-14 flex-shrink-0">
+                                    {formatTime(hour, 0)}
+                                  </span>
+                                  {/* Minute pills */}
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {hourSlots.map((slot) => {
+                                      const mins = slot.startMins % 60;
+                                      return (
+                                        <button
+                                          key={slot.startMins}
+                                          onClick={() => openCreateWithSlot(dateStr, slot.timeStr)}
+                                          className="px-2.5 py-1 rounded-full text-xs font-medium border border-border bg-muted/40 hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors"
+                                          title={slot.label}
+                                        >
+                                          :{String(mins).padStart(2, '0')}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
                               ))}
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
                       </div>
                     );
                   })}
