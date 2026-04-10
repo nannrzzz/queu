@@ -21,6 +21,7 @@ import { useMeetingStore } from '@/store/useMeetingStore';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { KanbanBoard } from './KanbanBoard';
@@ -56,7 +57,8 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
 
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
+  const defaultView = usePreferencesStore((s) => s.tasksDefaultView);
+  const [viewMode, setViewMode] = useState<'list' | 'kanban'>(defaultView);
   const [showAddTask, setShowAddTask] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | Task['status']>('all');

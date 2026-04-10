@@ -1,18 +1,23 @@
 import { useState, useEffect } from 'react';
-import { Clock, AlertCircle, ChevronLeft, ChevronRight, User, Plus } from 'lucide-react';
+import { Clock, AlertCircle, ChevronLeft, ChevronRight, User, Plus, Trash2, FolderOpen } from 'lucide-react';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { TaskFormDialog } from './TaskFormDialog';
+import { ConfirmDialog } from './ui/confirm-dialog';
 import { KANBAN_COLUMNS, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { useTaskStore } from '@/store/useTaskStore';
+import { useUserStore } from '@/store/useUserStore';
 import type { Task } from '@/store/types';
 
 interface KanbanBoardProps {
   tasks: Task[];
   onStatusChange: (taskId: string, newStatus: Task['status']) => void;
   onTaskClick?: (task: Task) => void;
+  projects?: { id: string; name: string }[];
 }
 
 // Map a KanbanColumn to the shape KanbanCard expects.
@@ -50,6 +55,7 @@ function KanbanCard({
   columns,
   onStatusChange,
   onTaskClick,
+  onDelete,
 }: {
   task: Task;
   columnIndex: number;
@@ -57,6 +63,8 @@ function KanbanCard({
   columns: DisplayColumn[];
   onStatusChange: (taskId: string, newStatus: Task['status']) => void;
   onTaskClick?: (task: Task) => void;
+  onDelete: (task: Task) => void;
+  onPriorityChange: (taskId: string, priority: Task['priority']) => void;
 }) {
   const displayDate = isoToDisplayLabel(task.dueDate);
   const overdue = isOverdue(task.dueDate);
@@ -73,26 +81,51 @@ function KanbanCard({
     onStatusChange(task.id, columns[columnIndex + 1].id);
   };
 
+  const handleDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onDelete(task);
+  };
+
+  const cyclePriority = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next: Task['priority'] = task.priority === 'low' ? 'medium' : task.priority === 'medium' ? 'high' : 'low';
+    onPriorityChange(task.id, next);
+  };
+
   const priorityDot = {
     high: 'bg-red-400',
     medium: 'bg-yellow-400',
     low: 'bg-green-400',
   }[task.priority];
 
+  const priorityLabel = { high: 'High', medium: 'Medium', low: 'Low' }[task.priority];
+
   return (
     <Card
       className="p-3 bg-card shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
       onClick={() => onTaskClick?.(task)}
     >
-      {/* Priority dot + title */}
+      {/* Priority dot (clickable to cycle) + title */}
       <div className="flex items-start gap-2 mb-2">
-        <div className={`w-2 h-2 ${priorityDot} rounded-full flex-shrink-0 mt-1.5`} />
+        <button
+          onClick={cyclePriority}
+          title={`Priority: ${priorityLabel} — click to change`}
+          className={`w-2.5 h-2.5 ${priorityDot} rounded-full flex-shrink-0 mt-1.5 hover:opacity-70 transition-opacity cursor-pointer`}
+        />
         <p className={`text-sm font-medium leading-snug flex-1 ${
           task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'
         }`}>
           {task.title}
         </p>
       </div>
+
+      {/* Project tag */}
+      {task.project && (
+        <div className="flex items-center gap-1 mb-1.5">
+          <FolderOpen className="w-3 h-3 text-primary/60" />
+          <span className="text-[10px] font-medium text-primary/70 truncate max-w-[140px]">{task.project}</span>
+        </div>
+      )}
 
       {/* Category */}
       {task.category && (
@@ -111,7 +144,7 @@ function KanbanCard({
         </div>
       )}
 
-      {/* Assignee + move controls */}
+      {/* Assignee + controls */}
       <div className="flex items-center justify-between mt-2">
         <div className="flex items-center gap-1">
           {task.assignee ? (
@@ -127,7 +160,7 @@ function KanbanCard({
           )}
         </div>
 
-        {/* Move arrows — visible on hover */}
+        {/* Controls — visible on hover */}
         <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
           {columnIndex > 0 && (
             <button
@@ -147,20 +180,31 @@ function KanbanCard({
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           )}
+          <button
+            onClick={handleDelete}
+            className="p-0.5 rounded hover:bg-destructive/10 text-muted-foreground/40 hover:text-destructive transition-colors"
+            title="Delete task"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     </Card>
   );
 }
 
-export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardProps) {
+export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] }: KanbanBoardProps) {
   // Use a selector so this re-renders if currentWorkspaceId changes
   const workspaceId = useWorkspaceStore((s) => {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId);
     return ws?.id ?? s.workspaces[0]?.id ?? '';
   });
   const { loadColumns } = useKanbanColumnsStore();
+  const { deleteTask, updateTask } = useTaskStore();
+  const { user } = useUserStore();
   const [addingStatus, setAddingStatus] = useState<Task['status'] | null>(null);
+  const [filterProject, setFilterProject] = useState('__all__');
+  const [confirmDelete, setConfirmDelete] = useState<Task | null>(null);
 
   useEffect(() => {
     if (workspaceId) void loadColumns(workspaceId);
@@ -174,11 +218,46 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
     ? rawColumns.map(toDisplayColumn)
     : KANBAN_COLUMNS;
 
+  // Derive project list from tasks if not passed in
+  const projectOptions = projects.length > 0
+    ? projects
+    : Array.from(new Set(tasks.map((t) => t.project).filter(Boolean) as string[]))
+        .map((name) => ({ id: name, name }));
+
+  const filteredTasks = filterProject === '__all__'
+    ? tasks
+    : tasks.filter((t) => t.project === filterProject ||
+        projects.find((p) => p.id === filterProject)?.name === t.project);
+
+  const handleDeleteConfirmed = async () => {
+    if (!confirmDelete) return;
+    await deleteTask(confirmDelete.id);
+    setConfirmDelete(null);
+  };
+
   return (
     <>
+    {/* Project filter */}
+    {projectOptions.length > 0 && (
+      <div className="flex items-center gap-2 mb-3 px-1">
+        <span className="text-xs text-muted-foreground font-medium">Project:</span>
+        <Select value={filterProject} onValueChange={setFilterProject}>
+          <SelectTrigger className="h-7 text-xs w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All Projects</SelectItem>
+            {projectOptions.map((p) => (
+              <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    )}
+
     <div className="flex gap-3 md:gap-4 overflow-x-auto pb-4 min-h-64 snap-x snap-mandatory md:snap-none px-1">
       {columns.map((col, colIndex) => {
-        const colTasks = tasks.filter((t) => t.status === col.id);
+        const colTasks = filteredTasks.filter((t) => t.status === col.id);
         return (
           <div key={col.id} className="flex-shrink-0 w-72 md:w-64 snap-start">
             {/* Column header */}
@@ -212,6 +291,8 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
                   columns={columns}
                   onStatusChange={onStatusChange}
                   onTaskClick={onTaskClick}
+                  onDelete={(t) => setConfirmDelete(t)}
+                  onPriorityChange={(id, priority) => void updateTask(id, { priority }, user.id)}
                 />
               ))}
             </div>
@@ -223,6 +304,15 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick }: KanbanBoardP
       open={addingStatus !== null}
       onClose={() => setAddingStatus(null)}
       defaultStatus={addingStatus ?? undefined}
+    />
+    <ConfirmDialog
+      open={confirmDelete !== null}
+      title="Delete task?"
+      description={confirmDelete ? `"${confirmDelete.title}" will be permanently deleted.` : ''}
+      confirmLabel="Delete"
+      destructive
+      onConfirm={() => void handleDeleteConfirmed()}
+      onCancel={() => setConfirmDelete(null)}
     />
     </>
   );

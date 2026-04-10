@@ -13,6 +13,8 @@ import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { usePreferencesStore } from '@/store/usePreferencesStore';
+import { useEventLabel } from '@/hooks/useEventLabel';
 import { supabase } from '@/lib/supabase';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
@@ -36,6 +38,11 @@ function getGreeting(name: string): string {
   return `Good evening, ${first}! 👋`;
 }
 
+function getProminentDate(): string {
+  const now = new Date();
+  return now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
 export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   type FilterMode = 'today' | 'project' | 'all' | 'custom';
   const [viewMode, setViewMode] = useState<'upcoming' | 'past'>('upcoming');
@@ -55,10 +62,13 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
   const { meetings: allStoreMeetings, getUpcoming, getPast, getMeeting } = useMeetingStore();
-  const { tasks, addTask, toggleTaskStatus } = useTaskStore();
+  const { tasks, addTask, toggleTaskStatus, updateTask } = useTaskStore();
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+  const { confettiOnComplete } = usePreferencesStore();
+  const { singular: eventSingular, plural: eventPlural } = useEventLabel();
+  const [completedPulse, setCompletedPulse] = useState<string | null>(null);
 
   // ─── Pre-meeting nudge ──────────────────────────────────────────────────────
   const [nudgeMeetingId, setNudgeMeetingId] = useState<string | null>(null);
@@ -156,6 +166,44 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
     }
   })();
 
+  // Relative time label for meetings within 24 hours
+  const getRelativeTime = (rawStart?: string): string | null => {
+    if (!rawStart) return null;
+    const diff = new Date(rawStart).getTime() - Date.now();
+    const absDiff = Math.abs(diff);
+    if (absDiff > 24 * 60 * 60 * 1000) return null;
+    const mins = Math.round(absDiff / 60000);
+    if (diff > 0) {
+      if (mins < 60) return `in ${mins} min`;
+      return `in ${Math.round(mins / 60)} hr`;
+    } else {
+      if (mins < 60) return `${mins} min ago`;
+      return `${Math.round(mins / 60)} hr ago`;
+    }
+  };
+
+  const overdueTasks = tasks.filter((t) => {
+    if (t.status === 'completed') return false;
+    if (!t.dueDate || t.dueDate === 'No due date') return false;
+    if (!/^\d{4}-\d{2}-\d{2}/.test(t.dueDate)) return false;
+    return t.dueDate.slice(0, 10) < todayStr;
+  });
+
+  const snoozeAllOverdue = () => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const newDate = tomorrow.toISOString().slice(0, 10);
+    overdueTasks.forEach((t) => void updateTask(t.id, { dueDate: newDate }, user.id));
+  };
+
+  const handleToggleTask = (taskId: string) => {
+    void toggleTaskStatus(taskId, user.id);
+    if (confettiOnComplete) {
+      setCompletedPulse(taskId);
+      setTimeout(() => setCompletedPulse(null), 600);
+    }
+  };
+
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case 'high': return 'border-l-red-500';
@@ -194,7 +242,8 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
     <div className="p-4 md:p-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-xl md:text-3xl font-bold text-foreground mb-3 md:mb-4">{getGreeting(user.name)}</h1>
+        <h1 className="text-xl md:text-3xl font-bold text-foreground mb-1">{getGreeting(user.name)}</h1>
+        <p className="text-sm md:text-base font-semibold text-primary/80 tracking-wide mb-3 md:mb-4">{getProminentDate()}</p>
 
         {/* Pre-meeting nudge */}
         {nudgeMeeting && (
@@ -282,7 +331,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
         <div className="lg:col-span-2 space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold text-foreground">
-              {viewMode === 'upcoming' ? 'Upcoming Meetings' : 'Past Meetings'}
+              {viewMode === 'upcoming' ? `Upcoming ${eventPlural}` : `Past ${eventPlural}`}
             </h2>
             <div className="flex gap-2">
               <Button
@@ -304,12 +353,20 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
 
           <div className="space-y-4">
             {meetings.length === 0 && (
-              <p className="text-muted-foreground text-sm py-4">
-                {filterMode === 'today' ? 'No meetings today.' :
-                 filterMode === 'project' ? 'No meetings for this project.' :
-                 filterMode === 'custom' ? 'No meetings in this date range.' :
-                 `No ${viewMode} meetings.`}
-              </p>
+              <div className="py-4 space-y-2">
+                <p className="text-muted-foreground text-sm">
+                  {filterMode === 'today' ? `No ${eventPlural.toLowerCase()} today.` :
+                   filterMode === 'project' ? `No ${eventPlural.toLowerCase()} for this project.` :
+                   filterMode === 'custom' ? `No ${eventPlural.toLowerCase()} in this date range.` :
+                   `No ${viewMode} ${eventPlural.toLowerCase()}.`}
+                </p>
+                <button
+                  onClick={() => window.dispatchEvent(new CustomEvent('open-create-meeting'))}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  + Add {eventSingular}
+                </button>
+              </div>
             )}
             {meetings.map((meeting) => (
               <Card
@@ -336,6 +393,9 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                       <div className="flex items-center gap-1">
                         <Calendar className="w-4 h-4" />
                         <span>{meeting.date} • {meeting.time}</span>
+                        {getRelativeTime(meeting.rawStart) && (
+                          <span className="ml-1 text-xs font-semibold text-primary/70">({getRelativeTime(meeting.rawStart)})</span>
+                        )}
                       </div>
                       <Badge
                         variant="secondary"
@@ -374,19 +434,38 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
             <h2 className="text-xl font-semibold text-foreground">
               {filterMode === 'today' ? 'Due Today' : filterMode === 'all' ? 'All Tasks' : 'Tasks'}
             </h2>
-            <Button size="sm" onClick={() => setShowCreateTaskDialog(true)}>
-              <Plus className="w-4 h-4 mr-2" />Add Task
-            </Button>
+            <div className="flex items-center gap-2">
+              {overdueTasks.length > 0 && (
+                <button
+                  onClick={snoozeAllOverdue}
+                  title="Push all overdue tasks to tomorrow"
+                  className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  Snooze overdue +1d
+                </button>
+              )}
+              <Button size="sm" onClick={() => setShowCreateTaskDialog(true)}>
+                <Plus className="w-4 h-4 mr-2" />Add Task
+              </Button>
+            </div>
           </div>
 
           <div className="space-y-3">
             {visibleTasks.length === 0 && (
-              <p className="text-muted-foreground/60 text-sm text-center py-6">
-                {filterMode === 'today' ? 'No tasks due today.' :
-                 filterMode === 'project' ? 'No tasks for this project.' :
-                 filterMode === 'custom' ? 'No tasks in this date range.' :
-                 'No tasks yet.'}
-              </p>
+              <div className="text-center py-6 space-y-2">
+                <p className="text-muted-foreground/60 text-sm">
+                  {filterMode === 'today' ? 'No tasks due today.' :
+                   filterMode === 'project' ? 'No tasks for this project.' :
+                   filterMode === 'custom' ? 'No tasks in this date range.' :
+                   'No tasks yet.'}
+                </p>
+                <button
+                  onClick={() => setShowCreateTaskDialog(true)}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  + Add Task
+                </button>
+              </div>
             )}
             {visibleTasks.slice(0, 8).map((task) => (
               <Card
@@ -394,11 +473,16 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                 className={`p-4 border-l-4 ${getPriorityColor(task.priority)} transition-all duration-200 hover:shadow-sm`}
               >
                 <div className="flex items-start gap-3">
-                  <Checkbox
-                    checked={task.status === 'completed'}
-                    onCheckedChange={() => void toggleTaskStatus(task.id, user.id)}
-                    className="mt-1"
-                  />
+                  <div className="relative mt-1">
+                    <Checkbox
+                      checked={task.status === 'completed'}
+                      onCheckedChange={() => handleToggleTask(task.id)}
+                      className={completedPulse === task.id ? 'scale-125 transition-transform duration-150' : 'transition-transform duration-150'}
+                    />
+                    {completedPulse === task.id && (
+                      <span className="absolute inset-0 rounded-sm animate-ping bg-green-400/40 pointer-events-none" />
+                    )}
+                  </div>
                   <div className="flex-1">
                     <h4
                       className={`font-medium mb-1 flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'}`}

@@ -45,7 +45,7 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
   const { currentWorkspaceId } = useWorkspaceStore();
 
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [time, setTime] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [description, setDescription] = useState('');
@@ -59,7 +59,7 @@ export function CreateMeetingModal({ open, onClose, onCreated }: CreateMeetingMo
 
   const reset = () => {
     setTitle('');
-    setDate('');
+    setDate(new Date().toISOString().slice(0, 10));
     setTime('');
     setDurationMinutes(60);
     setDescription('');

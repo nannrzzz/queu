@@ -20,6 +20,7 @@ import type { Meeting } from '@/store/types';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
 import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
+import { usePreferencesStore } from '@/store/usePreferencesStore';
 
 const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
 
@@ -377,6 +378,78 @@ interface SettingsProps {
   getGoogleToken?: () => Promise<string | null>;
 }
 
+// ─── Customize Tab ───────────────────────────────────────────────────────────
+function CustomizeTab() {
+  const { confettiOnComplete, tasksDefaultView, setConfettiOnComplete, setTasksDefaultView } = usePreferencesStore();
+
+  return (
+    <div className="space-y-6 max-w-lg">
+      <div>
+        <h3 className="text-base font-semibold text-foreground mb-1">Customization</h3>
+        <p className="text-sm text-muted-foreground">Adjust how Queu looks and behaves for you.</p>
+      </div>
+
+      {/* Tasks default view */}
+      <Card className="p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="font-medium text-foreground text-sm">Tasks default view</p>
+            <p className="text-xs text-muted-foreground mt-0.5">What view opens when you tap Tasks</p>
+          </div>
+          <div className="flex items-center rounded-lg border border-border overflow-hidden text-sm">
+            <button
+              onClick={() => setTasksDefaultView('kanban')}
+              className={`px-3 py-1.5 transition-colors ${
+                tasksDefaultView === 'kanban'
+                  ? 'bg-primary text-primary-foreground font-semibold'
+                  : 'text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              Kanban
+            </button>
+            <button
+              onClick={() => setTasksDefaultView('list')}
+              className={`px-3 py-1.5 transition-colors ${
+                tasksDefaultView === 'list'
+                  ? 'bg-primary text-primary-foreground font-semibold'
+                  : 'text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              List
+            </button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Completion animation */}
+      <Card className="p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="font-medium text-foreground text-sm">Completion animation</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Pulse effect when you check off a task</p>
+          </div>
+          <button
+            onClick={() => setConfettiOnComplete(!confettiOnComplete)}
+            className={`relative w-11 h-6 rounded-full transition-colors ${
+              confettiOnComplete ? 'bg-primary' : 'bg-muted'
+            }`}
+            role="switch"
+            aria-checked={confettiOnComplete}
+          >
+            <span
+              className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                confettiOnComplete ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+      </Card>
+
+      <p className="text-xs text-muted-foreground/50">More customization options (themes, workspace colors, background photos) coming soon.</p>
+    </div>
+  );
+}
+
 export function Settings({ getGoogleToken }: SettingsProps = {}) {
   const { currentWorkspace } = useWorkspaceStore();
   const { user } = useUserStore();
@@ -533,7 +606,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       <Tabs defaultValue="profile" className="space-y-4 md:space-y-6">
         {/* Scrollable tab strip on mobile */}
         <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <TabsList className="grid w-max md:w-full grid-cols-7 max-w-3xl min-w-full">
+        <TabsList className="grid w-max md:w-full grid-cols-8 max-w-3xl min-w-full">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           <TabsTrigger value="projects">Projects</TabsTrigger>
@@ -541,6 +614,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <TabsTrigger value="integrations">Integrations</TabsTrigger>
           <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
+          <TabsTrigger value="customize">Customize</TabsTrigger>
         </TabsList>
         </div>
 
@@ -687,14 +761,19 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <IntegrationsTab />
         </TabsContent>
 
-        {/* ─── Workspace Tab ──────────────────────────────────────────────── */}
         {/* ─── Board Tab ─────────────────────────────────────────────────── */}
         <TabsContent value="board" className="space-y-6">
           <BoardTab workspaceId={workspaceId} userId={user.id} />
         </TabsContent>
 
+        {/* ─── Workspace Tab ─────────────────────────────────────────────── */}
         <TabsContent value="workspace" className="space-y-6">
           <WorkspaceSettingsTab workspaceId={workspaceId} workspaceName={activeWorkspace?.name} />
+        </TabsContent>
+
+        {/* ─── Customize Tab ─────────────────────────────────────────────── */}
+        <TabsContent value="customize" className="space-y-6">
+          <CustomizeTab />
         </TabsContent>
       </Tabs>
 

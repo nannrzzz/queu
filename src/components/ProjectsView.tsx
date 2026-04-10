@@ -125,9 +125,17 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
               <Calendar className="w-3 h-3" />
               {projectMeetings.length} meeting{projectMeetings.length !== 1 ? 's' : ''}
             </span>
-            <span className="flex items-center gap-1 text-muted-foreground/60">
+            <span className="flex items-center gap-2 text-muted-foreground/60">
               <CheckSquare className="w-3 h-3" />
               {completedCount}/{projectTasks.length} tasks
+              {projectTasks.length > 0 && (
+                <span className="inline-flex w-16 h-1.5 rounded-full bg-muted overflow-hidden">
+                  <span
+                    className="h-full bg-emerald-500 rounded-full transition-all"
+                    style={{ width: `${Math.round((completedCount / projectTasks.length) * 100)}%` }}
+                  />
+                </span>
+              )}
             </span>
             {completedThisWeek > 0 && (
               <span className="text-green-500 font-medium">✓ {completedThisWeek} this week</span>

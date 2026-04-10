@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building, Home, Church, Users, Sparkles } from 'lucide-react';
+import { Building, Home, Users, Sparkles } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -20,7 +20,6 @@ const colorOptions = [
 const typeIcons = {
   work: Building,
   personal: Home,
-  church: Church,
   hobby: Users,
   other: Users,
 };
@@ -33,6 +32,7 @@ export function Onboarding() {
   const [type, setType] = useState<Workspace['type']>('work');
   const [color, setColor] = useState('bg-blue-500');
   const [description, setDescription] = useState('');
+  const [customTerminology, setCustomTerminology] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,7 +44,14 @@ export function Onboarding() {
     setError('');
     try {
       const ws = await addWorkspace(
-        { name: name.trim(), type, color, memberCount: 1, description: description.trim() || undefined },
+        {
+          name: name.trim(),
+          type,
+          color,
+          memberCount: 1,
+          description: description.trim() || undefined,
+          eventLabel: type === 'other' && customTerminology.trim() ? customTerminology.trim() : undefined,
+        },
         user.id
       );
       setCurrentWorkspace(ws.id);
@@ -110,9 +117,6 @@ export function Onboarding() {
                 <SelectItem value="personal">
                   <div className="flex items-center gap-2"><Home className="w-4 h-4" />Personal</div>
                 </SelectItem>
-                <SelectItem value="church">
-                  <div className="flex items-center gap-2"><Church className="w-4 h-4" />Church</div>
-                </SelectItem>
                 <SelectItem value="hobby">
                   <div className="flex items-center gap-2"><Users className="w-4 h-4" />Hobby / Club</div>
                 </SelectItem>
@@ -139,6 +143,21 @@ export function Onboarding() {
               ))}
             </div>
           </div>
+
+          {/* Custom terminology for Other workspaces */}
+          {type === 'other' && (
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
+                What do you call your gatherings?
+              </label>
+              <Input
+                placeholder="e.g., Session, Practice, Rehearsal…"
+                value={customTerminology}
+                onChange={(e) => setCustomTerminology(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground/60 mt-1">Used instead of "Meeting" throughout the app</p>
+            </div>
+          )}
 
           {/* Description — feeds AI context */}
           <div>

@@ -1,4 +1,4 @@
-import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2 } from 'lucide-react';
+import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2, CalendarDays } from 'lucide-react';
 import { useClerk } from '@clerk/clerk-react';
 import { Button } from './ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -18,6 +18,7 @@ interface SidebarProps {
 
 const navigationItems = [
   { id: 'home', label: 'Home', icon: Home },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'projects', label: 'Projects', icon: FolderOpen },
   { id: 'tasks', label: 'All Tasks', icon: CheckSquare },
   { id: 'notes', label: 'Notes', icon: StickyNote },

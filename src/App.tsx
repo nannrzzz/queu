@@ -23,6 +23,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalFAB, QuickAddTaskDialog, FeedbackDialog } from './components/GlobalFAB';
 import { AdminPage } from './components/AdminPage';
 import { WeeklyDigest } from './components/WeeklyDigest';
+import { CalendarView } from './components/CalendarView';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
@@ -35,7 +36,7 @@ import { setSupabaseToken } from './lib/supabase';
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
 type Screen =
-  | 'home' | 'friends' | 'tasks' | 'projects' | 'notes'
+  | 'home' | 'friends' | 'tasks' | 'projects' | 'notes' | 'calendar'
   | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin' | 'weekly-digest';
 
 const ADMIN_USER_ID = 'user_3C5INNVjByhoPpuBYPqUnrbssxt';
@@ -131,6 +132,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         return <GroupTodoList onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} onBrainDump={() => setShowBrainDumpCapture(true)} onMeetingSelect={handleMeetingSelect} />;
       case 'projects':
         return <ProjectsView onMeetingSelect={handleMeetingSelect} />;
+      case 'calendar':
+        return wrap(<CalendarView onMeetingSelect={handleMeetingSelect} />);
       case 'notes':
         return <NotesView />
       case 'ai-chat':
@@ -202,30 +205,37 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         <div className="bg-background border-b border-border p-3 md:p-4">
           <div className="flex items-center justify-between gap-2">
             <WorkspaceSwitcher />
-            <div className="flex items-center gap-2 md:gap-4">
-              {/* Date — hidden on small screens */}
-              <div className="hidden sm:block text-sm text-muted-foreground">
-                {new Date().toLocaleDateString('en-US', {
-                  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-                })}
-              </div>
-              {getGoogleToken && (
+            <div className="flex items-center gap-2">
+              {/* Header pill: date + calendar sync + theme toggle */}
+              <div className="flex items-center gap-2 md:gap-3 px-3 py-1.5 rounded-full bg-muted border border-border shadow-sm">
+                {/* Date — hidden on small screens */}
+                <span className="hidden sm:block text-xs font-medium text-foreground/70">
+                  {new Date().toLocaleDateString('en-US', {
+                    weekday: 'short', month: 'short', day: 'numeric',
+                  })}
+                </span>
+                {getGoogleToken && (
+                  <>
+                    <span className="hidden sm:block w-px h-3 bg-border" />
+                    <button
+                      onClick={sync}
+                      disabled={calendarLoading}
+                      title={calendarError ?? (lastSynced ? `Last synced: ${lastSynced.toLocaleTimeString()}` : 'Sync calendar')}
+                      className="text-xs font-medium text-muted-foreground hover:text-primary transition-colors disabled:opacity-50"
+                    >
+                      {calendarLabel}
+                    </button>
+                  </>
+                )}
+                <span className="w-px h-3 bg-border" />
                 <button
-                  onClick={sync}
-                  disabled={calendarLoading}
-                  title={calendarError ?? (lastSynced ? `Last synced: ${lastSynced.toLocaleTimeString()}` : 'Sync calendar')}
-                  className="text-xs text-muted-foreground hover:text-primary transition-colors disabled:opacity-50"
+                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                  title="Toggle theme"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  {calendarLabel}
+                  {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
-              )}
-              <button
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                title="Toggle theme"
-                className="text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
+              </div>
             </div>
           </div>
         </div>

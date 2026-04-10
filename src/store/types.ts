@@ -47,10 +47,13 @@ export interface Task {
 export interface Workspace {
   id: string;
   name: string;
-  type: 'work' | 'personal' | 'church' | 'hobby' | 'other';
+  type: 'work' | 'personal' | 'hobby' | 'other';
   color: string;
   memberCount: number;
   description?: string;
+  /** Custom label for meetings/events. Derived automatically for personal ("Event"),
+   *  manually set for other types via the custom terminology field. */
+  eventLabel?: string;
 }
 
 export interface User {

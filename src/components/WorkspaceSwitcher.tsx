@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronDown, Plus, Building, Home, Church, Users, Edit, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Plus, Building, Home, Users, Edit, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import {
   DropdownMenu,
@@ -20,7 +20,6 @@ import type { Workspace } from '@/store/types';
 const workspaceIcons = {
   work: Building,
   personal: Home,
-  church: Church,
   hobby: Users,
   other: Users,
 };
@@ -36,6 +35,11 @@ const colorOptions = [
   { label: 'Teal', value: 'bg-teal-500' },
 ];
 
+function getIcon(type: Workspace['type']) {
+  const Icon = workspaceIcons[type] ?? Users;
+  return <Icon className="w-4 h-4" />;
+}
+
 export function WorkspaceSwitcher() {
   const { workspaces, currentWorkspaceId, currentWorkspace, setCurrentWorkspace, addWorkspace, updateWorkspace, deleteWorkspace } =
     useWorkspaceStore();
@@ -45,24 +49,26 @@ export function WorkspaceSwitcher() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editTarget, setEditTarget] = useState<Workspace | null>(null);
+  const [confirmDeleteWs, setConfirmDeleteWs] = useState<Workspace | null>(null);
 
+  // Create form state
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<Workspace['type']>('work');
   const [newColor, setNewColor] = useState('bg-blue-500');
-
-  const getIcon = (type: Workspace['type']) => {
-    const Icon = workspaceIcons[type];
-    return <Icon className="w-4 h-4" />;
-  };
+  const [newEventLabel, setNewEventLabel] = useState('');
 
   const handleCreate = async () => {
     if (!newName.trim() || !user.id) return;
     try {
-      const ws = await addWorkspace({ name: newName.trim(), type: newType, color: newColor, memberCount: 1 }, user.id);
+      const ws = await addWorkspace({
+        name: newName.trim(),
+        type: newType,
+        color: newColor,
+        memberCount: 1,
+        eventLabel: newType === 'other' && newEventLabel.trim() ? newEventLabel.trim() : undefined,
+      }, user.id);
       setCurrentWorkspace(ws.id);
-      setNewName('');
-      setNewType('work');
-      setNewColor('bg-blue-500');
+      setNewName(''); setNewType('work'); setNewColor('bg-blue-500'); setNewEventLabel('');
       setShowCreateDialog(false);
     } catch (err) {
       console.error('[WorkspaceSwitcher] create failed:', err);
@@ -82,6 +88,7 @@ export function WorkspaceSwitcher() {
         name: editTarget.name.trim(),
         type: editTarget.type,
         color: editTarget.color,
+        eventLabel: editTarget.type === 'other' ? (editTarget.eventLabel ?? undefined) : undefined,
       }, user.id);
       setShowEditDialog(false);
       setEditTarget(null);
@@ -90,33 +97,29 @@ export function WorkspaceSwitcher() {
     }
   };
 
-  const [confirmDeleteWs, setConfirmDeleteWs] = useState<Workspace | null>(null);
-
   const handleDelete = (ws: Workspace, e: React.MouseEvent) => {
     e.stopPropagation();
     if (workspaces.length <= 1) return;
     setConfirmDeleteWs(ws);
   };
 
-  // Fallback when no workspaces exist yet
+  // Fallback: no workspace yet
   if (!active || !active.id) {
     return (
       <>
         <Button variant="outline" onClick={() => setShowCreateDialog(true)} className="w-60 justify-start gap-2">
-          <Plus className="w-4 h-4" />
-          Create a workspace
+          <Plus className="w-4 h-4" />Create a workspace
         </Button>
-        <CreateWorkspaceDialog
+        <WorkspaceFormDialog
           open={showCreateDialog}
           onOpenChange={setShowCreateDialog}
-          name={newName}
-          onNameChange={setNewName}
-          type={newType}
-          onTypeChange={setNewType}
-          color={newColor}
-          onColorChange={setNewColor}
+          title="Create New Workspace"
+          name={newName} onNameChange={setNewName}
+          type={newType} onTypeChange={setNewType}
+          color={newColor} onColorChange={setNewColor}
+          eventLabel={newEventLabel} onEventLabelChange={setNewEventLabel}
           onSubmit={() => void handleCreate()}
-          getIcon={getIcon}
+          submitLabel="Create Workspace"
         />
       </>
     );
@@ -128,12 +131,12 @@ export function WorkspaceSwitcher() {
         <DropdownMenuTrigger asChild>
           <Button variant="outline" className="w-60 justify-between">
             <div className="flex items-center gap-3">
-              <div className={`w-6 h-6 ${active.color} rounded flex items-center justify-center text-white`}>
+              <div className={`w-6 h-6 ${active.color} rounded flex items-center justify-center text-white flex-shrink-0`}>
                 {getIcon(active.type)}
               </div>
-              <div className="text-left">
+              <div className="text-left min-w-0">
                 <p className="font-medium truncate max-w-32">{active.name}</p>
-                <p className="text-xs text-muted-foreground">{active.memberCount} members</p>
+                <p className="text-xs text-muted-foreground">{active.memberCount} member{active.memberCount !== 1 ? 's' : ''}</p>
               </div>
             </div>
             <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />
@@ -166,7 +169,7 @@ export function WorkspaceSwitcher() {
                 </button>
                 {workspaces.length > 1 && (
                   <button
-                    className="p-1 rounded hover:bg-red-50 text-muted-foreground/60 hover:text-red-600 flex-shrink-0"
+                    className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/30 text-muted-foreground/60 hover:text-red-600 flex-shrink-0"
                     onClick={(e) => handleDelete(ws, e)}
                   >
                     <Trash2 className="w-3 h-3" />
@@ -191,71 +194,36 @@ export function WorkspaceSwitcher() {
       </DropdownMenu>
 
       {/* Create Dialog */}
-      <CreateWorkspaceDialog
+      <WorkspaceFormDialog
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
-        name={newName}
-        onNameChange={setNewName}
-        type={newType}
-        onTypeChange={setNewType}
-        color={newColor}
-        onColorChange={setNewColor}
+        title="Create New Workspace"
+        name={newName} onNameChange={setNewName}
+        type={newType} onTypeChange={setNewType}
+        color={newColor} onColorChange={setNewColor}
+        eventLabel={newEventLabel} onEventLabelChange={setNewEventLabel}
         onSubmit={() => void handleCreate()}
-        getIcon={getIcon}
+        submitLabel="Create Workspace"
       />
 
       {/* Edit Dialog */}
-      <Dialog open={showEditDialog} onOpenChange={(open) => { if (!open) { setShowEditDialog(false); setEditTarget(null); } }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit Workspace</DialogTitle>
-          </DialogHeader>
-          {editTarget && (
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">Workspace Name</label>
-                <Input
-                  value={editTarget.name}
-                  onChange={(e) => setEditTarget({ ...editTarget, name: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">Type</label>
-                <Select
-                  value={editTarget.type}
-                  onValueChange={(v: Workspace['type']) => setEditTarget({ ...editTarget, type: v })}
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="work"><div className="flex items-center gap-2"><Building className="w-4 h-4" />Work</div></SelectItem>
-                    <SelectItem value="personal"><div className="flex items-center gap-2"><Home className="w-4 h-4" />Personal</div></SelectItem>
-                    <SelectItem value="church"><div className="flex items-center gap-2"><Church className="w-4 h-4" />Church</div></SelectItem>
-                    <SelectItem value="hobby"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Hobby/Club</div></SelectItem>
-                    <SelectItem value="other"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Other</div></SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">Color</label>
-                <div className="flex flex-wrap gap-2">
-                  {colorOptions.map((c) => (
-                    <button
-                      key={c.value}
-                      className={`w-8 h-8 ${c.value} rounded-full border-2 ${editTarget.color === c.value ? 'border-gray-800 scale-110' : 'border-transparent'} transition-transform`}
-                      onClick={() => setEditTarget({ ...editTarget, color: c.value })}
-                      title={c.label}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="flex gap-2 pt-2">
-                <Button onClick={() => void handleEdit()} className="flex-1">Save Changes</Button>
-                <Button variant="outline" onClick={() => { setShowEditDialog(false); setEditTarget(null); }}>Cancel</Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {editTarget && (
+        <WorkspaceFormDialog
+          open={showEditDialog}
+          onOpenChange={(open) => { if (!open) { setShowEditDialog(false); setEditTarget(null); } }}
+          title="Edit Workspace"
+          name={editTarget.name}
+          onNameChange={(v) => setEditTarget({ ...editTarget, name: v })}
+          type={editTarget.type}
+          onTypeChange={(v) => setEditTarget({ ...editTarget, type: v })}
+          color={editTarget.color}
+          onColorChange={(v) => setEditTarget({ ...editTarget, color: v })}
+          eventLabel={editTarget.eventLabel ?? ''}
+          onEventLabelChange={(v) => setEditTarget({ ...editTarget, eventLabel: v })}
+          onSubmit={() => void handleEdit()}
+          submitLabel="Save Changes"
+        />
+      )}
 
       <ConfirmDialog
         open={!!confirmDeleteWs}
@@ -263,40 +231,47 @@ export function WorkspaceSwitcher() {
         description="This cannot be undone. All workspace data will be lost."
         confirmLabel="Delete"
         destructive
-        onConfirm={() => { if (confirmDeleteWs && user.id) void deleteWorkspace(confirmDeleteWs.id, user.id); setConfirmDeleteWs(null); }}
+        onConfirm={() => {
+          if (confirmDeleteWs && user.id) void deleteWorkspace(confirmDeleteWs.id, user.id);
+          setConfirmDeleteWs(null);
+        }}
         onCancel={() => setConfirmDeleteWs(null)}
       />
     </>
   );
 }
 
-// ─── Extracted create dialog (used in two places above) ──────────────────────
+// ─── Shared workspace form dialog ─────────────────────────────────────────────
 
-interface CreateDialogProps {
+interface WorkspaceFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  name: string;
-  onNameChange: (v: string) => void;
-  type: Workspace['type'];
-  onTypeChange: (v: Workspace['type']) => void;
-  color: string;
-  onColorChange: (v: string) => void;
+  title: string;
+  name: string; onNameChange: (v: string) => void;
+  type: Workspace['type']; onTypeChange: (v: Workspace['type']) => void;
+  color: string; onColorChange: (v: string) => void;
+  eventLabel: string; onEventLabelChange: (v: string) => void;
   onSubmit: () => void;
-  getIcon: (type: Workspace['type']) => React.ReactNode;
+  submitLabel: string;
 }
 
-function CreateWorkspaceDialog({ open, onOpenChange, name, onNameChange, type, onTypeChange, color, onColorChange, onSubmit, getIcon }: CreateDialogProps) {
+function WorkspaceFormDialog({
+  open, onOpenChange, title,
+  name, onNameChange,
+  type, onTypeChange,
+  color, onColorChange,
+  eventLabel, onEventLabelChange,
+  onSubmit, submitLabel,
+}: WorkspaceFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Create New Workspace</DialogTitle>
-        </DialogHeader>
+        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
         <div className="space-y-4">
           <div>
             <label className="text-sm font-medium mb-2 block">Workspace Name</label>
             <Input
-              placeholder="e.g., Work, Personal, Football Team..."
+              placeholder="e.g., Work, Personal, Football Team…"
               value={name}
               onChange={(e) => onNameChange(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
@@ -309,31 +284,42 @@ function CreateWorkspaceDialog({ open, onOpenChange, name, onNameChange, type, o
               <SelectContent>
                 <SelectItem value="work"><div className="flex items-center gap-2"><Building className="w-4 h-4" />Work</div></SelectItem>
                 <SelectItem value="personal"><div className="flex items-center gap-2"><Home className="w-4 h-4" />Personal</div></SelectItem>
-                <SelectItem value="church"><div className="flex items-center gap-2"><Church className="w-4 h-4" />Church</div></SelectItem>
-                <SelectItem value="hobby"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Hobby/Club</div></SelectItem>
+                <SelectItem value="hobby"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Hobby / Club</div></SelectItem>
                 <SelectItem value="other"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Other</div></SelectItem>
               </SelectContent>
             </Select>
           </div>
+
+          {/* Custom terminology for Other type */}
+          {type === 'other' && (
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">What do you call your gatherings?</label>
+              <Input
+                placeholder="e.g., Session, Practice, Rehearsal…"
+                value={eventLabel}
+                onChange={(e) => onEventLabelChange(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground/60 mt-1">Used instead of "Meeting" throughout the app</p>
+            </div>
+          )}
+
           <div>
             <label className="text-sm font-medium mb-2 block">Color</label>
             <div className="flex flex-wrap gap-2">
               {colorOptions.map((c) => (
                 <button
                   key={c.value}
-                  className={`w-8 h-8 ${c.value} rounded-full border-2 ${color === c.value ? 'border-gray-800 scale-110' : 'border-transparent'} transition-transform`}
+                  className={`w-8 h-8 ${c.value} rounded-full border-2 transition-transform ${color === c.value ? 'border-foreground scale-110' : 'border-transparent'}`}
                   onClick={() => onColorChange(c.value)}
                   title={c.label}
                 />
               ))}
             </div>
           </div>
+
           <div className="flex gap-2 pt-2">
             <Button onClick={onSubmit} className="flex-1" disabled={!name.trim()}>
-              <div className={`w-4 h-4 ${color} rounded mr-2 flex items-center justify-center text-white`}>
-                {getIcon(type)}
-              </div>
-              Create Workspace
+              {submitLabel}
             </Button>
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           </div>

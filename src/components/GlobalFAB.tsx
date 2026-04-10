@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, Zap, StickyNote, CheckSquare, Bug, Lightbulb, MessageSquare, CalendarPlus } from 'lucide-react';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { TaskFormDialog } from './TaskFormDialog';
@@ -23,6 +23,13 @@ export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated }: GlobalF
   const [open, setOpen] = useState(false);
   const [meetingModalOpen, setMeetingModalOpen] = useState(false);
   const [taskFormOpen, setTaskFormOpen] = useState(false);
+
+  // Allow other components to trigger the meeting modal via custom event
+  useEffect(() => {
+    const handler = () => setMeetingModalOpen(true);
+    window.addEventListener('open-create-meeting', handler);
+    return () => window.removeEventListener('open-create-meeting', handler);
+  }, []);
 
   const actions = [
     {

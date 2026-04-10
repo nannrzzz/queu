@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import type { Workspace } from './types';
 
 // Version bump clears stale localStorage (old mock workspaces)
-const STORE_VERSION = 3;
+const STORE_VERSION = 4;
 
 interface WorkspaceStore {
   workspaces: Workspace[];
@@ -45,7 +45,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       loadFromSupabase: async (userId: string) => {
         const { data, error } = await supabase
           .from('workspaces')
-          .select('id, name, type, color, member_count')
+          .select('id, name, type, color, member_count, event_label')
           .eq('owner_id', userId)
           .order('created_at', { ascending: true });
 
@@ -60,6 +60,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           type: (row.type as Workspace['type']) ?? 'work',
           color: (row.color as string) ?? 'bg-blue-500',
           memberCount: (row.member_count as number) ?? 1,
+          eventLabel: (row.event_label as string | null) ?? undefined,
         }));
 
         set((state) => ({
@@ -82,8 +83,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             type: workspace.type,
             color: workspace.color,
             member_count: workspace.memberCount ?? 1,
+            event_label: workspace.eventLabel ?? null,
           })
-          .select('id, name, type, color, member_count')
+          .select('id, name, type, color, member_count, event_label')
           .single();
 
         if (error || !data) {
@@ -97,6 +99,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           type: (data.type as Workspace['type']) ?? 'work',
           color: (data.color as string) ?? 'bg-blue-500',
           memberCount: (data.member_count as number) ?? 1,
+          eventLabel: (data.event_label as string | null) ?? undefined,
         };
 
         set((state) => ({
@@ -113,6 +116,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         if (updates.type !== undefined) dbUpdates.type = updates.type;
         if (updates.color !== undefined) dbUpdates.color = updates.color;
         if (updates.memberCount !== undefined) dbUpdates.member_count = updates.memberCount;
+        if (updates.eventLabel !== undefined) dbUpdates.event_label = updates.eventLabel ?? null;
 
         const { error } = await supabase
           .from('workspaces')
