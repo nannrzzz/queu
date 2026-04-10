@@ -76,12 +76,38 @@ export const calendar = {
     post<{ calendars: CalendarListItem[] }>('/calendar/list', { clerkToken }),
 };
 
+export const emailApi = {
+  sendDebrief: (body: {
+    meetingTitle: string;
+    meetingDate: string;
+    broadSummary: string;
+    topics: Array<{ title: string; outcome?: string }>;
+    actionItems: Array<{ text: string }>;
+    openLoops: Array<{ text: string; status: string }>;
+    attendeeEmails: string[];
+    senderName: string;
+  }) => post<{ ok: boolean; sent: number }>('/meetings/send-debrief', body),
+
+  sendDigest: (body: {
+    toEmail: string;
+    userName: string;
+    completedTasks: string[];
+    openTasks: string[];
+    overdueTasks: string[];
+    meetingsThisWeek: string[];
+    upcomingMeetings: string[];
+  }) => post<{ ok: boolean }>('/meetings/send-digest', body),
+};
+
 export const ai = {
   chat: (messages: ChatMessage[], context?: ChatContext) =>
     post<{ reply: string }>('/ai/chat', { messages, context }),
 
   summarize: (meetingTitle: string, activities: string[]) =>
     post<{ summary: string }>('/ai/summarize', { meetingTitle, activities }),
+
+  agenda: (meetingTitle: string, attendees: string[], tasks: string[], notes: string[], durationMinutes?: number) =>
+    post<{ agenda: string }>('/ai/agenda', { meetingTitle, attendees, tasks, notes, durationMinutes }),
 
   extractActions: (text: string) =>
     post<{ actions: Array<{ title: string; assignee: string | null; dueDate: string | null }> }>(

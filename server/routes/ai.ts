@@ -142,6 +142,44 @@ Guidelines:
   }
 });
 
+// ─── POST /api/ai/agenda ─────────────────────────────────────────────────────
+interface AgendaRequestBody {
+  meetingTitle: string;
+  attendees: string[];
+  tasks: string[];
+  notes: string[];
+  durationMinutes?: number;
+}
+
+aiRouter.post('/agenda', async (req: Request<object, object, AgendaRequestBody>, res: Response) => {
+  const { meetingTitle, attendees, tasks, notes, durationMinutes } = req.body;
+  if (!meetingTitle) { res.status(400).json({ error: 'meetingTitle required' }); return; }
+
+  const duration = durationMinutes ?? 60;
+  const attendeeList = attendees.length > 0 ? attendees.join(', ') : 'the team';
+
+  const prompt = [
+    `Create a concise meeting agenda for "${meetingTitle}" (${duration} min) with ${attendeeList}.`,
+    tasks.length > 0 ? `Open tasks: ${tasks.map(t => `• ${t}`).join('; ')}` : '',
+    notes.length > 0 ? `Pre-meeting notes: ${notes.map(n => `• ${n}`).join('; ')}` : '',
+    '',
+    'Return a structured agenda with time-boxed sections. Be concise. Format as plain text with numbered sections.',
+  ].filter(Boolean).join('\n');
+
+  try {
+    const completion = await getOpenAI().chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.4,
+      max_tokens: 600,
+    });
+    res.json({ agenda: completion.choices[0]?.message?.content ?? '' });
+  } catch (err) {
+    console.error('[AI /agenda]', err);
+    res.status(500).json({ error: 'Agenda generation failed' });
+  }
+});
+
 function buildSystemPrompt(context?: ChatRequestBody['context']): string {
   let p = `You are Queu's AI meeting assistant. You help users prepare for and debrief meetings. Be concise and action-oriented.`;
 

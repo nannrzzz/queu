@@ -20,7 +20,9 @@ import type { Meeting } from '@/store/types';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
 import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
-import { usePreferencesStore } from '@/store/usePreferencesStore';
+import { usePreferencesStore, type DigestSchedule } from '@/store/usePreferencesStore';
+import { useTaskStore } from '@/store/useTaskStore';
+import { emailApi } from '@/lib/api';
 
 const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
 
@@ -380,7 +382,43 @@ interface SettingsProps {
 
 // ─── Customize Tab ───────────────────────────────────────────────────────────
 function CustomizeTab() {
-  const { confettiOnComplete, tasksDefaultView, setConfettiOnComplete, setTasksDefaultView } = usePreferencesStore();
+  const {
+    confettiOnComplete, tasksDefaultView, setConfettiOnComplete, setTasksDefaultView,
+    digestSchedule, setDigestSchedule,
+  } = usePreferencesStore();
+  const { user } = useUserStore();
+  const { tasks } = useTaskStore();
+  const { meetings } = useMeetingStore();
+  const [sendingDigest, setSendingDigest] = useState(false);
+
+  const handleSendDigest = async () => {
+    if (!user.email) { toast.error('No email on your account'); return; }
+    setSendingDigest(true);
+    try {
+      const now = new Date();
+      const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const todayStr = now.toISOString().slice(0, 10);
+
+      const completedTasks = tasks.filter((t) => t.status === 'completed').slice(0, 10).map((t) => t.title);
+      const overdueTasks = tasks.filter((t) => {
+        if (t.status === 'completed') return false;
+        if (!t.dueDate || t.dueDate === 'No due date') return false;
+        if (!/^\d{4}-\d{2}-\d{2}/.test(t.dueDate)) return false;
+        return t.dueDate.slice(0, 10) < todayStr;
+      }).map((t) => t.title);
+      const openTasks = tasks.filter((t) => t.status !== 'completed' && !overdueTasks.includes(t.title)).slice(0, 8).map((t) => t.title);
+      const meetingsThisWeek = meetings.filter((m) => m.rawStart && new Date(m.rawStart) >= weekAgo && new Date(m.rawStart) <= now).map((m) => `${m.title} (${m.date})`);
+      const upcomingMeetings = meetings.filter((m) => m.rawStart && new Date(m.rawStart) > now).slice(0, 5).map((m) => `${m.title} — ${m.date} ${m.time}`);
+
+      // emailApi already imported at top of file
+      await emailApi.sendDigest({ toEmail: user.email, userName: user.name, completedTasks, openTasks, overdueTasks, meetingsThisWeek, upcomingMeetings });
+      toast.success(`Digest sent to ${user.email}`);
+    } catch {
+      toast.error('Failed to send digest — check RESEND_API_KEY is configured');
+    } finally {
+      setSendingDigest(false);
+    }
+  };
 
   return (
     <div className="space-y-6 max-w-lg">
@@ -443,6 +481,63 @@ function CustomizeTab() {
             />
           </button>
         </div>
+      </Card>
+
+      {/* Digest schedule */}
+      <Card className="p-4 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="font-medium text-foreground text-sm">Weekly digest email</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Get a summary of your week delivered to {user.email || 'your inbox'}</p>
+          </div>
+          <button
+            onClick={() => setDigestSchedule({ ...digestSchedule, enabled: !digestSchedule.enabled })}
+            className={`relative w-11 h-6 rounded-full transition-colors ${digestSchedule.enabled ? 'bg-primary' : 'bg-muted'}`}
+            role="switch"
+            aria-checked={digestSchedule.enabled}
+          >
+            <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${digestSchedule.enabled ? 'translate-x-5' : 'translate-x-0'}`} />
+          </button>
+        </div>
+        {digestSchedule.enabled && (
+          <div className="space-y-3 pt-2 border-t border-border">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Day</label>
+                <Select
+                  value={digestSchedule.day}
+                  onValueChange={(v) => setDigestSchedule({ ...digestSchedule, day: v as DigestSchedule['day'] })}
+                >
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {(['monday','tuesday','wednesday','thursday','friday','saturday','sunday'] as const).map((d) => (
+                      <SelectItem key={d} value={d}>{d.charAt(0).toUpperCase() + d.slice(1)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Time</label>
+                <input
+                  type="time"
+                  value={digestSchedule.time}
+                  onChange={(e) => setDigestSchedule({ ...digestSchedule, time: e.target.value })}
+                  className="w-full h-8 text-xs border border-border rounded-md px-2 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleSendDigest()}
+              disabled={sendingDigest}
+              className="w-full text-xs h-8"
+            >
+              {sendingDigest ? 'Sending…' : 'Send a test digest now'}
+            </Button>
+            <p className="text-[10px] text-muted-foreground/50">Scheduled delivery requires RESEND_API_KEY. Contact support to enable automated sends.</p>
+          </div>
+        )}
       </Card>
 
       <p className="text-xs text-muted-foreground/50">More customization options (themes, workspace colors, background photos) coming soon.</p>

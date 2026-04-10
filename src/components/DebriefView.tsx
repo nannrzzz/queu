@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import {
-  ArrowLeft, Copy, Check, Edit2, Plus, X, Sparkles, FileText, LayoutList,
+  ArrowLeft, Copy, Check, Edit2, Plus, X, Sparkles, FileText, LayoutList, Send, Loader2,
 } from "lucide-react";
 import { useMeetingStore } from "../store/useMeetingStore";
 import { useTaskStore } from "../store/useTaskStore";
@@ -8,6 +8,7 @@ import { useUserStore } from "../store/useUserStore";
 import { useWorkspaceStore } from "../store/useWorkspaceStore";
 import { useFeature } from "../hooks/useFeature";
 import { supabase } from "../lib/supabase";
+import { emailApi } from "../lib/api";
 import { aiDebrief } from "../lib/api";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
@@ -77,6 +78,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
   ]);
   const [aiInput, setAIInput] = useState("");
   const [aiLoading, setAILoading] = useState(false);
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [newLoopText, setNewLoopText] = useState("");
   const [newActionText, setNewActionText] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
@@ -383,6 +385,45 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
                   return lines.join('\n');
                 }}
               />
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isSendingEmail}
+                onClick={async () => {
+                  if (!debrief) return;
+                  const attendeeEmails = meeting.attendees
+                    .map((a) => ('email' in a ? (a as {email?: string}).email : undefined))
+                    .filter(Boolean) as string[];
+                  if (!attendeeEmails.length) {
+                    toast.error('No attendee emails on this meeting');
+                    return;
+                  }
+                  setIsSendingEmail(true);
+                  try {
+                    const { sent } = await emailApi.sendDebrief({
+                      meetingTitle: meeting.title,
+                      meetingDate: meeting.date,
+                      broadSummary: debrief.broadSummary,
+                      topics: debrief.topics,
+                      actionItems: debrief.actionItems,
+                      openLoops: debrief.openLoops,
+                      attendeeEmails,
+                      senderName: user.name,
+                    });
+                    toast.success(`Summary emailed to ${sent} attendee${sent !== 1 ? 's' : ''}`);
+                  } catch {
+                    toast.error('Failed to send — check RESEND_API_KEY is set');
+                  } finally {
+                    setIsSendingEmail(false);
+                  }
+                }}
+                className="text-muted-foreground hover:text-foreground/80"
+              >
+                {isSendingEmail
+                  ? <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  : <Send className="w-4 h-4 mr-1" />}
+                {isSendingEmail ? 'Sending…' : 'Email Summary'}
+              </Button>
             </div>
           )}
         </div>

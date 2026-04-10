@@ -685,3 +685,135 @@ meetingsRouter.post("/pre-populate", async (
 
   res.json({ inserted: rows.length });
 });
+
+// ─── POST /api/meetings/send-debrief ──────────────────────────────────────────
+// Sends a formatted debrief summary to all meeting attendees via Resend.
+
+interface SendDebriefBody {
+  meetingTitle: string;
+  meetingDate: string;
+  broadSummary: string;
+  topics: Array<{ title: string; outcome?: string }>;
+  actionItems: Array<{ text: string }>;
+  openLoops: Array<{ text: string; status: string }>;
+  attendeeEmails: string[];
+  senderName: string;
+}
+
+meetingsRouter.post('/send-debrief', async (req: Request<object, object, SendDebriefBody>, res: Response) => {
+  const { meetingTitle, meetingDate, broadSummary, topics, actionItems, openLoops, attendeeEmails, senderName } = req.body;
+  const apiKey = getResendApiKey();
+  if (!apiKey) { res.status(503).json({ error: 'Email service not configured. Add RESEND_API_KEY.' }); return; }
+  if (!attendeeEmails?.length) { res.status(400).json({ error: 'attendeeEmails required' }); return; }
+
+  const topicsHtml = topics.length > 0
+    ? `<h3 style="margin:16px 0 8px;font-size:14px;color:#374151;">Key Topics</h3><ul style="margin:0;padding-left:20px;">${topics.map(t => `<li style="margin-bottom:4px;"><strong>${t.title}</strong>${t.outcome ? `: ${t.outcome}` : ''}</li>`).join('')}</ul>`
+    : '';
+
+  const actionsHtml = actionItems.length > 0
+    ? `<h3 style="margin:16px 0 8px;font-size:14px;color:#374151;">Action Items</h3><ul style="margin:0;padding-left:20px;">${actionItems.map(a => `<li style="margin-bottom:4px;">${a.text}</li>`).join('')}</ul>`
+    : '';
+
+  const openHtml = openLoops.filter(l => l.status === 'open').length > 0
+    ? `<h3 style="margin:16px 0 8px;font-size:14px;color:#374151;">Open Loops</h3><ul style="margin:0;padding-left:20px;">${openLoops.filter(l => l.status === 'open').map(l => `<li style="margin-bottom:4px;">${l.text}</li>`).join('')}</ul>`
+    : '';
+
+  const html = `
+    <div style="font-family:system-ui,sans-serif;max-width:600px;margin:0 auto;padding:24px;color:#111827;">
+      <div style="background:#f3f4f6;border-radius:8px;padding:16px 20px;margin-bottom:20px;">
+        <h2 style="margin:0 0 4px;font-size:18px;">📋 ${meetingTitle}</h2>
+        <p style="margin:0;font-size:13px;color:#6b7280;">${meetingDate} · Shared by ${senderName} via Queu</p>
+      </div>
+      ${broadSummary ? `<p style="margin:0 0 16px;line-height:1.6;">${broadSummary}</p>` : ''}
+      ${topicsHtml}${actionsHtml}${openHtml}
+      <hr style="margin:24px 0;border:none;border-top:1px solid #e5e7eb;" />
+      <p style="font-size:11px;color:#9ca3af;margin:0;">Sent via <a href="https://queu.app" style="color:#6366f1;">Queu</a> — meeting prep &amp; debrief</p>
+    </div>`;
+
+  try {
+    const emailRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: 'Queu <noreply@queu.app>',
+        to: attendeeEmails,
+        subject: `Meeting Summary: ${meetingTitle} — ${meetingDate}`,
+        html,
+      }),
+    });
+    if (!emailRes.ok) {
+      const err = await emailRes.json() as { message?: string };
+      throw new Error(err.message ?? 'Resend API error');
+    }
+    res.json({ ok: true, sent: attendeeEmails.length });
+  } catch (err) {
+    console.error('[meetings/send-debrief]', err);
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+// ─── POST /api/meetings/send-digest ───────────────────────────────────────────
+// Sends a weekly digest email for a user.
+
+interface SendDigestBody {
+  toEmail: string;
+  userName: string;
+  completedTasks: string[];
+  openTasks: string[];
+  overdueTasks: string[];
+  meetingsThisWeek: string[];
+  upcomingMeetings: string[];
+}
+
+meetingsRouter.post('/send-digest', async (req: Request<object, object, SendDigestBody>, res: Response) => {
+  const { toEmail, userName, completedTasks, openTasks, overdueTasks, meetingsThisWeek, upcomingMeetings } = req.body;
+  const apiKey = getResendApiKey();
+  if (!apiKey) { res.status(503).json({ error: 'Email service not configured. Add RESEND_API_KEY.' }); return; }
+  if (!toEmail) { res.status(400).json({ error: 'toEmail required' }); return; }
+
+  const first = userName.split(' ')[0];
+  const now = new Date();
+  const weekLabel = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+  const section = (title: string, items: string[], color = '#374151') =>
+    items.length === 0 ? '' : `<h3 style="margin:16px 0 8px;font-size:14px;color:${color};">${title}</h3><ul style="margin:0;padding-left:20px;">${items.map(i => `<li style="margin-bottom:4px;">${i}</li>`).join('')}</ul>`;
+
+  const html = `
+    <div style="font-family:system-ui,sans-serif;max-width:600px;margin:0 auto;padding:24px;color:#111827;">
+      <div style="background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:12px;padding:20px 24px;margin-bottom:24px;">
+        <h1 style="margin:0 0 4px;font-size:22px;color:white;">Your Weekly Digest</h1>
+        <p style="margin:0;font-size:13px;color:rgba(255,255,255,0.8);">Hey ${first} · ${weekLabel}</p>
+      </div>
+      ${section('✅ Completed This Week', completedTasks, '#059669')}
+      ${section('📅 Meetings This Week', meetingsThisWeek)}
+      ${section('⏳ Open Tasks', openTasks)}
+      ${section('🔴 Overdue', overdueTasks, '#dc2626')}
+      ${section('📆 Coming Up', upcomingMeetings, '#6366f1')}
+      <hr style="margin:24px 0;border:none;border-top:1px solid #e5e7eb;" />
+      <p style="font-size:11px;color:#9ca3af;margin:0;">
+        You're receiving this because you scheduled a digest in <a href="https://queu.app" style="color:#6366f1;">Queu</a>.
+        <a href="https://queu.app" style="color:#9ca3af;margin-left:8px;">Manage preferences</a>
+      </p>
+    </div>`;
+
+  try {
+    const emailRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: 'Queu <digest@queu.app>',
+        to: [toEmail],
+        subject: `Your Queu Weekly Digest — ${weekLabel}`,
+        html,
+      }),
+    });
+    if (!emailRes.ok) {
+      const err = await emailRes.json() as { message?: string };
+      throw new Error(err.message ?? 'Resend API error');
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[meetings/send-digest]', err);
+    res.status(500).json({ error: String(err) });
+  }
+});

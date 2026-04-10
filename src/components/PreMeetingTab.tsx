@@ -109,6 +109,9 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
   const [isUploading, setIsUploading] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summary, setSummary] = useState('');
+  const [isGeneratingAgenda, setIsGeneratingAgenda] = useState(false);
+  const [agenda, setAgenda] = useState('');
+  const [showAgenda, setShowAgenda] = useState(false);
   const [projects, setProjects] = useState<DbProject[]>([]);
   const [projectGroups, setProjectGroups] = useState<ProjectGroup[]>([]);
   const [showProjectPicker, setShowProjectPicker] = useState(false);
@@ -277,6 +280,32 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
         .upsert({ activity_id: activityId, user_id: user.id, emoji });
     }
     await loadActivity();
+  };
+
+  // ─── AI Agenda ──────────────────────────────────────────────────────────────
+
+  const handleGenerateAgenda = async () => {
+    if (!meeting) return;
+    setIsGeneratingAgenda(true);
+    setShowAgenda(true);
+    setAgenda('');
+    try {
+      const attendeeNames = meeting.attendees.map((a) => a.name);
+      const taskTitles = getTasksByMeeting(meetingId).map((t) => t.title);
+      const noteContents = activity.filter((a) => a.type === 'note').map((a) => a.content);
+      const { agenda: result } = await ai.agenda(
+        meeting.title,
+        attendeeNames,
+        taskTitles,
+        noteContents,
+        undefined
+      );
+      setAgenda(result);
+    } catch {
+      setAgenda('Failed to generate agenda. Make sure the API server is running.');
+    } finally {
+      setIsGeneratingAgenda(false);
+    }
   };
 
   // ─── AI Summary ─────────────────────────────────────────────────────────────
@@ -452,6 +481,17 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
 
             <Button
               variant="outline" size="sm"
+              className="rounded-full text-indigo-400 border-indigo-400/30 hover:bg-indigo-400/10"
+              onClick={handleGenerateAgenda}
+              disabled={isGeneratingAgenda}
+            >
+              {isGeneratingAgenda
+                ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                : <Sparkles className="w-4 h-4 mr-2" />}
+              Generate Agenda
+            </Button>
+            <Button
+              variant="outline" size="sm"
               className="rounded-full text-purple-400 border-purple-400/30 hover:bg-purple-400/10"
               onClick={handleSummarize}
               disabled={isSummarizing || activity.length === 0}
@@ -464,6 +504,26 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
           </div>
         </div>
       </div>
+
+      {/* AI Agenda Panel */}
+      {showAgenda && (
+        <div className="mx-4 mt-4 p-4 bg-indigo-500/10 border border-indigo-500/20 rounded-xl">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-indigo-400" />
+              <span className="font-medium text-indigo-300 text-sm">AI-Generated Agenda</span>
+            </div>
+            <button onClick={() => setShowAgenda(false)} className="text-indigo-400 hover:text-indigo-300 text-xs">Dismiss</button>
+          </div>
+          {isGeneratingAgenda ? (
+            <div className="flex items-center gap-2 text-indigo-400 text-sm">
+              <Loader2 className="w-4 h-4 animate-spin" />Generating agenda…
+            </div>
+          ) : (
+            <pre className="text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed font-sans">{agenda}</pre>
+          )}
+        </div>
+      )}
 
       {/* AI Summary Panel */}
       {showSummary && (

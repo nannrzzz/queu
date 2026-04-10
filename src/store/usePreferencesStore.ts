@@ -1,18 +1,28 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+interface DigestSchedule {
+  enabled: boolean;
+  day: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+  time: string; // HH:MM 24h
+}
+
 interface PreferencesStore {
   // Customization
   confettiOnComplete: boolean;
   tasksDefaultView: 'list' | 'kanban';
   pinnedTaskIds: string[];
+  digestSchedule: DigestSchedule;
 
   setConfettiOnComplete: (v: boolean) => void;
   setTasksDefaultView: (v: 'list' | 'kanban') => void;
   pinTask: (id: string) => void;
   unpinTask: (id: string) => void;
   isPinned: (id: string) => boolean;
+  setDigestSchedule: (s: DigestSchedule) => void;
 }
+
+export type { DigestSchedule };
 
 export const usePreferencesStore = create<PreferencesStore>()(
   persist(
@@ -20,12 +30,14 @@ export const usePreferencesStore = create<PreferencesStore>()(
       confettiOnComplete: true,
       tasksDefaultView: 'kanban',
       pinnedTaskIds: [],
+      digestSchedule: { enabled: false, day: 'monday', time: '08:00' },
 
       setConfettiOnComplete: (v) => set({ confettiOnComplete: v }),
       setTasksDefaultView: (v) => set({ tasksDefaultView: v }),
       pinTask: (id) => set((s) => ({ pinnedTaskIds: s.pinnedTaskIds.includes(id) ? s.pinnedTaskIds : [...s.pinnedTaskIds, id] })),
       unpinTask: (id) => set((s) => ({ pinnedTaskIds: s.pinnedTaskIds.filter((x) => x !== id) })),
       isPinned: (id) => get().pinnedTaskIds.includes(id),
+      setDigestSchedule: (s) => set({ digestSchedule: s }),
     }),
     { name: 'queu-preferences' }
   )
