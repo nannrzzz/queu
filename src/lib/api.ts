@@ -70,6 +70,7 @@ export const calendar = {
       daysAhead,
       daysBehind,
       calendarIds,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
 
   listCalendars: (clerkToken: string) =>

@@ -28,6 +28,7 @@ interface CalendarRequestBody {
   daysAhead?: number;
   daysBehind?: number;
   calendarIds?: string[];
+  timeZone?: string; // IANA tz string e.g. 'America/Chicago'
 }
 
 interface CalendarListRequestBody {
@@ -161,7 +162,8 @@ calendarRouter.post('/events', async (
   req: Request<object, object, CalendarRequestBody>,
   res: Response
 ) => {
-  const { clerkToken, daysAhead = 14, daysBehind = 7, calendarIds } = req.body;
+  const { clerkToken, daysAhead = 14, daysBehind = 7, calendarIds, timeZone } = req.body;
+  const tz = (typeof timeZone === 'string' && timeZone) ? timeZone : 'UTC';
 
   if (!clerkToken) {
     res.status(400).json({ error: 'clerkToken required' });
@@ -210,7 +212,7 @@ calendarRouter.post('/events', async (
 
     const events = allEvents
       .filter((e) => e.summary && e.summary.trim().length > 0)
-      .map((e) => mapGoogleEvent(e, now));
+      .map((e) => mapGoogleEvent(e, now, tz));
     res.json({ events });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -221,14 +223,14 @@ calendarRouter.post('/events', async (
   }
 });
 
-function mapGoogleEvent(event: GoogleCalendarEvent, now: Date) {
+function mapGoogleEvent(event: GoogleCalendarEvent, now: Date, tz = 'UTC') {
   const startRaw = event.start?.dateTime ?? event.start?.date ?? '';
   const startDate = startRaw ? new Date(startRaw) : now;
   const isPast = startDate < now;
 
-  const dateLabel = formatDateLabel(startDate, now);
+  const dateLabel = formatDateLabel(startDate, now, tz);
   const timeLabel = event.start?.dateTime
-    ? startDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    ? startDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz })
     : 'All day';
 
   const attendees = (event.attendees ?? [])
@@ -254,16 +256,19 @@ function mapGoogleEvent(event: GoogleCalendarEvent, now: Date) {
   };
 }
 
-function formatDateLabel(date: Date, now: Date): string {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(date);
-  target.setHours(0, 0, 0, 0);
+function formatDateLabel(date: Date, now: Date, tz = 'UTC'): string {
+  // Compare calendar dates in the user's timezone, not UTC
+  const toTZMidnight = (d: Date) => {
+    const s = d.toLocaleDateString('en-CA', { timeZone: tz }); // YYYY-MM-DD
+    return new Date(s + 'T00:00:00');
+  };
+  const today = toTZMidnight(now);
+  const target = toTZMidnight(date);
   const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
 
   if (diffDays === 0) return 'Today';
   if (diffDays === 1) return 'Tomorrow';
   if (diffDays === -1) return 'Yesterday';
-  if (diffDays > 1 && diffDays < 7) return date.toLocaleDateString('en-US', { weekday: 'long' });
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (diffDays > 1 && diffDays < 7) return date.toLocaleDateString('en-US', { weekday: 'long', timeZone: tz });
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz });
 }
