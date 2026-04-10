@@ -199,7 +199,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
     <div className="min-h-screen bg-muted/30">
       {/* Header */}
       <div className="bg-card shadow-sm sticky top-0 z-10">
-        <div className="px-4 py-4">
+        <div className="px-4 py-4 max-w-screen-xl mx-auto">
           <div className="flex items-center gap-3 mb-4">
             <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
               <ArrowLeft className="w-5 h-5" />

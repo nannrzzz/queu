@@ -69,6 +69,9 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const { confettiOnComplete, pinnedTaskIds, pinTask, unpinTask } = usePreferencesStore();
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
   const [inlineDateTaskId, setInlineDateTaskId] = useState<string | null>(null);
+  const [inlineDateDraft, setInlineDateDraft] = useState<string>('');
+  const [hideCompleted, setHideCompleted] = useState(true);
+  const [showCompletedSection, setShowCompletedSection] = useState(false);
   const [completedPulse, setCompletedPulse] = useState<string | null>(null);
 
   // ─── Pre-meeting nudge ──────────────────────────────────────────────────────
@@ -240,7 +243,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto">
+    <div className="p-4 md:p-6 max-w-screen-2xl mx-auto">
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-xl md:text-3xl font-bold text-foreground mb-1">{getGreeting(user.name)}</h1>
@@ -327,9 +330,9 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
         {/* Meetings */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 xl:col-span-3 space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold text-foreground">
               {viewMode === 'upcoming' ? `Upcoming ${eventPlural}` : `Past ${eventPlural}`}
@@ -445,6 +448,15 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                   Snooze overdue +1d
                 </button>
               )}
+              <button
+                onClick={() => setHideCompleted((v) => !v)}
+                className={`text-xs font-medium transition-colors ${
+                  hideCompleted ? 'text-muted-foreground hover:text-foreground' : 'text-primary'
+                }`}
+                title={hideCompleted ? 'Show completed tasks' : 'Hide completed tasks'}
+              >
+                {hideCompleted ? 'Show done' : 'Hide done'}
+              </button>
               <Button size="sm" onClick={() => setShowCreateTaskDialog(true)}>
                 <Plus className="w-4 h-4 mr-2" />Add Task
               </Button>
@@ -452,23 +464,22 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
           </div>
 
           <div className="space-y-3">
-            {visibleTasks.length === 0 && (
-              <div className="text-center py-6 space-y-2">
-                <p className="text-muted-foreground/60 text-sm">
-                  {filterMode === 'today' ? 'No tasks due today.' :
-                   filterMode === 'project' ? 'No tasks for this project.' :
-                   filterMode === 'custom' ? 'No tasks in this date range.' :
-                   'No tasks yet.'}
-                </p>
-                <button
-                  onClick={() => setShowCreateTaskDialog(true)}
-                  className="text-xs font-semibold text-primary hover:underline"
-                >
-                  + Add Task
-                </button>
-              </div>
-            )}
-            {[...visibleTasks].sort((a, b) => {
+            {(() => {
+              const activeTasks = visibleTasks.filter((t) => t.status !== 'completed');
+              if (activeTasks.length === 0) return (
+                <div className="text-center py-6 space-y-2">
+                  <p className="text-muted-foreground/60 text-sm">
+                    {filterMode === 'today' ? 'No tasks due today.' :
+                     filterMode === 'project' ? 'No tasks for this project.' :
+                     filterMode === 'custom' ? 'No tasks in this date range.' :
+                     'No tasks yet.'}
+                  </p>
+                  <button onClick={() => setShowCreateTaskDialog(true)} className="text-xs font-semibold text-primary hover:underline">+ Add Task</button>
+                </div>
+              );
+              return null;
+            })()}
+            {[...visibleTasks].filter((t) => t.status !== 'completed').sort((a, b) => {
               const aP = pinnedTaskIds.includes(a.id) ? 0 : 1;
               const bP = pinnedTaskIds.includes(b.id) ? 0 : 1;
               return aP - bP;
@@ -527,21 +538,31 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                       </div>
                       {/* Inline date edit */}
                       {inlineDateTaskId === task.id ? (
-                        <div className="flex-1" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex-1 w-full" onClick={(e) => e.stopPropagation()}>
                           <HorizonPicker
-                            value={task.dueDate}
-                            onChange={(newDate) => {
-                              void updateTask(task.id, { dueDate: newDate }, user.id);
-                              setInlineDateTaskId(null);
-                            }}
+                            value={inlineDateDraft}
+                            onChange={setInlineDateDraft}
                           />
+                          <div className="flex gap-2 mt-2">
+                            <button
+                              onClick={() => {
+                                void updateTask(task.id, { dueDate: inlineDateDraft }, user.id);
+                                setInlineDateTaskId(null);
+                              }}
+                              className="text-xs font-semibold text-primary hover:underline"
+                            >Save</button>
+                            <button
+                              onClick={() => setInlineDateTaskId(null)}
+                              className="text-xs text-muted-foreground hover:underline"
+                            >Cancel</button>
+                          </div>
                         </div>
                       ) : (
                         <button
                           className={`flex items-center gap-1 hover:text-primary transition-colors ${
                             isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-red-500' : ''
                           }`}
-                          onClick={() => setInlineDateTaskId(task.id)}
+                          onClick={() => { setInlineDateTaskId(task.id); setInlineDateDraft(task.dueDate); }}
                           title="Click to change due date"
                         >
                           {isOverdue(task.dueDate) && task.status !== 'completed'
@@ -567,11 +588,40 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
                 </div>
               </Card>
             );})}
-            {visibleTasks.length > 8 && (
+            {visibleTasks.filter((t) => t.status !== 'completed').length > 8 && (
               <p className="text-xs text-muted-foreground/60 text-center">
-                +{visibleTasks.length - 8} more — go to All Tasks
+                +{visibleTasks.filter((t) => t.status !== 'completed').length - 8} more — go to All Tasks
               </p>
             )}
+
+            {/* Completed tasks section */}
+            {(() => {
+              const completedTasks = visibleTasks.filter((t) => t.status === 'completed');
+              if (completedTasks.length === 0) return null;
+              return (
+                <div className="pt-2">
+                  <button
+                    onClick={() => setShowCompletedSection((v) => !v)}
+                    className="flex items-center gap-2 text-xs font-medium text-muted-foreground/60 hover:text-muted-foreground transition-colors w-full py-1"
+                  >
+                    <ChevronDown className={`w-3 h-3 transition-transform ${showCompletedSection ? 'rotate-180' : ''}`} />
+                    Completed ({completedTasks.length})
+                  </button>
+                  {showCompletedSection && !hideCompleted && (
+                    <div className="space-y-2 mt-2">
+                      {completedTasks.slice(0, 5).map((task) => (
+                        <Card key={task.id} className="p-3 border-l-4 border-l-muted opacity-60">
+                          <div className="flex items-center gap-2">
+                            <Checkbox checked disabled className="mt-0" />
+                            <span className="text-sm line-through text-muted-foreground truncate">{task.title}</span>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>

@@ -79,7 +79,7 @@ export function WeeklyDigest({ onBack, onMeetingSelect }: WeeklyDigestProps) {
   };
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-6 max-w-4xl mx-auto">
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
         <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-9 h-9 p-0">
