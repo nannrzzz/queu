@@ -220,6 +220,7 @@ interface CreateMeetingBody {
   workspaceId: string;
   clerkToken: string;
   projectId?: string;
+  categoryId?: string;  // UUID reference to categories.id
   durationMinutes?: number;
   recurrence?: string; // none | daily | weekly | biweekly | monthly
   recurrenceEndDate?: string; // ISO date
@@ -239,6 +240,7 @@ meetingsRouter.post("/create", async (
     workspaceId,
     clerkToken,
     projectId,
+    categoryId,
     durationMinutes = 60,
     recurrence,
     recurrenceEndDate,
@@ -285,6 +287,7 @@ meetingsRouter.post("/create", async (
     description: description ?? null,
     attendees: attendeeObjects,
     project_id: projectId ?? null,
+    ...(categoryId ? { category_id: categoryId } : {}),
     duration_minutes: durationMinutes,
     is_past: false,
     recurrence: recurrence && recurrence !== 'none' ? recurrence : null,

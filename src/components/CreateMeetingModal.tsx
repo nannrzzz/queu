@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, UserPlus, Calendar, Clock, AlignLeft, Users, Repeat } from 'lucide-react';
+import { X, UserPlus, Calendar, Clock, AlignLeft, Users, Repeat, Briefcase, FolderOpen, Tag } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -45,7 +45,7 @@ const RECURRENCE_OPTIONS = [
 export function CreateMeetingModal({ open, onClose, onCreated, prefill }: CreateMeetingModalProps) {
   const { getToken } = useAuth();
   const { user } = useUserStore();
-  const { currentWorkspaceId } = useWorkspaceStore();
+  const { currentWorkspaceId, workspaces } = useWorkspaceStore();
 
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(() => prefill?.date ?? new Date().toISOString().slice(0, 10));
@@ -60,13 +60,43 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
   const [recurrence, setRecurrence] = useState('none');
   const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
 
+  // Workspace / Project / Category
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('');
+  interface DbProject { id: string; name: string; color: string; }
+  interface DbCategory { id: string; name: string; color: string; }
+  const [projects, setProjects] = useState<DbProject[]>([]);
+  const [categories, setCategories] = useState<DbCategory[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState('');
+
+  // Initialise selected workspace when modal opens
+  useEffect(() => {
+    if (!open) return;
+    setSelectedWorkspaceId(currentWorkspaceId ?? '');
+  }, [open, currentWorkspaceId]);
+
+  // Load projects + categories whenever workspace selection changes
+  useEffect(() => {
+    if (!selectedWorkspaceId) { setProjects([]); setCategories([]); return; }
+    Promise.all([
+      supabase.from('projects').select('id, name, color').eq('workspace_id', selectedWorkspaceId).eq('status', 'active').order('name'),
+      supabase.from('categories').select('id, name, color').eq('workspace_id', selectedWorkspaceId).order('name'),
+    ]).then(([projRes, catRes]) => {
+      setProjects((projRes.data ?? []) as DbProject[]);
+      setCategories((catRes.data ?? []) as DbCategory[]);
+    });
+    // Reset dependent selections when workspace switches
+    setSelectedProjectId('');
+    setSelectedCategoryId('');
+  }, [selectedWorkspaceId]);
+
   // Workspace members for quick-add
   interface WorkspaceMember { id: string; name: string; email: string; }
   const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([]);
 
   useEffect(() => {
     if (!open) return;
-    const wsId = currentWorkspaceId ?? '';
+    const wsId = selectedWorkspaceId || currentWorkspaceId || '';
     if (!wsId) return;
     supabase
       .from('workspace_members')
@@ -76,7 +106,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
       .then(({ data }) => {
         setWorkspaceMembers((data ?? []) as WorkspaceMember[]);
       });
-  }, [open, currentWorkspaceId]);
+  }, [open, selectedWorkspaceId, currentWorkspaceId]);
 
   const reset = () => {
     setTitle('');
@@ -90,6 +120,9 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
     setSelectedTemplate(null);
     setRecurrence('none');
     setRecurrenceEndDate('');
+    setSelectedProjectId('');
+    setSelectedCategoryId('');
+    setSelectedWorkspaceId(currentWorkspaceId ?? '');
   };
 
   const handleClose = () => {
@@ -135,7 +168,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
       const clerkToken = await getToken({ template: 'google-calendar' });
       if (!clerkToken) throw new Error('Could not get auth token');
 
-      const workspaceId = currentWorkspaceId ?? 'default';
+      const workspaceId = selectedWorkspaceId || currentWorkspaceId || 'default';
 
       const createRes = await fetch('/api/meetings/create', {
         method: 'POST',
@@ -148,6 +181,8 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
           description: description.trim() || undefined,
           attendees,
           workspaceId,
+          projectId: selectedProjectId || undefined,
+          categoryId: selectedCategoryId || undefined,
           clerkToken,
           recurrence: recurrence !== 'none' ? recurrence : undefined,
           recurrenceEndDate: recurrenceEndDate || undefined,
@@ -309,6 +344,88 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
                 onChange={(e) => setTime(e.target.value)}
                 className="flex h-9 w-full rounded-md border border-input bg-input-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
+            </div>
+          </div>
+
+          {/* Workspace / Project / Category */}
+          <div className="grid grid-cols-1 gap-3">
+            {/* Workspace */}
+            {workspaces.length > 1 && (
+              <div>
+                <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+                  <Briefcase className="w-3.5 h-3.5" />Workspace
+                </label>
+                <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select workspace" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {workspaces.map((ws) => (
+                      <SelectItem key={ws.id} value={ws.id}>
+                        <div className="flex items-center gap-2">
+                          <div className={`w-2.5 h-2.5 rounded-full ${ws.color}`} />
+                          {ws.name}
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* Project + Category in a row */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+                  <FolderOpen className="w-3.5 h-3.5" />Project
+                  <span className="text-xs text-muted-foreground ml-1">(optional)</span>
+                </label>
+                <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="None" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">None</SelectItem>
+                    {projects.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        <div className="flex items-center gap-2">
+                          <div className={`w-2.5 h-2.5 rounded-full ${p.color}`} />
+                          {p.name}
+                        </div>
+                      </SelectItem>
+                    ))}
+                    {projects.length === 0 && (
+                      <SelectItem value="_empty" disabled>No projects yet</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+                  <Tag className="w-3.5 h-3.5" />Category
+                  <span className="text-xs text-muted-foreground ml-1">(optional)</span>
+                </label>
+                <Select value={selectedCategoryId} onValueChange={setSelectedCategoryId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="None" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">None</SelectItem>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        <div className="flex items-center gap-2">
+                          <div className={`w-2.5 h-2.5 rounded-full ${c.color}`} />
+                          {c.name}
+                        </div>
+                      </SelectItem>
+                    ))}
+                    {categories.length === 0 && (
+                      <SelectItem value="_empty" disabled>No categories yet</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
 
