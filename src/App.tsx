@@ -14,6 +14,7 @@ import { Settings } from './components/Settings';
 import { ProjectsView } from './components/ProjectsView';
 import { NotesView } from './components/NotesView';
 import { DebriefView } from './components/DebriefView';
+import { MeetingView } from './components/MeetingView';
 import { Onboarding } from './components/Onboarding';
 import { InvitedOnboarding } from './components/InvitedOnboarding';
 import { AuthGate } from './components/AuthGate';
@@ -91,8 +92,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   const handleMeetingSelect = (id: string) => {
     setSelectedMeetingId(id);
-    const meeting = getMeeting(id);
-    setCurrentScreen(meeting?.isPast ? 'debrief' : 'pre-meeting');
+    setCurrentScreen('pre-meeting'); // MeetingView handles prep/debrief tab internally
   };
   const handleBackToHome = () => {
     setCurrentScreen('home');
@@ -151,16 +151,10 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         );
       case 'brain-dump':
         return wrap(<BrainDumpPage />);
-      case 'debrief':
-        return wrap(
-          <DebriefView
-            meetingId={selectedMeetingId}
-            onBack={handleBackToHome}
-          />
-        );
+      case 'debrief': // keep for any direct nav, redirect to unified view
       case 'pre-meeting':
         return wrap(
-          <PreMeetingTab
+          <MeetingView
             meetingId={selectedMeetingId}
             onBack={handleBackToHome}
             onViewTasks={() => setCurrentScreen('todo-list')}

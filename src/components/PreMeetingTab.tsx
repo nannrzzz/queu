@@ -63,6 +63,7 @@ interface PreMeetingTabProps {
   meetingId: string;
   onBack: () => void;
   onViewTasks: () => void;
+  hideHeader?: boolean;
 }
 
 function formatTimestamp(iso: string): string {
@@ -99,7 +100,7 @@ function dbRowToActivityItem(row: DbActivity, currentUserId: string): ActivityIt
   };
 }
 
-export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabProps) {
+export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = false }: PreMeetingTabProps) {
   const [showAddQuestion, setShowAddQuestion] = useState(false);
   const [showAddNote, setShowAddNote] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
@@ -355,7 +356,8 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
     <div className="min-h-screen bg-muted/30">
       <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} />
 
-      {/* Header */}
+      {/* Header — hidden when embedded inside MeetingView */}
+      {!hideHeader && (
       <div className="bg-card shadow-sm sticky top-0 z-10">
         <div className="px-4 py-4">
           <div className="flex items-center gap-3 mb-3">
@@ -417,25 +419,6 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
               </div>
             </div>
           </div>
-
-          {/* Join link — Zoom or Google Meet */}
-          {meeting?.zoomJoinUrl && (
-            <a
-              href={meeting.zoomJoinUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 px-4 py-2 mb-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 hover:bg-blue-500/20 transition-colors text-sm font-semibold w-fit"
-            >
-              <span className="text-base">📹</span>
-              {meeting.zoomMeetingId
-                ? `Join Zoom Meeting`
-                : `Join Meeting`}
-              {meeting.zoomMeetingId && (
-                <span className="text-xs font-normal text-blue-400/80 ml-1">ID: {meeting.zoomMeetingId}</span>
-              )}
-              <span className="text-blue-400/60 text-xs">↗</span>
-            </a>
-          )}
 
           {/* Action Buttons */}
           <div className="flex gap-2 flex-wrap">
@@ -521,6 +504,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks }: PreMeetingTabP
           </div>
         </div>
       </div>
+      )}{/* end hideHeader */}
 
       {/* AI Agenda Panel */}
       {showAgenda && (

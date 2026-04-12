@@ -24,6 +24,7 @@ import type {
 interface DebriefViewProps {
   meetingId: string;
   onBack: () => void;
+  hideHeader?: boolean;
 }
 
 // ─── Copy button with flash ────────────────────────────────────────────────────
@@ -50,7 +51,7 @@ function CopyButton({ getText, label = "Copy", onCopied }: { getText: () => stri
 
 // ─── Main component ────────────────────────────────────────────────────────────
 
-export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
+export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefViewProps) {
   const { getMeeting } = useMeetingStore();
   const { addTask } = useTaskStore();
   const { user } = useUserStore();
@@ -351,7 +352,8 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
 
   return (
     <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4 md:space-y-6">
-      {/* Header */}
+      {/* Header — hidden when embedded in MeetingView */}
+      {!hideHeader && (
       <div className="flex items-start gap-4">
         <Button variant="ghost" size="sm" onClick={onBack} className="mt-1">
           <ArrowLeft className="w-4 h-4" />
@@ -443,6 +445,7 @@ export function DebriefView({ meetingId, onBack }: DebriefViewProps) {
           )}
         </div>
       </div>
+      )}{/* end hideHeader */}
 
       {/* Entry state — no debrief yet */}
       {!debrief && (
