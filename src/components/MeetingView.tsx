@@ -10,8 +10,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ArrowLeft, Clock, Users, Calendar, ExternalLink,
-  CheckSquare, Plus, X, MessageSquare, FileText, Upload,
-  Loader2, Smile, Sparkles, FolderOpen, ChevronDown,
+  CheckSquare, Plus, X, FileText, Upload,
+  Loader2, Sparkles, FolderOpen, ChevronDown, Check,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -97,6 +97,89 @@ function buildReactions(rows: Array<{ emoji: string; user_id: string }>, uid: st
     if (r.user_id === uid) counts[r.emoji].userReacted = true;
   }
   return Object.entries(counts).map(([emoji, d]) => ({ emoji, count: d.count, userReacted: d.userReacted }));
+}
+
+// ─── Hero AI tools (sits inside hero card, triggers panels in PrepTab) ────────
+// Uses a custom event so hero buttons can toggle panels rendered in PrepTab.
+
+const PREP_AI_EVENT = 'queu:prep-ai';
+
+function HeroAITools({ meetingId }: { meetingId: string }) {
+  const { getMeeting, assignProject } = useMeetingStore();
+  const { user } = useUserStore();
+  const { workspaces } = useWorkspaceStore();
+  const meeting = getMeeting(meetingId);
+
+  const [projects, setProjects] = useState<Array<{ id: string; name: string; color: string }>>([]);
+  const [showPicker, setShowPicker] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const [pickerPos, setPickerPos] = useState<{ top: number; left: number } | null>(null);
+  const assignedProject = projects.find((p) => p.id === meeting?.projectId);
+
+  useEffect(() => {
+    supabase.from('projects').select('id, name, color').order('name').then(({ data }) => {
+      setProjects((data ?? []) as Array<{ id: string; name: string; color: string }>);
+    });
+    void workspaces;
+  }, [workspaces]);
+
+  const fire = (action: 'agenda' | 'summary') =>
+    window.dispatchEvent(new CustomEvent(PREP_AI_EVENT, { detail: action }));
+
+  return (
+    <div className="mt-4 pt-4 border-t border-border/50 flex items-center gap-2 flex-wrap">
+      <Button
+        variant="outline" size="sm"
+        onClick={() => fire('agenda')}
+        className="text-indigo-400 border-indigo-400/30 hover:bg-indigo-400/10 h-8 text-xs"
+      >
+        <Sparkles className="w-3.5 h-3.5 mr-1.5" />Generate Agenda
+      </Button>
+      <Button
+        variant="outline" size="sm"
+        onClick={() => fire('summary')}
+        className="text-purple-400 border-purple-400/30 hover:bg-purple-400/10 h-8 text-xs"
+      >
+        <Sparkles className="w-3.5 h-3.5 mr-1.5" />AI Summary
+      </Button>
+      <div className="relative">
+        <button
+          ref={btnRef}
+          onClick={() => {
+            if (showPicker) { setShowPicker(false); return; }
+            const rect = btnRef.current?.getBoundingClientRect();
+            if (rect) setPickerPos({ top: rect.bottom + 6, left: rect.left });
+            setShowPicker(true);
+          }}
+          className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-md border text-xs transition-colors ${
+            assignedProject
+              ? 'border-border bg-muted text-foreground/80'
+              : 'border-dashed border-border/60 text-muted-foreground/60 hover:border-border hover:text-muted-foreground'
+          }`}
+        >
+          <FolderOpen className="w-3.5 h-3.5" />
+          {assignedProject ? assignedProject.name : 'Assign project'}
+          <ChevronDown className="w-3 h-3" />
+        </button>
+      </div>
+      {showPicker && pickerPos && (
+        <>
+          <div className="fixed inset-0 z-[60]" onClick={() => setShowPicker(false)} />
+          <div className="fixed bg-card border border-border rounded-lg shadow-lg z-[61] min-w-48 py-1 max-h-64 overflow-y-auto" style={{ top: pickerPos.top, left: pickerPos.left }}>
+            {projects.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">No projects yet</p>}
+            {projects.map((p) => (
+              <button key={p.id} onClick={() => { void assignProject(meetingId, p.id, user.id); setShowPicker(false); toast.success('Project assigned'); }} className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/30 text-left">
+                <div className={`w-3 h-3 ${p.color} rounded-full flex-shrink-0`} />{p.name}
+              </button>
+            ))}
+            {meeting?.projectId && (
+              <button onClick={() => { void assignProject(meetingId, null, user.id); setShowPicker(false); }} className="w-full px-3 py-2 text-xs text-muted-foreground/60 hover:bg-muted/30 text-left border-t border-border/50 mt-1">Remove</button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 // ─── Full-bleed hero ──────────────────────────────────────────────────────────
@@ -226,6 +309,9 @@ function MeetingHero({ meetingId, onBack }: { meetingId: string; onBack: () => v
             <ExternalLink className="w-3.5 h-3.5 opacity-80" />
           </a>
         )}
+
+        {/* AI tools row in hero */}
+        <HeroAITools meetingId={meetingId} />
       </div>
     </div>
   );
@@ -264,13 +350,16 @@ function TabBar({ active, onChange, isPast }: { active: Tab; onChange: (t: Tab) 
   );
 }
 
-// ─── Inline quick-add row ─────────────────────────────────────────────────────
+// ─── Inline quick-add (mimics Debrief modal pattern but inline) ───────────────
+// Shows as a ghost "+ Add" button in the card header; expands to input inline.
 
-function InlineAdd({
+function InlineAddModal({
+  label,
   placeholder,
   onSubmit,
   multiline = false,
 }: {
+  label?: string;
   placeholder: string;
   onSubmit: (text: string) => Promise<void>;
   multiline?: boolean;
@@ -289,56 +378,62 @@ function InlineAdd({
     setSaving(false);
   };
 
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-2 text-sm text-muted-foreground hover:text-primary transition-colors py-1"
-      >
-        <Plus className="w-3.5 h-3.5" />
-        Add
-      </button>
-    );
-  }
-
   return (
-    <div className="space-y-2 pt-1">
-      {multiline ? (
-        <Textarea
-          autoFocus
-          placeholder={placeholder}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={3}
-          className="resize-none text-sm"
-        />
-      ) : (
-        <Input
-          autoFocus
-          placeholder={placeholder}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') void handleSubmit(); if (e.key === 'Escape') { setOpen(false); setText(''); } }}
-          className="text-sm"
-        />
+    <>
+      {/* Trigger — ghost button matching Debrief header row */}
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setOpen(true)}
+        className="h-7 text-xs px-2"
+      >
+        <Plus className="w-3.5 h-3.5 mr-1" />{label ?? 'Add'}
+      </Button>
+
+      {/* Inline expansion below the card header, only when open */}
+      {open && (
+        <div className="mt-3 space-y-2 border-t border-border/50 pt-3">
+          {multiline ? (
+            <Textarea
+              autoFocus
+              placeholder={placeholder}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={3}
+              className="resize-none text-sm"
+            />
+          ) : (
+            <Input
+              autoFocus
+              placeholder={placeholder}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleSubmit();
+                if (e.key === 'Escape') { setOpen(false); setText(''); }
+              }}
+              className="text-sm"
+            />
+          )}
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => void handleSubmit()} disabled={!text.trim() || saving}>
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save'}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setText(''); }}>Cancel</Button>
+          </div>
+        </div>
       )}
-      <div className="flex gap-2">
-        <Button size="sm" onClick={() => void handleSubmit()} disabled={!text.trim() || saving}>
-          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Add'}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setText(''); }}>Cancel</Button>
-      </div>
-    </div>
+    </>
   );
 }
 
-// ─── Prep tab (card-section style matching Debrief) ───────────────────────────
+// ─── Prep tab ─────────────────────────────────────────────────────────────────
 
 function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: () => void }) {
-  const { getMeeting, assignProject } = useMeetingStore();
+  const { getMeeting } = useMeetingStore();
   const { addTask, getTasksByMeeting } = useTaskStore();
   const { user } = useUserStore();
-  const { workspaces, currentWorkspace } = useWorkspaceStore();
+  const { currentWorkspace } = useWorkspaceStore();
   const meeting = getMeeting(meetingId);
 
   const [activity, setActivity] = useState<ActivityItem[]>([]);
@@ -350,81 +445,56 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
   const [summary, setSummary] = useState('');
   const [showSummary, setShowSummary] = useState(false);
 
-  // Project picker
-  const [projects, setProjects] = useState<Array<{ id: string; name: string; color: string; workspace_id: string; workspace_name?: string }>>([]);
-  const [showProjectPicker, setShowProjectPicker] = useState(false);
-  const projectBtnRef = useRef<HTMLButtonElement>(null);
-  const [pickerPos, setPickerPos] = useState<{ top: number; left: number } | null>(null);
-  const assignedProject = projects.find((p) => p.id === meeting?.projectId);
-
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // ── Load activity ───────────────────────────────────────────────────────────
   const loadActivity = useCallback(async () => {
     const { data, error } = await supabase
       .from('meeting_activity')
       .select('*, meeting_activity_reactions(emoji, user_id)')
       .eq('meeting_id', meetingId)
       .order('created_at', { ascending: true });
-    if (error) { console.error('[PrepTab]', error); return; }
+    if (error) return;
     setActivity((data as DbActivity[]).map((row) => ({
-      id: row.id,
-      type: row.type,
+      id: row.id, type: row.type,
       user: { name: row.user_name, avatar: row.user_avatar ?? '' },
-      content: row.content,
-      timestamp: formatTimestamp(row.created_at),
-      file_url: row.file_url,
-      file_name: row.file_name,
+      content: row.content, timestamp: formatTimestamp(row.created_at),
+      file_url: row.file_url, file_name: row.file_name,
       reactions: buildReactions(row.meeting_activity_reactions, user.id),
     })));
   }, [meetingId, user.id]);
 
   useEffect(() => {
     void loadActivity();
-    const channel = supabase
-      .channel(`prep-activity-${meetingId}`)
+    const ch = supabase.channel(`prep-${meetingId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meeting_activity', filter: `meeting_id=eq.${meetingId}` }, () => void loadActivity())
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => { void supabase.removeChannel(ch); };
   }, [meetingId, loadActivity]);
 
-  // ── Load projects ───────────────────────────────────────────────────────────
+  // Listen for AI trigger events dispatched from HeroAITools
   useEffect(() => {
-    const wsNameMap = new Map(workspaces.map((w) => [w.id, w.name]));
-    supabase.from('projects').select('id, name, color, workspace_id').order('name').then(({ data }) => {
-      setProjects((data ?? []).map((r) => ({
-        id: r.id as string, name: r.name as string, color: r.color as string,
-        workspace_id: r.workspace_id as string,
-        workspace_name: wsNameMap.get(r.workspace_id as string) ?? 'Workspace',
-      })));
-    });
-  }, [workspaces]);
+    const handler = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail;
+      if (action === 'agenda') void handleGenerateAgenda();
+      if (action === 'summary') void handleSummarize();
+    };
+    window.addEventListener(PREP_AI_EVENT, handler);
+    return () => window.removeEventListener(PREP_AI_EVENT, handler);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activity, meeting]);
 
-  // ── Add helpers ─────────────────────────────────────────────────────────────
   const insertActivity = async (type: 'question' | 'note', content: string) => {
-    const { error } = await supabase.from('meeting_activity').insert({
-      meeting_id: meetingId, user_id: user.id,
-      user_name: user.name, user_avatar: user.avatar,
-      type, content,
-    });
-    if (error) toast.error('Failed to add');
+    await supabase.from('meeting_activity').insert({ meeting_id: meetingId, user_id: user.id, user_name: user.name, user_avatar: user.avatar, type, content });
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const file = e.target.files?.[0]; if (!file) return;
     setIsUploading(true);
     const path = `${user.id}/${meetingId}/${file.name}`;
     const { error: upErr } = await supabase.storage.from('meeting-files').upload(path, file, { upsert: true });
     if (upErr) { toast.error('Upload failed'); setIsUploading(false); return; }
-    const { data: signed } = await supabase.storage.from('meeting-files').createSignedUrl(path, 60 * 60 * 24 * 7);
-    if (signed) {
-      await supabase.from('meeting_activity').insert({
-        meeting_id: meetingId, user_id: user.id,
-        user_name: user.name, user_avatar: user.avatar,
-        type: 'file', content: file.name, file_url: signed.signedUrl, file_name: file.name,
-      });
-    }
+    const { data: signed } = await supabase.storage.from('meeting-files').createSignedUrl(path, 604800);
+    if (signed) await supabase.from('meeting_activity').insert({ meeting_id: meetingId, user_id: user.id, user_name: user.name, user_avatar: user.avatar, type: 'file', content: file.name, file_url: signed.signedUrl, file_name: file.name });
     setIsUploading(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
     toast.success('File uploaded');
@@ -443,10 +513,7 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
 
   const handleAddActionItem = async (title: string) => {
     const wsId = currentWorkspace()?.id ?? 'default';
-    await addTask(
-      { title, assignedBy: { name: user.name, avatar: user.avatar }, dueDate: '', priority: 'medium', status: 'not-started', meetingId, workspaceId: wsId },
-      user.id, wsId
-    );
+    await addTask({ title, assignedBy: { name: user.name, avatar: user.avatar }, dueDate: '', priority: 'medium', status: 'not-started', meetingId, workspaceId: wsId }, user.id, wsId);
     toast.success('Action item added');
   };
 
@@ -454,228 +521,128 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
     if (!meeting) return;
     setIsGeneratingAgenda(true); setShowAgenda(true); setAgenda('');
     try {
-      const { agenda: result } = await ai.agenda(meeting.title, meeting.attendees.map((a) => a.name), getTasksByMeeting(meetingId).map((t) => t.title), activity.filter((a) => a.type === 'note').map((a) => a.content), undefined);
-      setAgenda(result);
-    } catch { setAgenda('Failed to generate. Make sure the server is running.'); }
-    finally { setIsGeneratingAgenda(false); }
+      const { agenda: r } = await ai.agenda(meeting.title, meeting.attendees.map((a) => a.name), getTasksByMeeting(meetingId).map((t) => t.title), activity.filter((a) => a.type === 'note').map((a) => a.content), undefined);
+      setAgenda(r);
+    } catch { setAgenda('Failed to generate.'); } finally { setIsGeneratingAgenda(false); }
   };
 
   const handleSummarize = async () => {
-    if (activity.length === 0) { toast.error('No activity to summarize yet'); return; }
+    if (!activity.length) { toast.error('No activity yet'); return; }
     setIsSummarizing(true); setShowSummary(true); setSummary('');
     try {
-      const { summary: result } = await ai.summarize(meeting?.title ?? 'Meeting', activity.map((a) => `[${a.type}] ${a.user.name}: ${a.content}`));
-      setSummary(result);
-    } catch { setSummary('Failed to generate. Make sure the server is running.'); }
-    finally { setIsSummarizing(false); }
+      const { summary: r } = await ai.summarize(meeting?.title ?? 'Meeting', activity.map((a) => `[${a.type}] ${a.user.name}: ${a.content}`));
+      setSummary(r);
+    } catch { setSummary('Failed to generate.'); } finally { setIsSummarizing(false); }
   };
 
-  // Split activity by type
   const questions = activity.filter((a) => a.type === 'question');
   const notes = activity.filter((a) => a.type === 'note');
   const files = activity.filter((a) => a.type === 'file');
   const linkedTasks = getTasksByMeeting(meetingId);
 
-  const QUICK_REACTIONS = ['👍', '❤️', '🔥', '✅'];
-
   return (
     <div className="p-4 md:p-6 space-y-4">
       <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} />
 
-      {/* AI panels */}
+      {/* AI result panels — shown inline when generated */}
       {showAgenda && (
         <Card className="p-5 border-indigo-500/20 bg-indigo-500/5">
           <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-indigo-400" />
-              <span className="font-semibold text-sm">AI-Generated Agenda</span>
-            </div>
+            <div className="flex items-center gap-2"><Sparkles className="w-4 h-4 text-indigo-400" /><span className="font-semibold text-sm">AI Agenda</span></div>
             <button onClick={() => setShowAgenda(false)} className="text-xs text-muted-foreground hover:text-foreground">Dismiss</button>
           </div>
           {isGeneratingAgenda
-            ? <div className="flex items-center gap-2 text-muted-foreground text-sm"><Loader2 className="w-4 h-4 animate-spin" />Generating…</div>
-            : <pre className="text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed font-sans">{agenda}</pre>
-          }
+            ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />Generating…</div>
+            : <pre className="text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed font-sans">{agenda}</pre>}
         </Card>
       )}
       {showSummary && (
         <Card className="p-5 border-purple-500/20 bg-purple-500/5">
           <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-purple-400" />
-              <span className="font-semibold text-sm">AI Summary</span>
-            </div>
+            <div className="flex items-center gap-2"><Sparkles className="w-4 h-4 text-purple-400" /><span className="font-semibold text-sm">AI Summary</span></div>
             <button onClick={() => setShowSummary(false)} className="text-xs text-muted-foreground hover:text-foreground">Dismiss</button>
           </div>
           {isSummarizing
-            ? <div className="flex items-center gap-2 text-muted-foreground text-sm"><Loader2 className="w-4 h-4 animate-spin" />Generating…</div>
-            : <p className="text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed">{summary}</p>
-          }
+            ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" />Generating…</div>
+            : <p className="text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed">{summary}</p>}
         </Card>
       )}
 
       {/* Questions */}
       <Card className="p-5">
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-primary" />
-            <h2 className="font-semibold text-foreground">Questions</h2>
-          </div>
+          <h2 className="font-semibold text-foreground">Questions</h2>
+          <InlineAddModal placeholder="What do you want to cover?" onSubmit={(t) => insertActivity('question', t)} multiline />
         </div>
-        {questions.length === 0 && (
-          <p className="text-sm text-muted-foreground/60 italic mb-3">No questions yet.</p>
-        )}
-        <div className="space-y-3 mb-3">
-          {questions.map((item) => (
-            <ActivityRow key={item.id} item={item} onReact={handleReaction} quickReactions={QUICK_REACTIONS} />
-          ))}
-        </div>
-        <InlineAdd placeholder="What do you want to cover in this meeting?" onSubmit={(t) => insertActivity('question', t)} multiline />
+        {questions.length === 0
+          ? <p className="text-sm text-muted-foreground/60 italic">No questions yet.</p>
+          : <div className="space-y-3">{questions.map((item) => <ActivityRow key={item.id} item={item} onReact={handleReaction} />)}</div>
+        }
       </Card>
 
       {/* Notes */}
       <Card className="p-5">
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-primary" />
-            <h2 className="font-semibold text-foreground">Notes</h2>
-          </div>
+          <h2 className="font-semibold text-foreground">Notes</h2>
+          <InlineAddModal placeholder="Add a note or reminder…" onSubmit={(t) => insertActivity('note', t)} multiline />
         </div>
-        {notes.length === 0 && (
-          <p className="text-sm text-muted-foreground/60 italic mb-3">No notes yet.</p>
-        )}
-        <div className="space-y-3 mb-3">
-          {notes.map((item) => (
-            <ActivityRow key={item.id} item={item} onReact={handleReaction} quickReactions={QUICK_REACTIONS} />
-          ))}
-        </div>
-        <InlineAdd placeholder="Add a note or reminder for this meeting…" onSubmit={(t) => insertActivity('note', t)} multiline />
+        {notes.length === 0
+          ? <p className="text-sm text-muted-foreground/60 italic">No notes yet.</p>
+          : <div className="space-y-3">{notes.map((item) => <ActivityRow key={item.id} item={item} onReact={handleReaction} />)}</div>
+        }
       </Card>
 
       {/* Files */}
       <Card className="p-5">
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Upload className="w-4 h-4 text-primary" />
-            <h2 className="font-semibold text-foreground">Files</h2>
-          </div>
+          <h2 className="font-semibold text-foreground">Files</h2>
+          <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
+            {isUploading ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Plus className="w-3.5 h-3.5 mr-1" />}Upload
+          </Button>
         </div>
-        {files.length === 0 && (
-          <p className="text-sm text-muted-foreground/60 italic mb-3">No files attached.</p>
-        )}
-        <div className="space-y-2 mb-3">
-          {files.map((item) => (
-            <div key={item.id} className="flex items-center gap-2 text-sm">
-              <FileText className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
-              {item.file_url
-                ? <a href={item.file_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline truncate">{item.file_name ?? item.content}</a>
-                : <span className="text-foreground/80 truncate">{item.content}</span>
-              }
-              <span className="text-xs text-muted-foreground/50 ml-auto flex-shrink-0">{item.timestamp}</span>
+        {files.length === 0
+          ? <p className="text-sm text-muted-foreground/60 italic">No files attached.</p>
+          : <div className="space-y-2">
+              {files.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 py-1.5">
+                  <FileText className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
+                  {item.file_url
+                    ? <a href={item.file_url} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline flex-1 truncate">{item.file_name ?? item.content}</a>
+                    : <span className="text-sm text-foreground/80 flex-1 truncate">{item.content}</span>
+                  }
+                  <span className="text-xs text-muted-foreground/50 flex-shrink-0">{item.timestamp}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isUploading}
-          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-primary transition-colors py-1"
-        >
-          {isUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-          {isUploading ? 'Uploading…' : 'Upload file'}
-        </button>
+        }
       </Card>
 
       {/* Action Items */}
       <Card className="p-5">
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <CheckSquare className="w-4 h-4 text-primary" />
-            <h2 className="font-semibold text-foreground">Action Items</h2>
-          </div>
-          {linkedTasks.length > 0 && (
-            <button onClick={onViewTasks} className="text-xs text-muted-foreground hover:text-primary transition-colors">
-              View all →
-            </button>
-          )}
-        </div>
-        {linkedTasks.length === 0 && (
-          <p className="text-sm text-muted-foreground/60 italic mb-3">No action items yet.</p>
-        )}
-        <div className="space-y-2 mb-3">
-          {linkedTasks.slice(0, 5).map((t) => (
-            <div key={t.id} className="flex items-center gap-2 text-sm">
-              <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                t.priority === 'high' ? 'bg-red-500' : t.priority === 'medium' ? 'bg-yellow-500' : 'bg-green-500'
-              }`} />
-              <span className={`flex-1 ${t.status === 'completed' ? 'line-through text-muted-foreground/50' : 'text-foreground/80'}`}>{t.title}</span>
-            </div>
-          ))}
-          {linkedTasks.length > 5 && (
-            <button onClick={onViewTasks} className="text-xs text-muted-foreground/60 hover:text-primary">+{linkedTasks.length - 5} more</button>
-          )}
-        </div>
-        <InlineAdd placeholder="What needs to happen…" onSubmit={handleAddActionItem} />
-      </Card>
-
-      {/* AI tools */}
-      <Card className="p-5">
-        <div className="flex items-center gap-2 mb-3">
-          <Sparkles className="w-4 h-4 text-primary" />
-          <h2 className="font-semibold text-foreground">AI Tools</h2>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <Button variant="outline" size="sm" onClick={handleGenerateAgenda} disabled={isGeneratingAgenda} className="text-indigo-400 border-indigo-400/30 hover:bg-indigo-400/10">
-            {isGeneratingAgenda ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 mr-2" />}
-            Generate Agenda
-          </Button>
-          <Button variant="outline" size="sm" onClick={handleSummarize} disabled={isSummarizing || activity.length === 0} className="text-purple-400 border-purple-400/30 hover:bg-purple-400/10">
-            {isSummarizing ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 mr-2" />}
-            AI Summary
-          </Button>
-          {/* Project assignment */}
-          <div className="relative">
-            <button
-              ref={projectBtnRef}
-              onClick={() => {
-                if (showProjectPicker) { setShowProjectPicker(false); return; }
-                const rect = projectBtnRef.current?.getBoundingClientRect();
-                if (rect) setPickerPos({ top: rect.bottom + 6, left: rect.left });
-                setShowProjectPicker(true);
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm transition-colors ${
-                assignedProject
-                  ? 'border-border bg-muted text-foreground/80'
-                  : 'border-dashed border-border/70 text-muted-foreground/60 hover:border-border hover:text-muted-foreground'
-              }`}
-            >
-              <FolderOpen className="w-3.5 h-3.5" />
-              {assignedProject ? assignedProject.name : 'Assign project'}
-              <ChevronDown className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      </Card>
-
-      {/* Project picker portal */}
-      {showProjectPicker && pickerPos && (
-        <>
-          <div className="fixed inset-0 z-[60]" onClick={() => setShowProjectPicker(false)} />
-          <div className="fixed bg-card border border-border rounded-lg shadow-lg z-[61] min-w-48 py-1 max-h-72 overflow-y-auto" style={{ top: pickerPos.top, left: pickerPos.left }}>
-            {projects.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">No projects yet</p>}
-            {projects.map((p) => (
-              <button key={p.id} onClick={() => { void assignProject(meetingId, p.id, user.id); setShowProjectPicker(false); toast.success('Project assigned'); }} className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/30 text-left">
-                <div className={`w-3 h-3 ${p.color} rounded-full flex-shrink-0`} />
-                {p.name}
-              </button>
-            ))}
-            {meeting?.projectId && (
-              <button onClick={() => { void assignProject(meetingId, null, user.id); setShowProjectPicker(false); }} className="w-full px-3 py-2 text-xs text-muted-foreground/60 hover:bg-muted/30 text-left border-t border-border/50 mt-1">
-                Remove assignment
-              </button>
+          <h2 className="font-semibold text-foreground">Action Items</h2>
+          <div className="flex gap-1">
+            {linkedTasks.length > 0 && (
+              <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={onViewTasks}>View all</Button>
             )}
+            <InlineAddModal placeholder="What needs to happen…" onSubmit={handleAddActionItem} />
           </div>
-        </>
-      )}
+        </div>
+        {linkedTasks.length === 0
+          ? <p className="text-sm text-muted-foreground/60 italic">No action items yet.</p>
+          : <div className="space-y-2">
+              {linkedTasks.map((t) => (
+                <div key={t.id} className="flex items-start justify-between gap-2 py-1.5">
+                  <span className={`text-sm flex-1 ${t.status === 'completed' ? 'line-through text-muted-foreground/50' : 'text-foreground/80'}`}>{t.title}</span>
+                  {t.status === 'completed' && (
+                    <span className="text-xs text-green-600 flex items-center gap-1 flex-shrink-0"><Check className="w-3 h-3" />Done</span>
+                  )}
+                </div>
+              ))}
+            </div>
+        }
+      </Card>
+
     </div>
   );
 }
