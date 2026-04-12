@@ -205,7 +205,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
-      <DialogContent className="sm:max-w-lg bg-background text-foreground">
+      <DialogContent className="sm:max-w-lg bg-background text-foreground flex flex-col max-h-[90dvh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-foreground">
             <Calendar className="w-4 h-4 text-primary" />
@@ -213,7 +213,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 pt-1">
+        <div className="space-y-4 pt-1 overflow-y-auto flex-1 pr-1">
           {/* Templates */}
           <div>
             <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
@@ -276,7 +276,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="flex h-9 w-full rounded-md border border-input bg-input-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
             </div>
             <div>
@@ -287,7 +287,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="flex h-9 w-full rounded-md border border-input bg-input-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
             </div>
           </div>
@@ -336,7 +336,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
                   type="date"
                   value={recurrenceEndDate}
                   onChange={(e) => setRecurrenceEndDate(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex h-9 w-full rounded-md border border-input bg-input-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 />
               </div>
             )}

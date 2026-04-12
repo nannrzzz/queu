@@ -109,7 +109,7 @@ export const useMeetingStore = create<MeetingStore>()(
         set({ meetings });
       },
     }),
-    { name: 'queu-meetings' }
+    { name: 'queu-meetings', version: 1 }
   )
 );
 
