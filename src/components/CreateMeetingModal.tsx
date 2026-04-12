@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, UserPlus, Calendar, Clock, AlignLeft, Users, Repeat } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
@@ -6,7 +6,9 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Avatar, AvatarFallback } from './ui/avatar';
 import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { MEETING_TEMPLATES, type MeetingTemplate } from './MeetingTemplates';
@@ -57,6 +59,24 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
   const [selectedTemplate, setSelectedTemplate] = useState<MeetingTemplate | null>(null);
   const [recurrence, setRecurrence] = useState('none');
   const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
+
+  // Workspace members for quick-add
+  interface WorkspaceMember { id: string; name: string; email: string; }
+  const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    const wsId = currentWorkspaceId ?? '';
+    if (!wsId) return;
+    supabase
+      .from('workspace_members')
+      .select('id, name, email')
+      .eq('workspace_id', wsId)
+      .eq('status', 'active')
+      .then(({ data }) => {
+        setWorkspaceMembers((data ?? []) as WorkspaceMember[]);
+      });
+  }, [open, currentWorkspaceId]);
 
   const reset = () => {
     setTitle('');
@@ -364,28 +384,63 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
               <span className="text-xs text-muted-foreground ml-1">(optional)</span>
             </label>
 
-            {/* Chips */}
-            {attendees.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {attendees.map((a) => (
-                  <span
-                    key={a.email}
-                    className="inline-flex items-center gap-1 bg-primary/10 text-primary text-xs rounded-full px-2.5 py-1 border border-primary/20"
-                  >
-                    {a.name}
-                    <button
-                      onClick={() => removeAttendee(a.email)}
-                      className="text-primary/60 hover:text-primary ml-0.5"
-                      aria-label={`Remove ${a.email}`}
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                ))}
+            {/* Workspace members quick-add */}
+            {workspaceMembers.length > 0 && (
+              <div className="mb-2">
+                <p className="text-xs text-muted-foreground mb-1.5">From your workspace:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {workspaceMembers.map((m) => {
+                    const already = attendees.some((a) => a.email === m.email);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          if (already) removeAttendee(m.email);
+                          else setAttendees((prev) => [...prev, { email: m.email, name: m.name }]);
+                        }}
+                        className={`inline-flex items-center gap-1.5 text-xs rounded-full px-2.5 py-1 border transition-colors ${
+                          already
+                            ? 'bg-primary/10 border-primary/30 text-primary'
+                            : 'bg-muted/40 border-border text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                        }`}
+                      >
+                        <Avatar className="w-4 h-4">
+                          <AvatarFallback className="text-[9px]">{m.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</AvatarFallback>
+                        </Avatar>
+                        {m.name}
+                        {already && <X className="w-2.5 h-2.5" />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
-            {/* Add attendee row */}
+            {/* Chips */}
+            {attendees.filter((a) => !workspaceMembers.some((m) => m.email === a.email)).length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {attendees
+                  .filter((a) => !workspaceMembers.some((m) => m.email === a.email))
+                  .map((a) => (
+                    <span
+                      key={a.email}
+                      className="inline-flex items-center gap-1 bg-primary/10 text-primary text-xs rounded-full px-2.5 py-1 border border-primary/20"
+                    >
+                      {a.name}
+                      <button
+                        onClick={() => removeAttendee(a.email)}
+                        className="text-primary/60 hover:text-primary ml-0.5"
+                        aria-label={`Remove ${a.email}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+              </div>
+            )}
+
+            {/* Add external attendee row */}
             <div className="flex gap-2">
               <Input
                 placeholder="Email"

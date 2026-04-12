@@ -39,6 +39,6 @@ export const usePreferencesStore = create<PreferencesStore>()(
       isPinned: (id) => get().pinnedTaskIds.includes(id),
       setDigestSchedule: (s) => set({ digestSchedule: s }),
     }),
-    { name: 'queu-preferences' }
+    { name: 'queu-preferences', version: 1 }
   )
 );

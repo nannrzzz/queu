@@ -21,6 +21,6 @@ export const useUserStore = create<UserStore>()(
       setUser: (updates) =>
         set((state) => ({ user: { ...state.user, ...updates } })),
     }),
-    { name: 'queu-user' }
+    { name: 'queu-user', version: 1 }
   )
 );

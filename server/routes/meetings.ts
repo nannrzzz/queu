@@ -275,6 +275,9 @@ meetingsRouter.post("/create", async (
     avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(a.name ?? a.email)}&size=32&background=random`,
   }));
 
+  // workspace_id is a UUID FK — only include it if it looks like a real UUID
+  const isRealUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workspaceId ?? '');
+
   const { error: insertError } = await supabase.from("meetings").insert({
     id: meetingId,
     user_id: userId,
@@ -284,7 +287,7 @@ meetingsRouter.post("/create", async (
     raw_start: rawStart,
     description: description ?? null,
     attendees: attendeeObjects,
-    workspace_id: workspaceId,
+    ...(isRealUuid ? { workspace_id: workspaceId } : {}),
     project_id: projectId ?? null,
     duration_minutes: durationMinutes,
     is_past: false,
