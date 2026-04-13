@@ -42,8 +42,9 @@ type Screen =
   | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin' | 'weekly-digest';
 
 const ADMIN_USER_IDS = new Set([
-  'user_3BomSdEmKQKh8Z9ttCq6kcH5hIY', // Jared Nolan
-  // 'user_REPLACE_AFTER_ZACHARY_SIGNS_UP', // Zachary Arrington
+  'user_3C5INNVjByhoPpuBYPqUnrbssxt', // Jared Nolan (original)
+  'user_3BomSdEmKQKh8Z9ttCq6kcH5hIY', // Jared Nolan (confirmed via API)
+  // Zachary Arrington — add ID once visible in admin panel
 ]);
 
 interface AppShellProps {
