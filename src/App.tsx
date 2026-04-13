@@ -20,6 +20,7 @@ import { Onboarding } from './components/Onboarding';
 import { InvitedOnboarding } from './components/InvitedOnboarding';
 import { AuthGate } from './components/AuthGate';
 import { BetaGate } from './components/BetaGate';
+import { ADMIN_USER_IDS } from './lib/admins';
 import { BrainDumpCapture } from './components/BrainDumpCapture';
 import { BrainDumpPage } from './components/BrainDumpPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -42,10 +43,7 @@ type Screen =
   | 'home' | 'friends' | 'tasks' | 'projects' | 'notes' | 'calendar'
   | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin' | 'weekly-digest';
 
-const ADMIN_USER_IDS = new Set([
-  'user_3C5INNVjByhoPpuBYPqUnrbssxt', // Jared Nolan
-  'user_3C5QVIsAj6AcW4PY5ZOwCBIgSBY', // Zachary Arrington
-]);
+
 
 interface AppShellProps {
   getGoogleToken?: () => Promise<string | null>;

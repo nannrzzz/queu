@@ -1,13 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { createClerkClient } from '@clerk/backend';
+import { ADMIN_USER_IDS } from '../lib/admins.ts';
 
 export const adminRouter = Router();
-
-// Add Clerk user IDs here to grant admin access
-const ADMIN_USER_IDS = new Set([
-  'user_3C5INNVjByhoPpuBYPqUnrbssxt', // Jared Nolan
-  'user_3C5QVIsAj6AcW4PY5ZOwCBIgSBY', // Zachary Arrington
-]);
 
 // ─── GET /api/admin/users ─────────────────────────────────────────────────────
 // Returns Clerk user list (name + email + id) for the admin panel.

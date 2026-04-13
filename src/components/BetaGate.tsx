@@ -3,17 +3,13 @@ import { useUser } from '@clerk/clerk-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
+import { ADMIN_USER_IDS } from '@/lib/admins';
 
 interface BetaGateProps {
   children: React.ReactNode;
 }
 
 type GateState = 'checking' | 'allowed' | 'waitlist' | 'waitlist-submitted';
-
-const ADMIN_USER_IDS = new Set([
-  'user_3C5INNVjByhoPpuBYPqUnrbssxt', // Jared Nolan
-  'user_3C5QVIsAj6AcW4PY5ZOwCBIgSBY', // Zachary Arrington
-]);
 
 export function BetaGate({ children }: BetaGateProps) {
   const { user } = useUser();

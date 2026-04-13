@@ -1,12 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
+import { ADMIN_USER_IDS } from '../lib/admins.ts';
 
 export const betaInviteRouter = Router();
-
-const ADMIN_USER_IDS = new Set([
-  'user_3C5INNVjByhoPpuBYPqUnrbssxt', // Jared Nolan
-  'user_3C5QVIsAj6AcW4PY5ZOwCBIgSBY', // Zachary Arrington
-]);
 
 function getSupabase() {
   return createClient(
