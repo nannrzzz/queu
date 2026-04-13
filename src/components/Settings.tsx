@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban } from 'lucide-react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -756,10 +756,11 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       <Tabs defaultValue="profile" className="space-y-4 md:space-y-6">
         {/* Scrollable tab strip on mobile */}
         <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <TabsList className="grid w-max md:w-full grid-cols-8 max-w-3xl min-w-full">
+        <TabsList className="grid w-max md:w-full grid-cols-9 max-w-4xl min-w-full">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           <TabsTrigger value="projects">Projects</TabsTrigger>
+          <TabsTrigger value="templates">Templates</TabsTrigger>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
           <TabsTrigger value="integrations">Integrations</TabsTrigger>
           <TabsTrigger value="board">Board</TabsTrigger>
@@ -902,6 +903,12 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         </TabsContent>
 
         {/* ─── Calendar Tab ───────────────────────────────────────────────── */}
+
+        {/* ─── Templates Tab ─────────────────────────────────────────────── */}
+        <TabsContent value="templates" className="space-y-6">
+          <TemplatesTab />
+        </TabsContent>
+
         <TabsContent value="calendar" className="space-y-6">
           <CalendarTab getGoogleToken={getGoogleToken} />
         </TabsContent>
@@ -1390,6 +1397,264 @@ function WorkspaceSettingsTab({ workspaceId, workspaceName }: WorkspaceSettingsT
         <p className="text-xs font-mono text-muted-foreground bg-muted/30 p-2 rounded">{workspaceId}</p>
         <p className="text-xs text-muted-foreground/60 mt-2">Use this ID when filtering data in Supabase</p>
       </Card>
+    </div>
+  );
+}
+
+// ─── Templates Tab ───────────────────────────────────────────────────────────
+
+interface UserTemplate {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+  default_duration: number;
+  questions: string[];
+}
+
+function TemplatesTab() {
+  const { user } = useUserStore();
+  const [templates, setTemplates] = useState<UserTemplate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showDialog, setShowDialog] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<UserTemplate | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Form state
+  const [formName, setFormName] = useState('');
+  const [formIcon, setFormIcon] = useState('📋');
+  const [formDescription, setFormDescription] = useState('');
+  const [formDuration, setFormDuration] = useState(60);
+  const [formQuestions, setFormQuestions] = useState<string[]>(['']);
+
+  const ICON_OPTIONS = ['📋', '🤝', '⚡', '🚀', '🔁', '🗺️', '💡', '📊', '🏈', '🎯', '🏋️', '🎸', '🎓', '🏠', '🧪'];
+  const DURATION_OPTIONS = [
+    { label: '15 min', value: 15 }, { label: '30 min', value: 30 },
+    { label: '45 min', value: 45 }, { label: '1 hr', value: 60 },
+    { label: '1.5 hrs', value: 90 }, { label: '2 hrs', value: 120 },
+  ];
+
+  const load = async () => {
+    if (!user.id) return;
+    const { data } = await supabase
+      .from('user_templates')
+      .select('id, name, icon, description, default_duration, questions')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: true });
+    setTemplates((data ?? []) as UserTemplate[]);
+    setLoading(false);
+  };
+
+  useEffect(() => { void load(); }, [user.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const resetForm = () => {
+    setFormName(''); setFormIcon('📋'); setFormDescription('');
+    setFormDuration(60); setFormQuestions(['']);
+  };
+
+  const openCreate = () => { resetForm(); setEditingTemplate(null); setShowDialog(true); };
+
+  const openEdit = (t: UserTemplate) => {
+    setFormName(t.name); setFormIcon(t.icon); setFormDescription(t.description);
+    setFormDuration(t.default_duration); setFormQuestions(t.questions.length ? t.questions : ['']);
+    setEditingTemplate(t); setShowDialog(true);
+  };
+
+  const handleSave = async () => {
+    if (!formName.trim() || !user.id) return;
+    const cleanQuestions = formQuestions.map((q) => q.trim()).filter(Boolean);
+    if (editingTemplate) {
+      const { error } = await supabase.from('user_templates').update({
+        name: formName.trim(), icon: formIcon, description: formDescription.trim(),
+        default_duration: formDuration, questions: cleanQuestions,
+        updated_at: new Date().toISOString(),
+      }).eq('id', editingTemplate.id);
+      if (error) { toast.error('Failed to update template'); return; }
+      toast.success('Template updated');
+    } else {
+      const { error } = await supabase.from('user_templates').insert({
+        user_id: user.id, name: formName.trim(), icon: formIcon,
+        description: formDescription.trim(), default_duration: formDuration,
+        questions: cleanQuestions,
+      });
+      if (error) { toast.error('Failed to create template'); return; }
+      toast.success('Template created');
+    }
+    setShowDialog(false); resetForm(); setEditingTemplate(null);
+    await load();
+  };
+
+  const handleDelete = async (id: string) => {
+    const { error } = await supabase.from('user_templates').delete().eq('id', id);
+    if (error) { toast.error('Failed to delete template'); return; }
+    toast.success('Template deleted');
+    await load();
+  };
+
+  const updateQuestion = (i: number, val: string) => {
+    setFormQuestions((prev) => prev.map((q, idx) => idx === i ? val : q));
+  };
+
+  const addQuestion = () => setFormQuestions((prev) => [...prev, '']);
+  const removeQuestion = (i: number) => setFormQuestions((prev) => prev.filter((_, idx) => idx !== i));
+
+  if (loading) return <div className="flex items-center justify-center py-12"><div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Meeting Templates</h2>
+          <p className="text-sm text-muted-foreground">Create your own templates for quickly booking recurring meetings</p>
+        </div>
+        <Button onClick={openCreate}>
+          <Plus className="w-4 h-4 mr-2" />Add Template
+        </Button>
+      </div>
+
+      {templates.length === 0 ? (
+        <Card className="p-12 text-center border-dashed">
+          <span className="text-4xl block mb-3">📋</span>
+          <h3 className="font-semibold text-muted-foreground mb-2">No custom templates yet</h3>
+          <p className="text-sm text-muted-foreground/60 mb-4">
+            Create templates for things like team standups, 1:1s, or baseball practice — with preset duration and prep questions.
+          </p>
+          <Button variant="outline" onClick={openCreate}>
+            <Plus className="w-4 h-4 mr-2" />Create your first template
+          </Button>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {templates.map((t) => (
+            <Card key={t.id} className="p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                  <span className="text-2xl flex-shrink-0">{t.icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-foreground truncate">{t.name}</p>
+                    {t.description && <p className="text-xs text-muted-foreground mt-0.5 truncate">{t.description}</p>}
+                    <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground/60">
+                      <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{DURATION_OPTIONS.find((d) => d.value === t.default_duration)?.label ?? `${t.default_duration} min`}</span>
+                      {t.questions.length > 0 && <span>{t.questions.length} prep question{t.questions.length !== 1 ? 's' : ''}</span>}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex gap-1 flex-shrink-0">
+                  <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => openEdit(t)}>
+                    <Edit className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-500 hover:text-red-600" onClick={() => setConfirmDeleteId(t.id)}>
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Create / Edit Dialog */}
+      <Dialog open={showDialog} onOpenChange={(o) => { if (!o) { setShowDialog(false); resetForm(); setEditingTemplate(null); } }}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editingTemplate ? 'Edit Template' : 'Create Template'}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-1">
+            {/* Icon */}
+            <div>
+              <label className="text-sm font-medium mb-2 block">Icon</label>
+              <div className="flex flex-wrap gap-2">
+                {ICON_OPTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    onClick={() => setFormIcon(emoji)}
+                    className={`w-9 h-9 rounded-lg text-lg flex items-center justify-center border-2 transition-colors ${
+                      formIcon === emoji ? 'border-primary bg-primary/10' : 'border-border hover:border-border/70'
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Name */}
+            <div>
+              <label className="text-sm font-medium mb-2 block">Template Name</label>
+              <Input
+                placeholder="e.g., Baseball Practice, Weekly Sync"
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            {/* Description */}
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description <span className="text-xs text-muted-foreground">(optional)</span></label>
+              <Input
+                placeholder="What's this meeting for?"
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+              />
+            </div>
+
+            {/* Duration */}
+            <div>
+              <label className="text-sm font-medium mb-2 block">Default Duration</label>
+              <Select value={String(formDuration)} onValueChange={(v) => setFormDuration(Number(v))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {DURATION_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={String(opt.value)}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Prep Questions */}
+            <div>
+              <label className="text-sm font-medium mb-2 block">Prep Questions <span className="text-xs text-muted-foreground">(optional)</span></label>
+              <div className="space-y-2">
+                {formQuestions.map((q, i) => (
+                  <div key={i} className="flex gap-2">
+                    <Input
+                      placeholder={`Question ${i + 1}`}
+                      value={q}
+                      onChange={(e) => updateQuestion(i, e.target.value)}
+                    />
+                    {formQuestions.length > 1 && (
+                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-muted-foreground/60 hover:text-red-500 flex-shrink-0" onClick={() => removeQuestion(i)}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                <Button variant="outline" size="sm" onClick={addQuestion} className="mt-1">
+                  <Plus className="w-3.5 h-3.5 mr-1" />Add Question
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <Button onClick={() => void handleSave()} className="flex-1" disabled={!formName.trim()}>
+                {editingTemplate ? 'Save Changes' : 'Create Template'}
+              </Button>
+              <Button variant="outline" onClick={() => { setShowDialog(false); resetForm(); setEditingTemplate(null); }}>Cancel</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!confirmDeleteId}
+        title="Delete template?"
+        description="This template will be permanently removed."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => { if (confirmDeleteId) void handleDelete(confirmDeleteId); setConfirmDeleteId(null); }}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

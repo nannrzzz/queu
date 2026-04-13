@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
 
-export type WorkspaceRole = 'owner' | 'member' | null;
+export type WorkspaceRole = 'owner' | 'admin' | 'member' | null;
 
 /**
  * Returns the current user's role in the given workspace.
@@ -47,6 +47,7 @@ export function useWorkspaceRole(workspaceId?: string): WorkspaceRole {
         if (cancelled) return;
         const m = data as { id: string; role: string } | null;
         setRole(m ? (m.role as WorkspaceRole) : null);
+      // If workspace is in store they are the owner — already handled above
       });
 
     return () => { cancelled = true; };
@@ -57,9 +58,16 @@ export function useWorkspaceRole(workspaceId?: string): WorkspaceRole {
 
 /**
  * Convenience: returns true if the current user is the owner of the given workspace.
- * Safe to use for conditional rendering — returns false until resolved.
  */
 export function useIsWorkspaceOwner(workspaceId?: string): boolean {
   const role = useWorkspaceRole(workspaceId);
   return role === 'owner';
+}
+
+/**
+ * Returns true if the current user is an owner OR admin — can see everything.
+ */
+export function useIsWorkspaceAdmin(workspaceId?: string): boolean {
+  const role = useWorkspaceRole(workspaceId);
+  return role === 'owner' || role === 'admin';
 }

@@ -69,17 +69,15 @@ function buildRRule(recurrence: string, recurrenceEndDate?: string): string | nu
 async function pushGoogleCalendarEvent(
   googleToken: string,
   title: string,
-  date: string,
-  time: string,
+  rawStartIso: string,  // already correct UTC ISO from create route
   durationMinutes: number,
   description: string | undefined,
   attendees: Array<{ email: string; name?: string }>,
   recurrence?: string,
-  recurrenceEndDate?: string
+  recurrenceEndDate?: string,
+  timeZone = 'UTC'
 ): Promise<{ eventId: string; eventLink: string }> {
-  // Build start datetime from date (YYYY-MM-DD) and time (HH:MM)
-  const startIso = `${date}T${time}:00`;
-  const startDate = new Date(startIso);
+  const startDate = new Date(rawStartIso);
   const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
 
   const googleAttendees: GoogleCalendarAttendee[] = attendees.map((a) => ({
@@ -92,8 +90,8 @@ async function pushGoogleCalendarEvent(
   const eventBody: Record<string, unknown> = {
     summary: title,
     description: description ?? "",
-    start: { dateTime: startDate.toISOString(), timeZone: "UTC" },
-    end: { dateTime: endDate.toISOString(), timeZone: "UTC" },
+    start: { dateTime: startDate.toISOString(), timeZone },
+    end: { dateTime: endDate.toISOString(), timeZone },
     attendees: googleAttendees,
     ...(rrule ? { recurrence: [rrule] } : {}),
   };
@@ -225,6 +223,7 @@ interface CreateMeetingBody {
   recurrence?: string; // none | daily | weekly | biweekly | monthly
   recurrenceEndDate?: string; // ISO date
   templateId?: string;
+  timeZone?: string; // IANA tz e.g. 'America/Chicago'
 }
 
 meetingsRouter.post("/create", async (
@@ -261,14 +260,29 @@ meetingsRouter.post("/create", async (
 
   // Build meeting row — use uuid as id (not a Google Calendar id)
   const meetingId = randomUUID();
-  const rawStart = new Date(`${date}T${time}:00`).toISOString();
+  // Fix timezone: interpret date+time in the user's local timezone, not server UTC
+  const tz = (req.body as CreateMeetingBody).timeZone || 'UTC';
+  // Build a UTC ISO string from the local date+time by treating input as being in the user's tz
+  const localDt = new Date(`${date}T${time}:00`);
+  // Compute the offset between UTC and the target tz at this moment
+  const tzOffsetMs = (() => {
+    try {
+      // Get what UTC time corresponds to this local clock value in the target tz
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+      }).formatToParts(localDt);
+      const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+      const tzDate = new Date(Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')));
+      return localDt.getTime() - tzDate.getTime();
+    } catch { return 0; }
+  })();
+  const rawStart = new Date(localDt.getTime() - tzOffsetMs).toISOString();
   const dateLabel = new Date(rawStart).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
+    month: "short", day: "numeric", timeZone: tz,
   });
   const timeLabel = new Date(rawStart).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
+    hour: "numeric", minute: "2-digit", timeZone: tz,
   });
 
   const attendeeObjects = attendees.map((a, i) => ({
@@ -312,13 +326,13 @@ meetingsRouter.post("/create", async (
       const gcal = await pushGoogleCalendarEvent(
         googleToken,
         title,
-        date,
-        time,
+        rawStart,
         durationMinutes,
         description,
         attendees,
         recurrence,
-        recurrenceEndDate
+        recurrenceEndDate,
+        tz
       );
       googleEventId = gcal.eventId;
       googleEventLink = gcal.eventLink;
@@ -646,6 +660,107 @@ meetingsRouter.post("/accept-invite", async (
     meetingId: (invite as { meeting_id: string }).meeting_id,
     meetingTitle: (meeting as { title?: string } | null)?.title ?? null,
   });
+});
+
+// ─── POST /api/meetings/update ───────────────────────────────────────────────
+
+interface UpdateMeetingBody {
+  meetingId: string;
+  clerkToken: string;
+  title?: string;
+  date?: string;
+  time?: string;
+  durationMinutes?: number;
+  description?: string;
+  recurrence?: string;
+  recurrenceEndDate?: string;
+  timeZone?: string;
+}
+
+meetingsRouter.post('/update', async (
+  req: Request<object, object, UpdateMeetingBody>,
+  res: Response
+) => {
+  const { meetingId, clerkToken, title, date, time, durationMinutes, description, recurrence, recurrenceEndDate, timeZone } = req.body;
+  if (!meetingId || !clerkToken) {
+    res.status(400).json({ error: 'meetingId and clerkToken are required' }); return;
+  }
+  const userId = await verifyClerkToken(clerkToken);
+  if (!userId) { res.status(401).json({ error: 'Invalid or expired token' }); return; }
+
+  const supabase = getSupabase();
+  const tz = timeZone || 'UTC';
+
+  const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (title !== undefined) dbPatch.title = title.trim();
+  if (description !== undefined) dbPatch.description = description;
+  if (recurrence !== undefined) dbPatch.recurrence = recurrence !== 'none' ? recurrence : null;
+  if (recurrenceEndDate !== undefined) dbPatch.recurrence_end_date = recurrenceEndDate || null;
+  if (durationMinutes !== undefined) dbPatch.duration_minutes = durationMinutes;
+
+  let rawStart: string | undefined;
+  if (date && time) {
+    const localDt = new Date(`${date}T${time}:00`);
+    const tzOffsetMs = (() => {
+      try {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+        }).formatToParts(localDt);
+        const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+        const tzDate = new Date(Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')));
+        return localDt.getTime() - tzDate.getTime();
+      } catch { return 0; }
+    })();
+    rawStart = new Date(localDt.getTime() - tzOffsetMs).toISOString();
+    dbPatch.raw_start = rawStart;
+    dbPatch.date_label = new Date(rawStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz });
+    dbPatch.time_label = new Date(rawStart).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
+    dbPatch.is_past = new Date(rawStart) < new Date();
+  }
+
+  const { error: dbError } = await supabase.from('meetings').update(dbPatch).eq('id', meetingId).eq('user_id', userId);
+  if (dbError) { res.status(500).json({ error: dbError.message }); return; }
+
+  // Try patching Google Calendar event
+  const { data: meetingRow } = await supabase.from('meetings').select('google_event_id, title').eq('id', meetingId).eq('user_id', userId).single();
+  const googleEventId = (meetingRow as { google_event_id?: string } | null)?.google_event_id;
+  const finalTitle = title?.trim() || ((meetingRow as { title?: string } | null)?.title ?? '');
+
+  let calendarError: string | undefined;
+  if (googleEventId && rawStart) {
+    try {
+      const googleToken = await getGoogleAccessToken(userId);
+      if (googleToken) {
+        const endDate = new Date(new Date(rawStart).getTime() + (durationMinutes ?? 60) * 60 * 1000);
+        const rrule = recurrence && recurrence !== 'none' ? buildRRule(recurrence, recurrenceEndDate) : undefined;
+        const eventPatch: Record<string, unknown> = {
+          summary: finalTitle,
+          ...(description !== undefined ? { description } : {}),
+          start: { dateTime: rawStart, timeZone: tz },
+          end: { dateTime: endDate.toISOString(), timeZone: tz },
+          ...(rrule ? { recurrence: [rrule] } : {}),
+        };
+        const gcalRes = await fetch(
+          `https://www.googleapis.com/calendar/v3/calendars/primary/events/${googleEventId}?sendUpdates=all`,
+          {
+            method: 'PATCH',
+            headers: { Authorization: `Bearer ${googleToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(eventPatch),
+          }
+        );
+        if (!gcalRes.ok) {
+          const err = await gcalRes.json() as { error?: { message?: string } };
+          calendarError = err.error?.message ?? 'Google Calendar update failed';
+        }
+      }
+    } catch (err) {
+      calendarError = err instanceof Error ? err.message : String(err);
+      console.error('[meetings/update] Google Calendar patch failed:', calendarError);
+    }
+  }
+
+  res.json({ ok: true, ...(calendarError ? { calendarError } : {}) });
 });
 
 // ─── POST /api/meetings/pre-populate ─────────────────────────────────────────

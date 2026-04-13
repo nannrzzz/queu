@@ -9,9 +9,9 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  ArrowLeft, Clock, Users, Calendar, ExternalLink,
-  CheckSquare, Plus, X, FileText, Upload,
-  Loader2, Sparkles, FolderOpen, ChevronDown, Check,
+  ArrowLeft, Clock, Calendar, ExternalLink,
+  CheckSquare, Plus, FileText, Upload,
+  Loader2, Sparkles, FolderOpen, ChevronDown, Check, Pencil,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -25,6 +25,7 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { supabase } from '@/lib/supabase';
 import { ai } from '@/lib/api';
 import { DebriefView } from './DebriefView';
+import { EditMeetingModal } from './EditMeetingModal';
 import { toast } from 'sonner';
 
 interface MeetingViewProps {
@@ -184,7 +185,7 @@ function HeroAITools({ meetingId }: { meetingId: string }) {
 
 // ─── Full-bleed hero ──────────────────────────────────────────────────────────
 
-function MeetingHero({ meetingId, onBack }: { meetingId: string; onBack: () => void }) {
+function MeetingHero({ meetingId, onBack, onEdit }: { meetingId: string; onBack: () => void; onEdit: () => void }) {
   const { getMeeting } = useMeetingStore();
   const { tasks } = useTaskStore();
   const meeting = getMeeting(meetingId);
@@ -211,7 +212,16 @@ function MeetingHero({ meetingId, onBack }: { meetingId: string; onBack: () => v
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-2xl font-bold text-foreground leading-tight">{meeting.title}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-foreground leading-tight flex-1 min-w-0">{meeting.title}</h1>
+              <button
+                onClick={onEdit}
+                className="flex-shrink-0 p-1.5 rounded-lg text-muted-foreground/50 hover:text-foreground hover:bg-muted transition-colors"
+                title="Edit meeting"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            </div>
             <div className="flex items-center gap-3 mt-1.5 text-sm text-muted-foreground flex-wrap">
               <span className="flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5" />
@@ -649,44 +659,72 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
 
 // ─── Activity row (reactions etc.) ───────────────────────────────────────────
 
-function ActivityRow({ item, onReact, quickReactions }: { item: ActivityItem; onReact: (id: string, emoji: string) => void; quickReactions: string[] }) {
+const QUICK_REACTIONS = ['👍', '❤️', '🔥', '✅', '❓'];
+
+// Chat-bubble style activity row — matches Debrief visual quality
+function ActivityRow({ item, onReact }: { item: ActivityItem; onReact: (id: string, emoji: string) => void }) {
+  const [showReactionPicker, setShowReactionPicker] = useState(false);
+
   return (
-    <div className="flex gap-3">
-      <Avatar className="w-8 h-8 flex-shrink-0">
+    <div className="flex gap-3 group">
+      <Avatar className="w-8 h-8 flex-shrink-0 mt-0.5">
         <AvatarImage src={item.user.avatar} alt={item.user.name} />
-        <AvatarFallback className="text-xs">{item.user.name[0]}</AvatarFallback>
+        <AvatarFallback className="text-xs font-semibold">{item.user.name[0]}</AvatarFallback>
       </Avatar>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-0.5">
-          <span className="text-sm font-medium text-foreground">{item.user.name}</span>
-          <span className="text-xs text-muted-foreground/60">{item.timestamp}</span>
+        {/* Name + timestamp */}
+        <div className="flex items-baseline gap-2 mb-1">
+          <span className="text-xs font-semibold text-foreground">{item.user.name}</span>
+          <span className="text-[10px] text-muted-foreground/50">{item.timestamp}</span>
         </div>
-        {item.file_url
-          ? <a href={item.file_url} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline">{item.file_name ?? item.content}</a>
-          : <p className="text-sm text-foreground/80 leading-relaxed">{item.content}</p>
-        }
-        {/* Reactions */}
+        {/* Bubble */}
+        <div className="inline-block max-w-full">
+          <div className="bg-muted/60 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-sm text-foreground/90 leading-relaxed">
+            {item.file_url
+              ? <a href={item.file_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 flex-shrink-0" />{item.file_name ?? item.content}</a>
+              : item.content
+            }
+          </div>
+        </div>
+        {/* Reactions row */}
         <div className="flex items-center gap-1 mt-1.5 flex-wrap">
           {item.reactions.map((r) => (
             <button
               key={r.emoji}
               onClick={() => onReact(item.id, r.emoji)}
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-colors ${
-                r.userReacted ? 'bg-primary/10 border-primary/30 text-primary' : 'bg-muted/40 border-border text-muted-foreground hover:bg-muted'
+                r.userReacted ? 'bg-primary/10 border-primary/30 text-primary' : 'bg-background border-border text-muted-foreground hover:bg-muted'
               }`}
             >
-              {r.emoji} {r.count}
+              {r.emoji} <span className="font-medium">{r.count}</span>
             </button>
           ))}
-          {quickReactions.filter((e) => !item.reactions.find((r) => r.emoji === e)).map((e) => (
+          {/* Quick react picker */}
+          <div className="relative">
             <button
-              key={e}
-              onClick={() => onReact(item.id, e)}
-              className="opacity-0 hover:opacity-100 focus:opacity-100 group-hover:opacity-60 px-1.5 py-0.5 rounded-full text-xs border border-transparent hover:border-border hover:bg-muted transition-all"
+              onClick={() => setShowReactionPicker((v) => !v)}
+              className="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 rounded-full text-xs border border-transparent hover:border-border hover:bg-muted transition-all text-muted-foreground/60"
+              title="React"
             >
-              {e}
+              😊
             </button>
-          ))}
+            {showReactionPicker && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setShowReactionPicker(false)} />
+                <div className="absolute bottom-full left-0 mb-1 flex gap-1 bg-card border border-border rounded-xl px-2 py-1.5 shadow-lg z-20">
+                  {QUICK_REACTIONS.map((e) => (
+                    <button
+                      key={e}
+                      onClick={() => { onReact(item.id, e); setShowReactionPicker(false); }}
+                      className="text-base hover:scale-125 transition-transform px-0.5"
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -701,6 +739,7 @@ export function MeetingView({ meetingId, onBack, onViewTasks }: MeetingViewProps
 
   const defaultTab: Tab = meeting?.isPast ? 'debrief' : 'prep';
   const [activeTab, setActiveTab] = useState<Tab>(defaultTab);
+  const [showEdit, setShowEdit] = useState(false);
 
   useEffect(() => {
     setActiveTab(meeting?.isPast ? 'debrief' : 'prep');
@@ -719,7 +758,8 @@ export function MeetingView({ meetingId, onBack, onViewTasks }: MeetingViewProps
 
   return (
     <div className="min-h-screen bg-background">
-      <MeetingHero meetingId={meetingId} onBack={onBack} />
+      <MeetingHero meetingId={meetingId} onBack={onBack} onEdit={() => setShowEdit(true)} />
+      <EditMeetingModal meetingId={meetingId} open={showEdit} onClose={() => setShowEdit(false)} />
       <TabBar active={activeTab} onChange={setActiveTab} isPast={meeting.isPast} />
 
       {activeTab === 'prep' ? (

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical, NotebookPen, Calendar, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical, NotebookPen, Calendar, ChevronDown, ChevronUp, ShieldCheck, User } from 'lucide-react';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { Textarea } from './ui/textarea';
 import { Button } from './ui/button';
@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 import { toast } from 'sonner';
 import { ConfirmDialog } from './ui/confirm-dialog';
 
@@ -23,6 +24,7 @@ interface Member {
   email: string;
   avatar: string | null;
   status: 'active' | 'inactive' | 'pending';
+  role: 'owner' | 'admin' | 'member';
   joined_at: string;
   groups: string[]; // group ids (joined client-side)
   private_notes: string | null;
@@ -43,6 +45,7 @@ interface DbMember {
   email: string;
   avatar: string | null;
   status: 'active' | 'inactive' | 'pending';
+  role: 'owner' | 'admin' | 'member';
   joined_at: string;
   private_notes: string | null;
 }
@@ -73,6 +76,7 @@ export function FriendsManager() {
   const { user } = useUserStore();
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
+  const isOwner = useIsWorkspaceOwner(activeWorkspace?.id);
   const [resendingId, setResendingId] = useState<string | null>(null);
   const { meetings } = useMeetingStore();
   const [expandedMeetingHistoryId, setExpandedMeetingHistoryId] = useState<string | null>(null);
@@ -133,6 +137,7 @@ export function FriendsManager() {
 
     const membersWithGroups: Member[] = dbMembers.map((m) => ({
       ...m,
+      role: (m.role ?? 'member') as Member['role'],
       groups: dbMemberGroups
         .filter((mg) => mg.member_id === m.id)
         .map((mg) => mg.group_id),
@@ -216,6 +221,16 @@ export function FriendsManager() {
     const { error } = await supabase.from('workspace_members').delete().eq('id', id);
     if (error) { toast.error('Failed to remove member'); return; }
     toast.success('Member removed');
+    await loadAll();
+  }
+
+  async function updateMemberRole(id: string, role: 'admin' | 'member') {
+    const { error } = await supabase
+      .from('workspace_members')
+      .update({ role })
+      .eq('id', id);
+    if (error) { toast.error('Failed to update role'); return; }
+    toast.success(`Role updated to ${role === 'admin' ? 'Admin' : 'Member'}`);
     await loadAll();
   }
 
@@ -431,6 +446,34 @@ export function FriendsManager() {
                     <Badge variant="secondary" className={getStatusColor(member.status)}>
                       {member.status}
                     </Badge>
+                  </div>
+
+                  {/* Role — owners can toggle admin/member */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Role</span>
+                    {member.role === 'owner' ? (
+                      <Badge variant="secondary" className="bg-primary/10 text-primary">
+                        <ShieldCheck className="w-3 h-3 mr-1" />Owner
+                      </Badge>
+                    ) : isOwner ? (
+                      <button
+                        onClick={() => void updateMemberRole(member.id, member.role === 'admin' ? 'member' : 'admin')}
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border transition-colors ${
+                          member.role === 'admin'
+                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-500 hover:bg-amber-500/20'
+                            : 'bg-muted border-border text-muted-foreground hover:bg-muted/80 hover:border-border/70'
+                        }`}
+                        title={member.role === 'admin' ? 'Click to make Member' : 'Click to make Admin'}
+                      >
+                        {member.role === 'admin'
+                          ? <><ShieldCheck className="w-3 h-3" />Admin</>
+                          : <><User className="w-3 h-3" />Member</>}
+                      </button>
+                    ) : (
+                      <Badge variant="secondary" className={member.role === 'admin' ? 'bg-amber-500/10 text-amber-500' : 'bg-muted text-muted-foreground'}>
+                        {member.role === 'admin' ? <><ShieldCheck className="w-3 h-3 mr-1" />Admin</> : <><User className="w-3 h-3 mr-1" />Member</>}
+                      </Badge>
+                    )}
                   </div>
 
                   <div className="space-y-2">

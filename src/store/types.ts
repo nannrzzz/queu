@@ -21,6 +21,9 @@ export interface Meeting {
   recurrence?: string; // none | daily | weekly | biweekly | monthly
   recurrenceEndDate?: string; // ISO date
   durationMinutes?: number;
+  googleEventId?: string; // Google Calendar event ID for updates
+  location?: string | null;
+  description?: string | null;
 }
 
 export interface Task {

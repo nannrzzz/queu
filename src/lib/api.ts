@@ -49,6 +49,8 @@ export interface CalendarEvent {
   attendees: Array<{ id: string; name: string; avatar: string }>;
   additionalAttendees?: number;
   rawStart: string;
+  // Server-resolved rule match
+  projectId?: string;
   // Meeting details
   location?: string | null;
   description?: string | null;
@@ -70,7 +72,8 @@ export const calendar = {
     clerkToken: string,
     daysAhead = 14,
     daysBehind = 7,
-    calendarIds?: string[]
+    calendarIds?: string[],
+    workspaceId?: string
   ) =>
     post<{ events: CalendarEvent[] }>('/calendar/events', {
       clerkToken,
@@ -78,6 +81,7 @@ export const calendar = {
       daysBehind,
       calendarIds,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      workspaceId,
     }),
 
   listCalendars: (clerkToken: string) =>

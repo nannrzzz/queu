@@ -13,6 +13,7 @@ import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { useEventLabel } from '@/hooks/useEventLabel';
 import { supabase } from '@/lib/supabase';
@@ -101,6 +102,7 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+  const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
   const { confettiOnComplete, pinnedTaskIds, pinTask, unpinTask } = usePreferencesStore();
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
   const [inlineDateTaskId, setInlineDateTaskId] = useState<string | null>(null);
@@ -157,7 +159,13 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
   }, [activeWorkspace?.id]);
 
   const todayStr = new Date().toISOString().slice(0, 10);
-  const allMeetings = viewMode === 'upcoming' ? getUpcoming() : getPast();
+  // For members (not admin/owner): only show meetings they attend, tasks assigned to them
+  const rawMeetings = viewMode === 'upcoming' ? getUpcoming() : getPast();
+  const allMeetings = canSeeAll
+    ? rawMeetings
+    : rawMeetings.filter((m) =>
+        m.attendees.some((a) => a.name.toLowerCase() === user.name.toLowerCase())
+      );
 
   const meetings = (() => {
     switch (filterMode) {
@@ -181,26 +189,34 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
     }
   })();
 
+  // Base task list — members only see tasks assigned to them
+  const memberVisibleTasks = canSeeAll
+    ? tasks
+    : tasks.filter((t) =>
+        t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
+        t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase()
+      );
+
   const visibleTasks = (() => {
     switch (filterMode) {
       case 'today':
-        return tasks.filter((t) => {
+        return memberVisibleTasks.filter((t) => {
           if (!t.dueDate) return false;
           return t.dueDate.slice(0, 10) <= todayStr;
         });
       case 'project': {
-        if (!filterProjectId) return tasks;
+        if (!filterProjectId) return memberVisibleTasks;
         const projName = projects.find((p) => p.id === filterProjectId)?.name ?? '';
-        return tasks.filter((t) => t.project === projName);
+        return memberVisibleTasks.filter((t) => t.project === projName);
       }
       case 'custom':
-        return tasks.filter((t) => {
+        return memberVisibleTasks.filter((t) => {
           if (!t.dueDate) return false;
           const d = t.dueDate.slice(0, 10);
           return (!customFrom || d >= customFrom) && (!customTo || d <= customTo);
         });
       default:
-        return tasks;
+        return memberVisibleTasks;
     }
   })();
 

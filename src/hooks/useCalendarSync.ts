@@ -75,12 +75,13 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
         ? (JSON.parse(stored) as string[])
         : undefined;
 
-      const { events } = await calendar.getEvents(token, 14, 7, calendarIds);
+      const wsId = currentWorkspace()?.id;
+      const { events } = await calendar.getEvents(token, 14, 7, calendarIds, wsId);
       const mapped = events.map(calendarEventToMeeting);
       setMeetings(mapped, user.id);
       setLastSynced(new Date());
 
-      // Auto-apply rules after sync
+      // Also apply rules client-side for any meetings the server may have missed
       await applyRules(mapped);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to sync calendar.';
@@ -118,6 +119,8 @@ function calendarEventToMeeting(event: CalendarEvent): Meeting {
     attendees: event.attendees,
     additionalAttendees: event.additionalAttendees,
     rawStart: event.rawStart,
+    // Preserve server-resolved projectId from meeting_rules
+    ...(('projectId' in event && event.projectId) ? { projectId: event.projectId as string } : {}),
   };
 
   // Use server-extracted Zoom info (from location, description, or conferenceData)

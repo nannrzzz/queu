@@ -22,6 +22,7 @@ import { ConfirmDialog } from './ui/confirm-dialog';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
+import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { KanbanBoard } from './KanbanBoard';
@@ -54,6 +55,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+  const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
 
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -78,7 +80,17 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
 
   // Tasks scoped to active workspace
   const workspaceTasks = activeWorkspace?.id
-    ? tasks.filter((t) => t.workspaceId === activeWorkspace.id)
+    ? tasks.filter((t) => {
+        if (t.workspaceId !== activeWorkspace.id) return false;
+        // Members only see tasks assigned to them
+        if (!canSeeAll) {
+          return (
+            t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
+            t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase()
+          );
+        }
+        return true;
+      })
     : tasks;
 
   // Apply search + filters

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronDown, Plus, Building, Home, Users, Edit, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Plus, Building, Home, Users, Edit, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import {
   DropdownMenu,
@@ -326,5 +326,185 @@ function WorkspaceFormDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ─── Inline workspace switcher (for sidebar) ────────────────────────────────────────────────────
+// A compact workspace list that expands inline inside the sidebar.
+// No floating dropdown — easier to tap on mobile.
+
+export function WorkspaceSwitcherInline() {
+  const {
+    workspaces, currentWorkspaceId, currentWorkspace, setCurrentWorkspace,
+    addWorkspace, updateWorkspace, deleteWorkspace,
+  } = useWorkspaceStore();
+  const { user } = useUserStore();
+  const active = currentWorkspace();
+
+  const [expanded, setExpanded] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [editTarget, setEditTarget] = useState<Workspace | null>(null);
+  const [confirmDeleteWs, setConfirmDeleteWs] = useState<Workspace | null>(null);
+
+  const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState<Workspace['type']>('work');
+  const [newColor, setNewColor] = useState('bg-blue-500');
+  const [newEventLabel, setNewEventLabel] = useState('');
+
+  const handleCreate = async () => {
+    if (!newName.trim() || !user.id) return;
+    try {
+      const ws = await addWorkspace({
+        name: newName.trim(), type: newType, color: newColor, memberCount: 1,
+        eventLabel: newType === 'other' && newEventLabel.trim() ? newEventLabel.trim() : undefined,
+      }, user.id);
+      setCurrentWorkspace(ws.id);
+      setNewName(''); setNewType('work'); setNewColor('bg-blue-500'); setNewEventLabel('');
+      setShowCreateDialog(false);
+      setExpanded(false);
+    } catch (err) { console.error('[WorkspaceSwitcherInline] create failed:', err); }
+  };
+
+  const openEdit = (ws: Workspace, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditTarget({ ...ws });
+    setShowEditDialog(true);
+  };
+
+  const handleEdit = async () => {
+    if (!editTarget || !editTarget.name.trim() || !user.id) return;
+    try {
+      await updateWorkspace(editTarget.id, {
+        name: editTarget.name.trim(), type: editTarget.type, color: editTarget.color,
+        eventLabel: editTarget.type === 'other' ? (editTarget.eventLabel ?? undefined) : undefined,
+      }, user.id);
+      setShowEditDialog(false); setEditTarget(null);
+    } catch (err) { console.error('[WorkspaceSwitcherInline] update failed:', err); }
+  };
+
+  const handleDelete = (ws: Workspace, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (workspaces.length <= 1) return;
+    setConfirmDeleteWs(ws);
+  };
+
+  if (!active?.id) {
+    return (
+      <>
+        <button
+          onClick={() => setShowCreateDialog(true)}
+          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg border border-dashed border-border/60 text-muted-foreground hover:border-primary/40 hover:text-primary transition-colors text-xs"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Create a workspace
+        </button>
+        <WorkspaceFormDialog
+          open={showCreateDialog} onOpenChange={setShowCreateDialog}
+          title="Create New Workspace"
+          name={newName} onNameChange={setNewName}
+          type={newType} onTypeChange={setNewType}
+          color={newColor} onColorChange={setNewColor}
+          eventLabel={newEventLabel} onEventLabelChange={setNewEventLabel}
+          onSubmit={() => void handleCreate()} submitLabel="Create Workspace"
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
+      {/* Active workspace button */}
+      <button
+        onClick={() => setExpanded((e) => !e)}
+        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
+      >
+        <div className={`w-5 h-5 ${active.color} rounded flex items-center justify-center flex-shrink-0`}>
+          {getIcon(active.type)}
+        </div>
+        <span className="flex-1 text-left text-xs font-medium text-sidebar-foreground truncate">{active.name}</span>
+        {expanded
+          ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
+          : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />}
+      </button>
+
+      {/* Inline expanded list */}
+      {expanded && (
+        <div className="mt-1 rounded-lg border border-border/50 bg-card overflow-hidden">
+          {workspaces.map((ws) => (
+            <div
+              key={ws.id}
+              className={`flex items-center gap-2 px-2 py-2 cursor-pointer hover:bg-muted/40 transition-colors ${
+                ws.id === currentWorkspaceId ? 'bg-primary/5' : ''
+              }`}
+              onClick={() => { setCurrentWorkspace(ws.id); setExpanded(false); }}
+            >
+              <div className={`w-5 h-5 ${ws.color} rounded flex items-center justify-center flex-shrink-0`}>
+                {getIcon(ws.type)}
+              </div>
+              <span className="flex-1 text-xs text-foreground truncate">{ws.name}</span>
+              {ws.id === currentWorkspaceId && <Check className="w-3 h-3 text-primary flex-shrink-0" />}
+              <button
+                className="p-0.5 rounded text-muted-foreground/40 hover:text-foreground/70 flex-shrink-0"
+                onClick={(e) => openEdit(ws, e)}
+              >
+                <Edit className="w-3 h-3" />
+              </button>
+              {workspaces.length > 1 && (
+                <button
+                  className="p-0.5 rounded text-muted-foreground/40 hover:text-red-500 flex-shrink-0"
+                  onClick={(e) => handleDelete(ws, e)}
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            onClick={(e) => { e.stopPropagation(); setShowCreateDialog(true); }}
+            className="w-full flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground hover:bg-muted/40 border-t border-border/50 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />New workspace
+          </button>
+        </div>
+      )}
+
+      {/* Create Dialog */}
+      <WorkspaceFormDialog
+        open={showCreateDialog} onOpenChange={setShowCreateDialog}
+        title="Create New Workspace"
+        name={newName} onNameChange={setNewName}
+        type={newType} onTypeChange={setNewType}
+        color={newColor} onColorChange={setNewColor}
+        eventLabel={newEventLabel} onEventLabelChange={setNewEventLabel}
+        onSubmit={() => void handleCreate()} submitLabel="Create Workspace"
+      />
+
+      {/* Edit Dialog */}
+      {editTarget && (
+        <WorkspaceFormDialog
+          open={showEditDialog}
+          onOpenChange={(open) => { if (!open) { setShowEditDialog(false); setEditTarget(null); } }}
+          title="Edit Workspace"
+          name={editTarget.name} onNameChange={(v) => setEditTarget({ ...editTarget, name: v })}
+          type={editTarget.type} onTypeChange={(v) => setEditTarget({ ...editTarget, type: v })}
+          color={editTarget.color} onColorChange={(v) => setEditTarget({ ...editTarget, color: v })}
+          eventLabel={editTarget.eventLabel ?? ''} onEventLabelChange={(v) => setEditTarget({ ...editTarget, eventLabel: v })}
+          onSubmit={() => void handleEdit()} submitLabel="Save Changes"
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!confirmDeleteWs}
+        title={`Delete "${confirmDeleteWs?.name ?? ''}"?`}
+        description="This cannot be undone. All workspace data will be lost."
+        confirmLabel="Delete" destructive
+        onConfirm={() => {
+          if (confirmDeleteWs && user.id) void deleteWorkspace(confirmDeleteWs.id, user.id);
+          setConfirmDeleteWs(null);
+        }}
+        onCancel={() => setConfirmDeleteWs(null)}
+      />
+    </>
   );
 }

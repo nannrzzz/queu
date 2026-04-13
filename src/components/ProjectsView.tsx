@@ -14,6 +14,7 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
 import { toast } from 'sonner';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { KanbanBoard } from './KanbanBoard';
@@ -605,11 +606,15 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
   const { user } = useUserStore();
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
+  const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
 
   const [projects, setProjects] = useState<DbProject[]>([]);
   const [rules, setRules] = useState<MeetingRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [confirmDeleteRuleId, setConfirmDeleteRuleId] = useState<string | null>(null);
+
+  const { meetings } = useMeetingStore();
+  const { tasks } = useTaskStore();
 
   const loadProjects = async () => {
     const { data } = await supabase
@@ -617,7 +622,30 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
       .select('id, name, color, description, status')
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: true });
-    setProjects((data ?? []) as DbProject[]);
+    const allProjects = (data ?? []) as DbProject[];
+
+    // Members only see projects that have meetings they attend or tasks assigned to them
+    if (canSeeAll) {
+      setProjects(allProjects);
+    } else {
+      const visibleProjectIds = new Set<string>();
+      meetings.forEach((m) => {
+        if (m.projectId && m.attendees.some((a) => a.name.toLowerCase() === user.name.toLowerCase())) {
+          visibleProjectIds.add(m.projectId);
+        }
+      });
+      tasks.forEach((t) => {
+        if (t.project && (
+          t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
+          t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase()
+        )) {
+          // Map project name to ID
+          const proj = allProjects.find((p) => p.name === t.project);
+          if (proj) visibleProjectIds.add(proj.id);
+        }
+      });
+      setProjects(allProjects.filter((p) => visibleProjectIds.has(p.id)));
+    }
   };
 
   const loadRules = async () => {

@@ -13,6 +13,15 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { MEETING_TEMPLATES, type MeetingTemplate } from './MeetingTemplates';
 
+interface UserTemplate {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+  default_duration: number;
+  questions: string[];
+}
+
 interface Attendee {
   email: string;
   name: string;
@@ -57,6 +66,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<MeetingTemplate | null>(null);
+  const [userTemplates, setUserTemplates] = useState<UserTemplate[]>([]);
   const [recurrence, setRecurrence] = useState('none');
   const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
 
@@ -69,11 +79,20 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
 
-  // Initialise selected workspace when modal opens
+  // Initialise selected workspace when modal opens + load user templates
   useEffect(() => {
     if (!open) return;
     setSelectedWorkspaceId(currentWorkspaceId ?? '');
-  }, [open, currentWorkspaceId]);
+    // Load user's custom templates
+    if (user.id) {
+      supabase
+        .from('user_templates')
+        .select('id, name, icon, description, default_duration, questions')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true })
+        .then(({ data }) => { setUserTemplates((data ?? []) as UserTemplate[]); });
+    }
+  }, [open, currentWorkspaceId, user.id]);
 
   // Load projects + categories whenever workspace selection changes
   useEffect(() => {
@@ -187,6 +206,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
           recurrence: recurrence !== 'none' ? recurrence : undefined,
           recurrenceEndDate: recurrenceEndDate || undefined,
           templateId: selectedTemplate?.id,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
 
@@ -274,6 +294,39 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
             <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
               Start from a template <span className="text-xs text-muted-foreground">(optional)</span>
             </label>
+            {/* User custom templates — shown first if any exist */}
+            {userTemplates.length > 0 && (
+              <div className="mb-2">
+                <p className="text-xs text-muted-foreground/60 mb-1.5">Your templates</p>
+                <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                  {userTemplates.map((tpl) => {
+                    const asTemplate: MeetingTemplate = {
+                      id: tpl.id, name: tpl.name, icon: tpl.icon,
+                      description: tpl.description, defaultDuration: tpl.default_duration,
+                      questions: tpl.questions,
+                    };
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => selectedTemplate?.id === tpl.id ? handleClearTemplate() : handleSelectTemplate(asTemplate)}
+                        className={`flex-shrink-0 flex flex-col items-center gap-1 px-3 py-2 rounded-lg border text-xs transition-colors ${
+                          selectedTemplate?.id === tpl.id
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-primary/30 bg-primary/5 text-foreground/80 hover:border-primary/50 hover:bg-primary/10'
+                        }`}
+                        title={tpl.description}
+                      >
+                        <span className="text-base leading-none">{tpl.icon}</span>
+                        <span className="font-medium whitespace-nowrap">{tpl.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {/* Built-in templates */}
+            {userTemplates.length > 0 && <p className="text-xs text-muted-foreground/60 mb-1.5">Built-in templates</p>}
             <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
               {MEETING_TEMPLATES.map((tpl) => (
                 <button

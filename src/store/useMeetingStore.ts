@@ -21,6 +21,9 @@ interface DbMeeting {
   recurrence: string | null;
   recurrence_end_date: string | null;
   duration_minutes: number | null;
+  google_event_id: string | null;
+  location: string | null;
+  description: string | null;
 }
 
 interface MeetingStore {
@@ -31,6 +34,7 @@ interface MeetingStore {
   getPast: () => Meeting[];
   setMeetings: (meetings: Meeting[], userId?: string) => void;
   assignProject: (meetingId: string, projectId: string | null, userId: string) => Promise<void>;
+  updateMeeting: (meetingId: string, patch: Partial<Meeting>, userId: string) => Promise<void>;
   loadFromSupabase: (userId: string) => Promise<void>;
 }
 
@@ -49,6 +53,38 @@ export const useMeetingStore = create<MeetingStore>()(
       getUpcoming: () => get().meetings.filter((m) => !m.isPast),
 
       getPast: () => get().meetings.filter((m) => m.isPast),
+
+      updateMeeting: async (meetingId, patch, userId) => {
+        // Optimistic update in store
+        set((state) => ({
+          meetings: state.meetings.map((m) =>
+            m.id === meetingId ? { ...m, ...patch } : m
+          ),
+        }));
+        // Persist to Supabase
+        const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        if (patch.title !== undefined) dbPatch.title = patch.title;
+        if (patch.rawStart !== undefined) {
+          dbPatch.raw_start = patch.rawStart;
+          const d = new Date(patch.rawStart);
+          dbPatch.date_label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          dbPatch.time_label = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+          dbPatch.is_past = d < new Date();
+        }
+        if (patch.date !== undefined) dbPatch.date_label = patch.date;
+        if (patch.time !== undefined) dbPatch.time_label = patch.time;
+        if (patch.recurrence !== undefined) dbPatch.recurrence = patch.recurrence;
+        if (patch.recurrenceEndDate !== undefined) dbPatch.recurrence_end_date = patch.recurrenceEndDate;
+        if (patch.durationMinutes !== undefined) dbPatch.duration_minutes = patch.durationMinutes;
+        if (patch.location !== undefined) dbPatch.location = patch.location;
+        if (patch.description !== undefined) dbPatch.description = patch.description;
+        const { error } = await supabase
+          .from('meetings')
+          .update(dbPatch)
+          .eq('id', meetingId)
+          .eq('user_id', userId);
+        if (error) console.error('[useMeetingStore] updateMeeting error:', error);
+      },
 
       assignProject: async (meetingId, projectId, userId) => {
         set((state) => ({
@@ -104,6 +140,9 @@ export const useMeetingStore = create<MeetingStore>()(
           recurrence: row.recurrence ?? undefined,
           recurrenceEndDate: row.recurrence_end_date ?? undefined,
           durationMinutes: row.duration_minutes ?? undefined,
+          googleEventId: row.google_event_id ?? undefined,
+          location: row.location ?? undefined,
+          description: row.description ?? undefined,
         }));
 
         set({ meetings });

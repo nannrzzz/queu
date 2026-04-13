@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { useUserStore } from '@/store/useUserStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { WorkspaceSwitcherInline } from './WorkspaceSwitcher';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -66,24 +67,26 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
 
   return (
     <div className="w-64 h-screen bg-sidebar border-r border-sidebar-border flex flex-col">
-      {/* Logo */}
-      <div className="p-6 border-b border-sidebar-border">
-        <div className="flex items-center gap-3 mb-6">
+      {/* Logo + User info */}
+      <div className="p-4 border-b border-sidebar-border">
+        <div className="flex items-center gap-3 mb-4">
           <div className="w-8 h-8 bg-gradient-to-r from-primary to-secondary rounded-lg flex items-center justify-center">
             <span className="text-white font-bold text-sm">Q</span>
           </div>
           <h1 className="text-xl font-bold text-sidebar-foreground">Queu</h1>
         </div>
-        <div className="flex items-center gap-3">
-          <Avatar className="w-10 h-10">
+        <div className="flex items-center gap-3 mb-4">
+          <Avatar className="w-9 h-9">
             <AvatarImage src={user.avatar} />
             <AvatarFallback>{user.name.split(' ').map((n) => n[0]).join('')}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="font-medium text-sidebar-foreground truncate">{user.name}</p>
-            <p className="text-sm text-muted-foreground truncate">{user.email}</p>
+            <p className="font-medium text-sidebar-foreground truncate text-sm">{user.name}</p>
+            <p className="text-xs text-muted-foreground truncate">{user.email}</p>
           </div>
         </div>
+        {/* Workspace switcher — lives here so it's reachable on iPhone */}
+        <WorkspaceSwitcherInline />
       </div>
 
       {/* Nav */}

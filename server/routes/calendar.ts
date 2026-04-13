@@ -1,5 +1,13 @@
 import { Router, type Request, type Response } from 'express';
 import { createClerkClient, verifyToken } from '@clerk/backend';
+import { createClient } from '@supabase/supabase-js';
+
+function getSupabase() {
+  return createClient(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
+    process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
+  );
+}
 
 export const calendarRouter = Router();
 
@@ -40,6 +48,7 @@ interface CalendarRequestBody {
   daysBehind?: number;
   calendarIds?: string[];
   timeZone?: string; // IANA tz string e.g. 'America/Chicago'
+  workspaceId?: string;
 }
 
 interface CalendarListRequestBody {
@@ -221,9 +230,38 @@ calendarRouter.post('/events', async (
       allEvents = await fetchCalendarEvents(result.googleToken, 'primary', params);
     }
 
-    const events = allEvents
+    const rawMapped = allEvents
       .filter((e) => e.summary && e.summary.trim().length > 0)
       .map((e) => mapGoogleEvent(e, now, tz));
+
+    // ── Apply meeting_rules: auto-assign project_id by title match ──────────
+    let events = rawMapped;
+    const workspaceId = (req.body as CalendarRequestBody).workspaceId;
+    if (result.userId && workspaceId) {
+      try {
+        const supabase = getSupabase();
+        const { data: rules } = await supabase
+          .from('meeting_rules')
+          .select('name_pattern, project_id')
+          .eq('user_id', result.userId)
+          .eq('workspace_id', workspaceId);
+
+        if (rules && rules.length > 0) {
+          events = rawMapped.map((ev) => {
+            const match = (rules as Array<{ name_pattern: string; project_id: string }>)
+              .find((r) => ev.title.trim().toLowerCase() === r.name_pattern.trim().toLowerCase());
+            if (match) {
+              return { ...ev, projectId: match.project_id };
+            }
+            return ev;
+          });
+        }
+      } catch (ruleErr) {
+        // Non-fatal — log and return events without rule application
+        console.error('[Calendar /events] meeting_rules lookup failed:', ruleErr);
+      }
+    }
+
     res.json({ events });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
