@@ -290,12 +290,20 @@ export function AdminPage() {
               )}
               {users.map((u) => (
                 <Card key={u.user_id} className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-foreground text-sm">{u.user_name ?? u.user_email ?? u.user_id}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">{u.user_email ?? u.user_id}</p>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      {/* Name */}
+                      <p className="font-semibold text-foreground text-sm">
+                        {u.user_name ?? <span className="text-muted-foreground italic">No name</span>}
+                      </p>
+                      {/* Email */}
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {u.user_email ?? <span className="italic">No email on record</span>}
+                      </p>
+                      {/* User ID — small, secondary */}
+                      <p className="text-[10px] text-muted-foreground/50 mt-1 font-mono truncate">{u.user_id}</p>
                     </div>
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                    <div className="flex flex-col items-end gap-1 text-xs text-muted-foreground flex-shrink-0">
                       <span>{u.task_count} tasks</span>
                       <span>{u.note_count} notes</span>
                       <span>Joined {new Date(u.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
@@ -346,11 +354,14 @@ export function AdminPage() {
                 <div>
                   <h3 className="text-sm font-semibold text-foreground mb-3">User Overrides</h3>
                   <div className="space-y-2">
-                    {userFlags.map((uf) => (
+                    {userFlags.map((uf) => {
+                      const matchedUser = users.find((u) => u.user_id === uf.user_id);
+                      const displayName = matchedUser?.user_name ?? matchedUser?.user_email ?? uf.user_id.slice(0, 20) + '…';
+                      return (
                       <Card key={`${uf.user_id}-${uf.feature}`} className="p-3">
                         <div className="flex items-center justify-between text-sm">
                           <div>
-                            <span className="font-mono text-foreground/80">{uf.user_id.slice(0, 20)}…</span>
+                            <span className="text-foreground/80">{displayName}</span>
                             <span className="mx-2 text-muted-foreground">→</span>
                             <span className="font-mono text-primary">{uf.feature}</span>
                           </div>
@@ -361,7 +372,8 @@ export function AdminPage() {
                           </button>
                         </div>
                       </Card>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

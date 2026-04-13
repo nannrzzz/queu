@@ -199,8 +199,11 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         {/* Top header */}
         <div className="bg-background border-b border-border p-3 md:p-4">
           <div className="flex items-center justify-between gap-2">
-            <WorkspaceSwitcher />
-            <div className="flex items-center gap-2">
+            {/* WorkspaceSwitcher: desktop only in header — mobile gets it in the More tray */}
+            <div className="hidden md:block">
+              <WorkspaceSwitcher />
+            </div>
+            <div className="flex items-center gap-2 md:ml-auto">
               {/* Header pill: date + calendar sync + theme toggle */}
               <div className="flex items-center gap-2 md:gap-3 px-3 py-1.5 rounded-full bg-muted border border-border shadow-sm">
                 {/* Date — hidden on small screens */}
@@ -242,7 +245,12 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       </div>
 
       {/* Bottom nav — mobile only */}
-      <BottomNav currentScreen={currentScreen} onNavigate={handleNavigate} />
+      <BottomNav
+        currentScreen={currentScreen}
+        onNavigate={handleNavigate}
+        isAdmin={isAdmin}
+        onFeedback={() => setShowFeedback(true)}
+      />
 
       <BrainDumpCapture
         open={showBrainDumpCapture}
