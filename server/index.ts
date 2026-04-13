@@ -12,6 +12,7 @@ import zoomRouter from './routes/zoom.ts';
 import { brainDumpRouter } from './routes/brainDump.ts';
 import { meetingsRouter } from './routes/meetings.ts';
 import { workspaceRouter } from './routes/workspace.ts';
+import { adminRouter } from './routes/admin.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
@@ -32,6 +33,7 @@ app.use('/api/zoom', zoomRouter);
 app.use('/api/brain-dump', brainDumpRouter);
 app.use('/api/meetings', meetingsRouter);
 app.use('/api/workspace', workspaceRouter);
+app.use('/api/admin', adminRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({

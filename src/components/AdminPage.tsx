@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3 } from 'lucide-react';
+import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3, Mail } from 'lucide-react';
+import { useUserStore } from '@/store/useUserStore';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -18,6 +19,15 @@ interface Feedback {
   description: string | null;
   status: 'new' | 'reviewed' | 'planned' | 'done' | 'wont-fix';
   created_at: string;
+}
+
+interface ClerkUser {
+  id: string;
+  name: string | null;
+  email: string | null;
+  imageUrl: string | null;
+  createdAt: string;
+  lastSignIn: string | null;
 }
 
 interface UserRow {
@@ -53,11 +63,13 @@ export function AdminPage() {
   const [tab, setTab] = useState<'feedback' | 'users' | 'flags' | 'stats'>('feedback');
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [clerkUsers, setClerkUsers] = useState<ClerkUser[]>([]);
   const [flags, setFlags] = useState<FeatureFlag[]>([]);
   const [userFlags, setUserFlags] = useState<UserFlag[]>([]);
   const [stats, setStats] = useState({ users: 0, tasks: 0, notes: 0, brainDumps: 0 });
   const [newFlagName, setNewFlagName] = useState('');
   const [loading, setLoading] = useState(true);
+  const { user: currentUser } = useUserStore();
 
   useEffect(() => {
     void loadAll();
@@ -65,8 +77,21 @@ export function AdminPage() {
 
   const loadAll = async () => {
     setLoading(true);
-    await Promise.all([loadFeedback(), loadUsers(), loadFlags(), loadStats()]);
+    await Promise.all([loadFeedback(), loadUsers(), loadClerkUsers(), loadFlags(), loadStats()]);
     setLoading(false);
+  };
+
+  const loadClerkUsers = async () => {
+    try {
+      const res = await fetch('/api/admin/users', {
+        headers: { 'x-user-id': currentUser.id },
+      });
+      if (!res.ok) return;
+      const data = await res.json() as { users: ClerkUser[] };
+      setClerkUsers(data.users ?? []);
+    } catch (err) {
+      console.error('[AdminPage] Failed to load Clerk users', err);
+    }
   };
 
   const loadFeedback = async () => {
@@ -113,11 +138,11 @@ export function AdminPage() {
       if (userMap.has(uid)) userMap.get(uid)!.note_count += 1;
     }
 
-    // Enrich with feedback user info
+    // Enrich with feedback user info as fallback
     for (const f of feedback) {
       if (userMap.has(f.user_id)) {
-        userMap.get(f.user_id)!.user_name = f.user_name;
-        userMap.get(f.user_id)!.user_email = f.user_email;
+        userMap.get(f.user_id)!.user_name ??= f.user_name;
+        userMap.get(f.user_id)!.user_email ??= f.user_email;
       }
     }
 
@@ -282,37 +307,65 @@ export function AdminPage() {
           )}
 
           {/* ── Users ── */}
-          {tab === 'users' && (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground mb-4">{users.length} user{users.length !== 1 ? 's' : ''}</p>
-              {users.length === 0 && (
-                <p className="text-muted-foreground text-sm text-center py-12">No users yet.</p>
-              )}
-              {users.map((u) => (
-                <Card key={u.user_id} className="p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1">
-                      {/* Name */}
-                      <p className="font-semibold text-foreground text-sm">
-                        {u.user_name ?? <span className="text-muted-foreground italic">No name</span>}
-                      </p>
-                      {/* Email */}
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {u.user_email ?? <span className="italic">No email on record</span>}
-                      </p>
-                      {/* User ID — small, secondary */}
-                      <p className="text-[10px] text-muted-foreground/50 mt-1 font-mono truncate">{u.user_id}</p>
+          {tab === 'users' && (() => {
+            // Merge Clerk users (authoritative for name/email) with activity data from Supabase
+            const totalCount = Math.max(clerkUsers.length, users.length);
+            // Build a map from Supabase activity
+            const activityMap = new Map(users.map((u) => [u.user_id, u]));
+            // Use Clerk list as primary; fall back to Supabase-only users
+            const allIds = new Set([
+              ...clerkUsers.map((c) => c.id),
+              ...users.map((u) => u.user_id),
+            ]);
+            const clerkMap = new Map(clerkUsers.map((c) => [c.id, c]));
+
+            const merged = Array.from(allIds).map((id) => {
+              const clerk = clerkMap.get(id);
+              const activity = activityMap.get(id);
+              return {
+                id,
+                name: clerk?.name ?? activity?.user_name ?? null,
+                email: clerk?.email ?? activity?.user_email ?? null,
+                createdAt: clerk?.createdAt ?? activity?.created_at ?? '',
+                lastSignIn: clerk?.lastSignIn ?? null,
+                taskCount: activity?.task_count ?? 0,
+                noteCount: activity?.note_count ?? 0,
+              };
+            }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+            return (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground mb-4">{merged.length} user{merged.length !== 1 ? 's' : ''}</p>
+                {merged.length === 0 && (
+                  <p className="text-muted-foreground text-sm text-center py-12">No users yet.</p>
+                )}
+                {merged.map((u) => (
+                  <Card key={u.id} className="p-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-foreground text-sm">
+                          {u.name ?? <span className="text-muted-foreground italic">Unknown</span>}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                          <Mail className="w-3 h-3 flex-shrink-0" />
+                          {u.email ?? <span className="italic">No email</span>}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground/40 mt-1 font-mono truncate">{u.id}</p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 text-xs text-muted-foreground flex-shrink-0">
+                        <span>{u.taskCount} tasks</span>
+                        <span>{u.noteCount} notes</span>
+                        <span>Joined {u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'}</span>
+                        {u.lastSignIn && (
+                          <span className="text-muted-foreground/60">Last seen {new Date(u.lastSignIn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-col items-end gap-1 text-xs text-muted-foreground flex-shrink-0">
-                      <span>{u.task_count} tasks</span>
-                      <span>{u.note_count} notes</span>
-                      <span>Joined {new Date(u.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
+                  </Card>
+                ))}
+              </div>
+            );
+          })()}
 
           {/* ── Feature Flags ── */}
           {tab === 'flags' && (
@@ -355,8 +408,9 @@ export function AdminPage() {
                   <h3 className="text-sm font-semibold text-foreground mb-3">User Overrides</h3>
                   <div className="space-y-2">
                     {userFlags.map((uf) => {
-                      const matchedUser = users.find((u) => u.user_id === uf.user_id);
-                      const displayName = matchedUser?.user_name ?? matchedUser?.user_email ?? uf.user_id.slice(0, 20) + '…';
+                      const clerkUser = clerkUsers.find((u) => u.id === uf.user_id);
+                      const activityUser = users.find((u) => u.user_id === uf.user_id);
+                      const displayName = clerkUser?.name ?? clerkUser?.email ?? activityUser?.user_name ?? activityUser?.user_email ?? uf.user_id.slice(0, 20) + '…';
                       return (
                       <Card key={`${uf.user_id}-${uf.feature}`} className="p-3">
                         <div className="flex items-center justify-between text-sm">
