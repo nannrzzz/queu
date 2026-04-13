@@ -5,9 +5,8 @@ export const adminRouter = Router();
 
 // Add Clerk user IDs here to grant admin access
 const ADMIN_USER_IDS = new Set([
-  'user_3C5INNVjByhoPpuBYPqUnrbssxt', // Jared Nolan (original)
-  'user_3BomSdEmKQKh8Z9ttCq6kcH5hIY', // Jared Nolan (confirmed via API)
-  // Zachary Arrington (zachary.arrington37@gmail.com) — add ID once visible in admin panel
+  'user_3C5INNVjByhoPpuBYPqUnrbssxt', // Jared Nolan
+  'user_3C5QVIsAj6AcW4PY5ZOwCBIgSBY', // Zachary Arrington
 ]);
 
 // ─── GET /api/admin/users ─────────────────────────────────────────────────────
