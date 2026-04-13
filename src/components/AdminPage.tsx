@@ -72,21 +72,25 @@ export function AdminPage() {
   const { user: currentUser } = useUserStore();
 
   useEffect(() => {
-    void loadAll();
-  }, []);
+    if (!currentUser.id) return; // wait for store to hydrate
+    void loadAll(currentUser.id);
+  }, [currentUser.id]);
 
-  const loadAll = async () => {
+  const loadAll = async (userId: string) => {
     setLoading(true);
-    await Promise.all([loadFeedback(), loadUsers(), loadClerkUsers(), loadFlags(), loadStats()]);
+    await Promise.all([loadFeedback(), loadUsers(), loadClerkUsers(userId), loadFlags(), loadStats()]);
     setLoading(false);
   };
 
-  const loadClerkUsers = async () => {
+  const loadClerkUsers = async (userId: string) => {
     try {
       const res = await fetch('/api/admin/users', {
-        headers: { 'x-user-id': currentUser.id },
+        headers: { 'x-user-id': userId },
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        console.warn('[AdminPage] /api/admin/users returned', res.status);
+        return;
+      }
       const data = await res.json() as { users: ClerkUser[] };
       setClerkUsers(data.users ?? []);
     } catch (err) {
