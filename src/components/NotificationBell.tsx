@@ -1,0 +1,168 @@
+import { useState, useEffect, useRef } from 'react';
+import { Bell } from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { supabase } from '@/lib/supabase';
+import { useUserStore } from '@/store/useUserStore';
+
+interface Notification {
+  id: string;
+  actor_name: string;
+  actor_avatar: string | null;
+  type: string;
+  meeting_title: string;
+  meeting_id: string;
+  content: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+function typeLabel(type: string): string {
+  switch (type) {
+    case 'prep_question': return 'added a question to';
+    case 'prep_note': return 'added a note to';
+    case 'prep_file': return 'uploaded a file to';
+    default: return 'updated';
+  }
+}
+
+function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
+interface NotificationBellProps {
+  onMeetingSelect: (meetingId: string) => void;
+}
+
+export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
+  const { user } = useUserStore();
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+
+  const load = async () => {
+    if (!user.id) return;
+    const { data } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    setNotifications((data ?? []) as Notification[]);
+  };
+
+  useEffect(() => {
+    void load();
+    // Real-time subscription for new notifications
+    const channel = supabase
+      .channel(`notifications-${user.id}`)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'notifications',
+        filter: `user_id=eq.${user.id}`,
+      }, () => void load())
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.id]);
+
+  // Close on outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const markAllRead = async () => {
+    const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id);
+    if (!unreadIds.length) return;
+    await supabase.from('notifications').update({ is_read: true }).in('id', unreadIds);
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+  };
+
+  const handleNotificationClick = async (n: Notification) => {
+    if (!n.is_read) {
+      await supabase.from('notifications').update({ is_read: true }).eq('id', n.id);
+      setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, is_read: true } : x));
+    }
+    setOpen(false);
+    onMeetingSelect(n.meeting_id);
+  };
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => { setOpen((v) => !v); if (!open) void markAllRead(); }}
+        className="relative w-9 h-9 flex items-center justify-center rounded-full hover:bg-muted transition-colors"
+        title="Notifications"
+      >
+        <Bell className="w-4 h-4 text-muted-foreground" />
+        {unreadCount > 0 && (
+          <span className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+            {unreadCount > 9 ? '9+' : unreadCount}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-full mt-2 w-80 bg-card border border-border rounded-xl shadow-xl z-50 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+            <span className="text-sm font-semibold text-foreground">Notifications</span>
+            {unreadCount > 0 && (
+              <button
+                onClick={() => void markAllRead()}
+                className="text-xs text-primary hover:text-primary/80"
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-80 overflow-y-auto">
+            {notifications.length === 0 ? (
+              <div className="px-4 py-8 text-center">
+                <Bell className="w-6 h-6 text-muted-foreground/30 mx-auto mb-2" />
+                <p className="text-xs text-muted-foreground/60">No notifications yet</p>
+              </div>
+            ) : (
+              notifications.map((n) => (
+                <button
+                  key={n.id}
+                  onClick={() => void handleNotificationClick(n)}
+                  className={`w-full flex gap-3 px-4 py-3 text-left hover:bg-muted/30 transition-colors border-b border-border/50 last:border-0 ${
+                    !n.is_read ? 'bg-primary/5' : ''
+                  }`}
+                >
+                  <Avatar className="w-8 h-8 flex-shrink-0 mt-0.5">
+                    <AvatarImage src={n.actor_avatar ?? undefined} />
+                    <AvatarFallback className="text-xs">{n.actor_name[0]}</AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-foreground leading-snug">
+                      <span className="font-semibold">{n.actor_name}</span>
+                      {' '}{typeLabel(n.type)}{' '}
+                      <span className="font-medium">{n.meeting_title}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground/70 mt-0.5 truncate">{n.content}</p>
+                    <p className="text-[10px] text-muted-foreground/40 mt-0.5">{relativeTime(n.created_at)}</p>
+                  </div>
+                  {!n.is_read && (
+                    <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

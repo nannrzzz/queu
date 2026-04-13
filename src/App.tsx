@@ -15,6 +15,7 @@ import { ProjectsView } from './components/ProjectsView';
 import { NotesView } from './components/NotesView';
 import { DebriefView } from './components/DebriefView';
 import { MeetingView } from './components/MeetingView';
+import { NotificationBell } from './components/NotificationBell';
 import { Onboarding } from './components/Onboarding';
 import { InvitedOnboarding } from './components/InvitedOnboarding';
 import { AuthGate } from './components/AuthGate';
@@ -125,7 +126,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     const wrap = (node: React.ReactNode) => <ErrorBoundary key={currentScreen}>{node}</ErrorBoundary>;
     switch (currentScreen) {
       case 'home':
-        return <HomeFeed onMeetingSelect={handleMeetingSelect} />;
+        return <HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} />;
       case 'friends':
         return <FriendsManager />;
       case 'tasks':
@@ -172,7 +173,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'ai-chatbot':
         return wrap(<ProjectAIChatbot onBack={() => setCurrentScreen('todo-list')} />);
       default:
-        return wrap(<HomeFeed onMeetingSelect={handleMeetingSelect} />);
+        return wrap(<HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} />);
     }
   };
 
@@ -229,6 +230,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
                 >
                   {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
+                <span className="w-px h-3 bg-border" />
+                <NotificationBell onMeetingSelect={handleMeetingSelect} />
               </div>
             </div>
           </div>

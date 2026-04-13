@@ -303,7 +303,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
       );
       setAgenda(result);
     } catch {
-      setAgenda('Failed to generate agenda. Make sure the API server is running.');
+      setAgenda('⚠️ AI unavailable — if this keeps happening, use error code: AI-AGENDA in your bug report. Try again in a moment.');
     } finally {
       setIsGeneratingAgenda(false);
     }
@@ -329,7 +329,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
       );
       setSummary(result);
     } catch {
-      setSummary('Failed to generate summary. Make sure the API server is running.');
+      setSummary('⚠️ AI unavailable — if this keeps happening, use error code: AI-SUMMARY in your bug report. Try again in a moment.');
     } finally {
       setIsSummarizing(false);
     }

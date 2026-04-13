@@ -494,7 +494,30 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
   }, [activity, meeting]);
 
   const insertActivity = async (type: 'question' | 'note', content: string) => {
-    await supabase.from('meeting_activity').insert({ meeting_id: meetingId, user_id: user.id, user_name: user.name, user_avatar: user.avatar, type, content });
+    await supabase.from('meeting_activity').insert({
+      meeting_id: meetingId, user_id: user.id,
+      user_name: user.name, user_avatar: user.avatar, type, content,
+    });
+    // Notify other attendees
+    if (meeting && meeting.attendees.length > 0) {
+      const typeLabel = type === 'question' ? 'prep_question' : 'prep_note';
+      const preview = content.length > 80 ? content.slice(0, 77) + '...' : content;
+      const otherAttendees = meeting.attendees.filter((a) => a.name !== user.name);
+      if (otherAttendees.length > 0) {
+        // Best-effort — non-fatal
+        void supabase.from('notifications').insert(
+          otherAttendees.map((a) => ({
+            user_id: a.id,
+            actor_name: user.name,
+            actor_avatar: user.avatar ?? null,
+            type: typeLabel,
+            meeting_id: meetingId,
+            meeting_title: meeting.title,
+            content: preview,
+          }))
+        );
+      }
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -533,7 +556,7 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
     try {
       const { agenda: r } = await ai.agenda(meeting.title, meeting.attendees.map((a) => a.name), getTasksByMeeting(meetingId).map((t) => t.title), activity.filter((a) => a.type === 'note').map((a) => a.content), undefined);
       setAgenda(r);
-    } catch { setAgenda('Failed to generate.'); } finally { setIsGeneratingAgenda(false); }
+    } catch { setAgenda('⚠️ AI unavailable — if this keeps happening, use error code: AI-AGENDA in your bug report. Try again in a moment.'); } finally { setIsGeneratingAgenda(false); }
   };
 
   const handleSummarize = async () => {
@@ -542,7 +565,7 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
     try {
       const { summary: r } = await ai.summarize(meeting?.title ?? 'Meeting', activity.map((a) => `[${a.type}] ${a.user.name}: ${a.content}`));
       setSummary(r);
-    } catch { setSummary('Failed to generate.'); } finally { setIsSummarizing(false); }
+    } catch { setSummary('⚠️ AI unavailable — if this keeps happening, use error code: AI-SUMMARY in your bug report. Try again in a moment.'); } finally { setIsSummarizing(false); }
   };
 
   const questions = activity.filter((a) => a.type === 'question');

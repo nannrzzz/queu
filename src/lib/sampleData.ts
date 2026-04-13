@@ -14,18 +14,24 @@ export async function injectSampleData(userId: string, workspaceId: string) {
     tomorrow.setHours(10, 0, 0, 0);
     const tomorrowIso = tomorrow.toISOString();
 
+    const tomorrowDate = new Date(tomorrowIso);
+    const dateLabel = tomorrowDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const timeLabel = tomorrowDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
     const { data: meetingData } = await supabase.from('meetings').insert({
       user_id: userId,
       workspace_id: workspaceId,
       title: '👋 Welcome to Queu — Getting Started Guide',
       description: 'This is a sample meeting to show you how Queu works. Tap it to explore the Pre-Meeting prep, take notes during, and generate a Debrief afterward. Delete it anytime.',
-      start_time: tomorrowIso,
+      raw_start: tomorrowIso,
+      date_label: dateLabel,
+      time_label: timeLabel,
       duration_minutes: 30,
-      attendees: JSON.stringify([
+      attendees: [
         { id: 'sample-1', name: 'Alex Chen', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=alex' },
         { id: 'sample-2', name: 'Jordan Lee', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=jordan' },
-      ]),
-      recurrence: 'none',
+      ],
+      is_past: false,
       is_sample: true,
     }).select('id').single();
 

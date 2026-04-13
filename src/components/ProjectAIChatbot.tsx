@@ -90,7 +90,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
         ...prev,
         {
           role: 'assistant',
-          content: '⚠️ Something went wrong connecting to the AI. Make sure the API server is running (`npm run server`).',
+          content: '⚠️ AI is currently unavailable. Please try again in a moment. If it keeps failing, mention error code AI-CHAT when reporting the issue.',
         },
       ]);
     } finally {

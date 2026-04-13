@@ -58,6 +58,9 @@ import type { Task } from '@/store/types';
 
 interface HomeFeedProps {
   onMeetingSelect: (meetingId: string) => void;
+  calendarError?: string | null;
+  hasGoogleToken?: boolean;
+  onGoToSettings?: () => void;
 }
 
 interface Category {
@@ -79,7 +82,7 @@ function getProminentDate(): string {
   return now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
+export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoToSettings }: HomeFeedProps) {
   type FilterMode = 'today' | 'project' | 'all' | 'custom';
   const [viewMode, setViewMode] = useState<'upcoming' | 'past'>('upcoming');
   const [filterMode, setFilterMode] = useState<FilterMode>('today');
@@ -298,6 +301,44 @@ export function HomeFeed({ onMeetingSelect }: HomeFeedProps) {
       <div className="mb-6">
         <h1 className="text-xl md:text-3xl font-bold text-foreground mb-1">{getGreeting(user.name)}</h1>
         <p className="text-sm md:text-base font-semibold text-primary/80 tracking-wide mb-3 md:mb-4">{getProminentDate()}</p>
+
+        {/* Google Calendar connect nudge — shown when calendar not connected */}
+        {!hasGoogleToken && (
+          <div className="flex items-center justify-between gap-3 mb-4 px-4 py-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-base flex-shrink-0">📅</span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">Connect Google Calendar</p>
+                <p className="text-xs text-muted-foreground">Sync your meetings automatically — takes 10 seconds.</p>
+              </div>
+            </div>
+            <button
+              onClick={() => onGoToSettings?.()}
+              className="flex-shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/15 hover:bg-blue-500/25 px-3 py-1.5 rounded-lg transition-colors"
+            >
+              Connect →
+            </button>
+          </div>
+        )}
+
+        {/* Calendar error nudge */}
+        {hasGoogleToken && calendarError && (
+          <div className="flex items-center justify-between gap-3 mb-4 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-base flex-shrink-0">⚠️</span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">Calendar sync issue</p>
+                <p className="text-xs text-muted-foreground truncate">{calendarError}</p>
+              </div>
+            </div>
+            <button
+              onClick={() => onGoToSettings?.()}
+              className="flex-shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 rounded-lg transition-colors"
+            >
+              Fix →
+            </button>
+          </div>
+        )}
 
         {/* Pre-meeting nudge */}
         {nudgeMeeting && (

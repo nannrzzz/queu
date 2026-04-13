@@ -259,7 +259,7 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
             <>
               {/* Helper tip */}
               <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2.5 text-xs text-amber-600 dark:text-amber-400 leading-relaxed">
-                <strong>💡 Tip:</strong> The more detail you give, the faster we can fix it. If you see an error in your browser, press <kbd className="bg-amber-500/20 px-1 py-0.5 rounded font-mono">F12</kbd> → Console tab → right-click → <strong>Copy all messages</strong> and paste below.
+                <strong>💡 Tip:</strong> If the app showed an error screen, copy the <strong>Error ID</strong> (starts with Q-) and paste it in the description — it tells us exactly what happened. Otherwise, the more detail the better!
               </div>
 
               <div>
