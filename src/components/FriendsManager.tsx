@@ -199,6 +199,18 @@ export function FriendsManager() {
       console.warn('[FriendsManager] invite email failed');
     }
 
+    // In-app notification for the invited person (best-effort, non-fatal)
+    // We use their email as user_id placeholder until they accept and get a real clerk ID
+    void supabase.from('notifications').insert({
+      user_id: inviteEmail.trim(),
+      actor_name: user.name,
+      actor_avatar: user.avatar ?? null,
+      type: 'workspace_invite',
+      meeting_id: workspaceId,        // reuse meeting_id field for workspace context
+      meeting_title: activeWorkspace?.name ?? 'a workspace',
+      content: `${user.name} invited you to join ${activeWorkspace?.name ?? 'a workspace'} on Queu.`,
+    });
+
     toast.success('Invite sent!');
     await loadAll();
   }

@@ -624,27 +624,33 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
       .order('created_at', { ascending: true });
     const allProjects = (data ?? []) as DbProject[];
 
-    // Members only see projects that have meetings they attend or tasks assigned to them
+    // Members only see projects they are explicitly added to via project_members
     if (canSeeAll) {
       setProjects(allProjects);
     } else {
-      const visibleProjectIds = new Set<string>();
-      meetings.forEach((m) => {
-        if (m.projectId && m.attendees.some((a) => a.name.toLowerCase() === user.name.toLowerCase())) {
-          visibleProjectIds.add(m.projectId);
-        }
-      });
-      tasks.forEach((t) => {
-        if (t.project && (
-          t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
-          t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase()
-        )) {
-          // Map project name to ID
-          const proj = allProjects.find((p) => p.name === t.project);
-          if (proj) visibleProjectIds.add(proj.id);
-        }
-      });
-      setProjects(allProjects.filter((p) => visibleProjectIds.has(p.id)));
+      // Get the workspace_member row for this user
+      const { data: memberRow } = await supabase
+        .from('workspace_members')
+        .select('id')
+        .eq('workspace_id', workspaceId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (!memberRow) {
+        setProjects([]);
+        return;
+      }
+
+      const memberId = (memberRow as { id: string }).id;
+      const { data: projectMemberRows } = await supabase
+        .from('project_members')
+        .select('project_id')
+        .eq('member_id', memberId);
+
+      const visibleIds = new Set(
+        (projectMemberRows ?? []).map((r) => (r as { project_id: string }).project_id)
+      );
+      setProjects(allProjects.filter((p) => visibleIds.has(p.id)));
     }
   };
 

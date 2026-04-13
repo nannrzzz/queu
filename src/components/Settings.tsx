@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock } from 'lucide-react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -605,6 +605,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
   const { user } = useUserStore();
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
+  const isOwner = useIsWorkspaceOwner(activeWorkspace?.id);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -887,6 +888,11 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
                       </Button>
                     </div>
                   </div>
+                  <ProjectMembersPanel
+                    projectId={project.id}
+                    workspaceId={workspaceId}
+                    isOwner={isOwner}
+                  />
                 </Card>
               );
             })}
@@ -1397,6 +1403,156 @@ function WorkspaceSettingsTab({ workspaceId, workspaceName }: WorkspaceSettingsT
         <p className="text-xs font-mono text-muted-foreground bg-muted/30 p-2 rounded">{workspaceId}</p>
         <p className="text-xs text-muted-foreground/60 mt-2">Use this ID when filtering data in Supabase</p>
       </Card>
+    </div>
+  );
+}
+
+// ─── Project Members Panel ────────────────────────────────────────────────────
+// Shown inside each project card in Settings — lets owners manage who can see the project.
+
+interface WsMember { id: string; name: string; email: string; avatar: string | null; }
+interface ProjMember { id: string; member_id: string; name: string; avatar: string | null; }
+
+function ProjectMembersPanel({ projectId, workspaceId, isOwner }: { projectId: string; workspaceId: string; isOwner: boolean }) {
+  const { user } = useUserStore();
+  const [open, setOpen] = useState(false);
+  const [wsMembers, setWsMembers] = useState<WsMember[]>([]);
+  const [projMembers, setProjMembers] = useState<ProjMember[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    const [wmRes, pmRes] = await Promise.all([
+      supabase.from('workspace_members').select('id, name, email, avatar').eq('workspace_id', workspaceId).eq('status', 'active').order('name'),
+      supabase.from('project_members').select('id, member_id, workspace_members(name, avatar)').eq('project_id', projectId),
+    ]);
+    setWsMembers((wmRes.data ?? []) as WsMember[]);
+    setProjMembers(
+      (pmRes.data ?? []).map((r) => ({
+        id: r.id as string,
+        member_id: r.member_id as string,
+        name: (r.workspace_members as { name: string; avatar: string | null } | null)?.name ?? 'Unknown',
+        avatar: (r.workspace_members as { name: string; avatar: string | null } | null)?.avatar ?? null,
+      }))
+    );
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    if (open) void load();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, projectId]);
+
+  const addMember = async (memberId: string, memberName: string) => {
+    const { error } = await supabase.from('project_members').insert({ project_id: projectId, member_id: memberId });
+    if (error) { toast.error('Failed to add member'); return; }
+    // Notify the added member
+    const wsMember = wsMembers.find((m) => m.id === memberId);
+    if (wsMember) {
+      void supabase.from('notifications').insert({
+        user_id: wsMember.email,   // use email as fallback if no clerk ID yet
+        actor_name: user.name,
+        actor_avatar: user.avatar ?? null,
+        type: 'project_added',
+        meeting_id: projectId,
+        meeting_title: memberName,
+        content: `${user.name} added you to a project.`,
+      });
+    }
+    toast.success(`${memberName} added to project`);
+    await load();
+  };
+
+  const removeMember = async (projMemberId: string, memberName: string) => {
+    const { error } = await supabase.from('project_members').delete().eq('id', projMemberId);
+    if (error) { toast.error('Failed to remove member'); return; }
+    toast.success(`${memberName} removed from project`);
+    await load();
+  };
+
+  const assignedIds = new Set(projMembers.map((m) => m.member_id));
+  const available = wsMembers.filter((m) => !assignedIds.has(m.id));
+
+  return (
+    <div className="mt-4 pt-4 border-t border-border/50">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+      >
+        <UserPlus className="w-3.5 h-3.5" />
+        <span>Member access</span>
+        {projMembers.length > 0 && (
+          <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">{projMembers.length}</span>
+        )}
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-3">
+          <p className="text-xs text-muted-foreground/70">
+            Admins and owners see all projects. Add members below to grant access to workspace Members.
+          </p>
+
+          {loading ? (
+            <div className="flex items-center gap-2 py-2">
+              <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs text-muted-foreground">Loading…</span>
+            </div>
+          ) : (
+            <>
+              {/* Current members */}
+              {projMembers.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {projMembers.map((m) => (
+                    <div key={m.id} className="flex items-center gap-1.5 bg-muted/60 border border-border rounded-full pl-1 pr-2 py-1">
+                      <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-[9px] font-bold text-primary flex-shrink-0">
+                        {m.name[0]}
+                      </div>
+                      <span className="text-xs font-medium text-foreground">{m.name}</span>
+                      {isOwner && (
+                        <button
+                          onClick={() => void removeMember(m.id, m.name)}
+                          className="text-muted-foreground/50 hover:text-red-500 transition-colors ml-0.5"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Add member dropdown */}
+              {isOwner && available.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <select
+                    className="flex-1 text-xs border border-border rounded-lg px-2 py-1.5 bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    defaultValue=""
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      if (!id) return;
+                      const member = wsMembers.find((m) => m.id === id);
+                      if (member) void addMember(id, member.name);
+                      e.target.value = '';
+                    }}
+                  >
+                    <option value="" disabled>Add a member…</option>
+                    {available.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {projMembers.length === 0 && available.length === 0 && (
+                <p className="text-xs text-muted-foreground/50 italic">No active workspace members to add.</p>
+              )}
+              {projMembers.length === 0 && available.length > 0 && (
+                <p className="text-xs text-muted-foreground/50 italic">No members added yet — only admins and owners can see this project.</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

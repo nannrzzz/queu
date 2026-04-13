@@ -21,6 +21,8 @@ function typeLabel(type: string): string {
     case 'prep_question': return 'added a question to';
     case 'prep_note': return 'added a note to';
     case 'prep_file': return 'uploaded a file to';
+    case 'workspace_invite': return 'invited you to';
+    case 'project_added': return 'added you to project';
     default: return 'updated';
   }
 }
