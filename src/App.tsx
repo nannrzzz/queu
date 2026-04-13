@@ -19,6 +19,7 @@ import { NotificationBell } from './components/NotificationBell';
 import { Onboarding } from './components/Onboarding';
 import { InvitedOnboarding } from './components/InvitedOnboarding';
 import { AuthGate } from './components/AuthGate';
+import { BetaGate } from './components/BetaGate';
 import { BrainDumpCapture } from './components/BrainDumpCapture';
 import { BrainDumpPage } from './components/BrainDumpPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -453,7 +454,11 @@ function AuthenticatedApp() {
 
   if (!isSignedIn) return <AuthGate />;
 
-  return <AppShell getGoogleToken={getGoogleToken} />;
+  return (
+    <BetaGate>
+      <AppShell getGoogleToken={getGoogleToken} />
+    </BetaGate>
+  );
 }
 
 export default function App() {
