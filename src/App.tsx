@@ -41,7 +41,10 @@ type Screen =
   | 'home' | 'friends' | 'tasks' | 'projects' | 'notes' | 'calendar'
   | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin' | 'weekly-digest';
 
-const ADMIN_USER_ID = 'user_3C5INNVjByhoPpuBYPqUnrbssxt';
+const ADMIN_USER_IDS = new Set([
+  'user_3BomSdEmKQKh8Z9ttCq6kcH5hIY', // Jared Nolan
+  // 'user_REPLACE_AFTER_ZACHARY_SIGNS_UP', // Zachary Arrington
+]);
 
 interface AppShellProps {
   getGoogleToken?: () => Promise<string | null>;
@@ -55,7 +58,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const { theme, setTheme } = useTheme();
   const { pendingCount } = useBrainDumpStore();
   const { user } = useUserStore();
-  const isAdmin = user.id === ADMIN_USER_ID;
+  const isAdmin = ADMIN_USER_IDS.has(user.id);
 
   const { workspaces, isLoaded: workspacesLoaded } = useWorkspaceStore();
   const { getMeeting } = useMeetingStore();

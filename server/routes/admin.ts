@@ -3,7 +3,11 @@ import { createClerkClient } from '@clerk/backend';
 
 export const adminRouter = Router();
 
-const ADMIN_USER_ID = 'user_3C5INNVjByhoPpuBYPqUnrbssxt';
+// Add Clerk user IDs here to grant admin access
+const ADMIN_USER_IDS = new Set([
+  'user_3BomSdEmKQKh8Z9ttCq6kcH5hIY', // Jared Nolan
+  // 'user_REPLACE_AFTER_ZACHARY_SIGNS_UP', // Zachary Arrington (zachary.arrington37@gmail.com)
+]);
 
 // ─── GET /api/admin/users ─────────────────────────────────────────────────────
 // Returns Clerk user list (name + email + id) for the admin panel.
@@ -11,7 +15,7 @@ const ADMIN_USER_ID = 'user_3C5INNVjByhoPpuBYPqUnrbssxt';
 
 adminRouter.get('/users', async (req: Request, res: Response) => {
   const requestingUserId = req.headers['x-user-id'] as string | undefined;
-  if (requestingUserId !== ADMIN_USER_ID) {
+  if (!requestingUserId || !ADMIN_USER_IDS.has(requestingUserId)) {
     res.status(403).json({ error: 'Forbidden' });
     return;
   }
