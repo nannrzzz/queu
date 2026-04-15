@@ -8,8 +8,7 @@ import { useUserStore } from "../store/useUserStore";
 import { useWorkspaceStore } from "../store/useWorkspaceStore";
 import { useFeature } from "../hooks/useFeature";
 import { supabase } from "../lib/supabase";
-import { emailApi } from "../lib/api";
-import { aiDebrief } from "../lib/api";
+import { emailApi, aiDebrief, zoom } from "../lib/api";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Badge } from "./ui/badge";
@@ -80,6 +79,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
   const [aiInput, setAIInput] = useState("");
   const [aiLoading, setAILoading] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [fetchingTranscript, setFetchingTranscript] = useState(false);
   const [newLoopText, setNewLoopText] = useState("");
   const [newActionText, setNewActionText] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
@@ -169,6 +169,21 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
     await saveDebrief(d);
     setShowTopicsModal(false);
     setTopicsInput([{ id: "t1", title: "", summary: "", outcome: "" }]);
+  }
+
+  async function handleFetchTranscript() {
+    if (!meeting?.zoomMeetingId) return;
+    setFetchingTranscript(true);
+    try {
+      const { transcript } = await zoom.getTranscript(meeting.zoomMeetingId, user.id);
+      setAIInput(transcript);
+      setShowAIModal(true);
+      toast.success("Transcript loaded — review and submit for AI debrief");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to fetch transcript");
+    } finally {
+      setFetchingTranscript(false);
+    }
   }
 
   async function handleAISubmit() {
@@ -451,7 +466,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
       {!debrief && (
         <Card className="p-6">
           <p className="text-sm text-muted-foreground mb-4">How would you like to add your debrief?</p>
-          <div className="grid grid-cols-3 gap-2 md:gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
             <button
               onClick={() => setShowNotesModal(true)}
               className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-muted/30 transition-colors text-center"
@@ -480,6 +495,21 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
               <span className="text-sm font-medium text-foreground/80">AI Debrief</span>
               <span className="text-xs text-muted-foreground/60">Paste notes or transcript</span>
             </button>
+            {meeting?.zoomMeetingId && (
+              <button
+                onClick={() => void handleFetchTranscript()}
+                disabled={fetchingTranscript}
+                className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-blue-50 hover:border-blue-200 transition-colors text-center disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {fetchingTranscript
+                  ? <Loader2 className="w-6 h-6 text-blue-500 animate-spin" />
+                  : <span className="text-2xl leading-none">📹</span>}
+                <span className="text-sm font-medium text-foreground/80">Zoom Transcript</span>
+                <span className="text-xs text-muted-foreground/60">
+                  {fetchingTranscript ? 'Fetching…' : 'Pull from recording'}
+                </span>
+              </button>
+            )}
           </div>
         </Card>
       )}

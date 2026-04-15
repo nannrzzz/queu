@@ -16,6 +16,60 @@ function getSupabase() {
   );
 }
 
+// ─── Token refresh helper ─────────────────────────────────────────────────────
+// Returns a valid access token for userId, refreshing if expired.
+async function getValidToken(userId: string): Promise<string | null> {
+  const supabase = getSupabase();
+  const { data } = await supabase
+    .from("user_integrations")
+    .select("access_token, refresh_token, expires_at")
+    .eq("user_id", userId)
+    .eq("provider", "zoom")
+    .single();
+
+  if (!data) return null;
+
+  const expiresAt = new Date(data.expires_at as string).getTime();
+  const isExpired = Date.now() >= expiresAt - 60_000; // 1 min buffer
+
+  if (!isExpired) return data.access_token as string;
+
+  // Refresh
+  const credentials = Buffer.from(`${getZoomClientId()}:${getZoomClientSecret()}`).toString("base64");
+  const tokenRes = await fetch("https://zoom.us/oauth/token", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${credentials}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: data.refresh_token as string,
+    }),
+  });
+
+  if (!tokenRes.ok) {
+    console.error("[zoom] Token refresh failed:", tokenRes.status);
+    return null;
+  }
+
+  const tokens = await tokenRes.json() as {
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+  };
+
+  const newExpiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
+  await supabase.from("user_integrations").update({
+    access_token: tokens.access_token,
+    refresh_token: tokens.refresh_token,
+    expires_at: newExpiresAt,
+    updated_at: new Date().toISOString(),
+  }).eq("user_id", userId).eq("provider", "zoom");
+
+  return tokens.access_token;
+}
+
 // GET /api/zoom/connect — redirects to Zoom OAuth consent
 router.get("/connect", (req: Request, res: Response) => {
   if (!getZoomClientId()) {
@@ -135,22 +189,84 @@ router.delete("/disconnect", async (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
-// GET /api/zoom/transcript/:meetingId — fetches transcript (stubbed until credentials available)
+// GET /api/zoom/transcript/:meetingId?userId=...
+// Fetches the cloud recording transcript for a Zoom meeting.
 router.get("/transcript/:meetingId", async (req: Request, res: Response) => {
-  if (!getZoomClientId()) {
-    res.status(503).json({
-      error: "Zoom not configured",
-      stub: true,
-      message: "Add ZOOM_CLIENT_ID and ZOOM_CLIENT_SECRET to .env.local to enable live transcript fetching.",
-    });
+  const { meetingId } = req.params;
+  const { userId } = req.query as { userId?: string };
+
+  if (!userId) { res.status(400).json({ error: "Missing userId" }); return; }
+  if (!getZoomClientId()) { res.status(503).json({ error: "Zoom not configured" }); return; }
+
+  const token = await getValidToken(userId);
+  if (!token) {
+    res.status(401).json({ error: "Zoom not connected or token expired. Please reconnect Zoom in Settings." });
     return;
   }
-  // TODO: implement live transcript fetch once credentials are available
-  // 1. Get user token from user_integrations (refresh if expired)
-  // 2. GET https://api.zoom.us/v2/meetings/{meetingId}/recordings
-  // 3. Find file with file_type === "TRANSCRIPT"
-  // 4. Download the VTT file, strip VTT formatting, return plain text
-  res.status(501).json({ error: "Not yet implemented — waiting on Zoom credentials" });
+
+  try {
+    // 1. Fetch recording list for the meeting
+    const recRes = await fetch(`https://api.zoom.us/v2/meetings/${encodeURIComponent(meetingId)}/recordings`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    if (recRes.status === 404) {
+      res.status(404).json({ error: "No recording found for this meeting. Cloud recordings must be enabled in Zoom." });
+      return;
+    }
+    if (!recRes.ok) {
+      const body = await recRes.json().catch(() => ({})) as Record<string, unknown>;
+      res.status(recRes.status).json({ error: body.message ?? "Failed to fetch recordings" });
+      return;
+    }
+
+    const recordings = await recRes.json() as {
+      recording_files?: Array<{
+        file_type: string;
+        download_url: string;
+        status: string;
+      }>;
+    };
+
+    // 2. Find the transcript file (VTT)
+    const transcriptFile = recordings.recording_files?.find(
+      (f) => f.file_type === "TRANSCRIPT" && f.status === "completed"
+    );
+
+    if (!transcriptFile) {
+      res.status(404).json({ error: "No transcript found. Make sure cloud transcription is enabled in your Zoom account settings." });
+      return;
+    }
+
+    // 3. Download the VTT file
+    const vttRes = await fetch(`${transcriptFile.download_url}?access_token=${token}`);
+    if (!vttRes.ok) {
+      res.status(502).json({ error: "Failed to download transcript file" });
+      return;
+    }
+
+    const vtt = await vttRes.text();
+
+    // 4. Strip VTT formatting — keep only spoken lines
+    const lines = vtt.split("\n");
+    const spoken: string[] = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (
+        !trimmed ||
+        trimmed === "WEBVTT" ||
+        /^\d{2}:\d{2}/.test(trimmed) ||   // timestamp line
+        /^\d+$/.test(trimmed)              // cue number
+      ) continue;
+      spoken.push(trimmed);
+    }
+
+    const transcript = spoken.join(" ").replace(/\s+/g, " ").trim();
+    res.json({ transcript, meetingId });
+  } catch (err) {
+    console.error("[zoom/transcript]", err);
+    res.status(500).json({ error: "Internal error fetching transcript" });
+  }
 });
 
 export default router;

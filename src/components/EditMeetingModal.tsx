@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, AlignLeft, Repeat, Pencil } from 'lucide-react';
+import { Calendar, Clock, AlignLeft, Repeat, Pencil, Video } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -46,6 +46,7 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
   const [description, setDescription] = useState('');
   const [recurrence, setRecurrence] = useState('none');
   const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
+  const [zoomMeetingId, setZoomMeetingId] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Pre-fill from existing meeting when modal opens
@@ -56,6 +57,7 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
     setDurationMinutes(meeting.durationMinutes ?? 60);
     setRecurrence(meeting.recurrence ?? 'none');
     setRecurrenceEndDate(meeting.recurrenceEndDate ?? '');
+    setZoomMeetingId(meeting.zoomMeetingId ?? '');
 
     // Parse date + time from rawStart (reliable) or fallback to display strings
     if (meeting.rawStart) {
@@ -96,6 +98,7 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
           recurrence: recurrence !== 'none' ? recurrence : 'none',
           recurrenceEndDate: recurrenceEndDate || undefined,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          zoomMeetingId: zoomMeetingId.trim() || undefined,
         }),
       });
 
@@ -135,6 +138,7 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
         recurrence: recurrence !== 'none' ? recurrence : undefined,
         recurrenceEndDate: recurrenceEndDate || undefined,
         isPast: new Date(rawStart) < new Date(),
+        zoomMeetingId: zoomMeetingId.trim() || undefined,
       }, user.id);
 
       toast.success('Meeting updated');
@@ -232,6 +236,24 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
                 />
               </div>
             )}
+          </div>
+
+          {/* Zoom Meeting ID */}
+          <div>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+              <Video className="w-3.5 h-3.5" />Zoom Meeting ID
+              <span className="text-xs text-muted-foreground ml-1">(optional — for transcript fetch)</span>
+            </label>
+            <Input
+              placeholder="e.g. 123 456 7890 or paste join URL"
+              value={zoomMeetingId}
+              onChange={(e) => {
+                // Accept full join URL or bare ID — extract numeric ID if URL pasted
+                const val = e.target.value.trim();
+                const match = val.match(/\/j\/([0-9]+)/);
+                setZoomMeetingId(match ? match[1] : val);
+              }}
+            />
           </div>
 
           {/* Description */}

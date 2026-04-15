@@ -350,6 +350,27 @@ function IntegrationsTab() {
       .finally(() => setLoadingStatus(false));
   }, [user.id]);
 
+  // Handle ?zoom=connected / ?zoom=error redirect from OAuth callback
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const zoomParam = params.get('zoom');
+    if (!zoomParam) return;
+    if (zoomParam === 'connected') {
+      toast.success('Zoom connected successfully!');
+      // Refresh status immediately
+      zoom.getStatus(user.id)
+        .then((status) => setZoomStatus(status))
+        .catch(() => {});
+    } else if (zoomParam === 'error') {
+      toast.error('Zoom connection failed. Please try again.');
+    }
+    // Clean param from URL
+    params.delete('zoom');
+    const newUrl = [window.location.pathname, params.toString()].filter(Boolean).join('?');
+    window.history.replaceState({}, '', newUrl);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function handleConnect() {
     const url = zoom.getConnectUrl(user.id);
     try {

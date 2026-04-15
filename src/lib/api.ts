@@ -145,6 +145,12 @@ export const zoom = {
   },
   getConnectUrl: (userId: string) =>
     `/api/zoom/connect?state=${encodeURIComponent(userId)}`,
+  getTranscript: async (meetingId: string, userId: string): Promise<{ transcript: string }> => {
+    const res = await fetch(`/api/zoom/transcript/${encodeURIComponent(meetingId)}?userId=${encodeURIComponent(userId)}`);
+    const data = await res.json() as { transcript?: string; error?: string };
+    if (!res.ok) throw new Error(data.error ?? `Failed to fetch transcript (${res.status})`);
+    return { transcript: data.transcript! };
+  },
 };
 
 // ─── Brain Dump ──────────────────────────────────────────────────────────────
