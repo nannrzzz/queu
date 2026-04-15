@@ -442,20 +442,20 @@ export function AdminPage() {
               {/* Manual invite */}
               <div>
                 <h3 className="text-sm font-semibold text-foreground mb-3">Send an Invite</h3>
-                <Card className="p-4">
+                <Card className="p-4 space-y-3">
+                  <Input
+                    placeholder="Email address"
+                    type="email"
+                    value={manualInviteEmail}
+                    onChange={(e) => setManualInviteEmail(e.target.value)}
+                    className="text-sm"
+                  />
                   <div className="flex gap-2">
-                    <Input
-                      placeholder="Email address"
-                      type="email"
-                      value={manualInviteEmail}
-                      onChange={(e) => setManualInviteEmail(e.target.value)}
-                      className="text-sm flex-1"
-                    />
                     <Input
                       placeholder="Name (optional)"
                       value={manualInviteName}
                       onChange={(e) => setManualInviteName(e.target.value)}
-                      className="text-sm"
+                      className="text-sm flex-1"
                     />
                     <Button
                       onClick={() => void sendInvite(manualInviteEmail, manualInviteName, 'manual')}
