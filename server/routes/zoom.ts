@@ -24,10 +24,12 @@ router.get("/connect", (req: Request, res: Response) => {
     });
     return;
   }
+  const { state } = req.query as { state?: string };
   const params = new URLSearchParams({
     response_type: "code",
     client_id: getZoomClientId()!,
     redirect_uri: getZoomRedirectUri(),
+    ...(state ? { state } : {}),
   });
   res.redirect(`https://zoom.us/oauth/authorize?${params.toString()}`);
 });

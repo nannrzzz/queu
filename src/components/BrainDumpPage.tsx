@@ -5,7 +5,6 @@ import {
 } from 'lucide-react';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { supabase } from '@/lib/supabase';
-import { supabase } from '@/lib/supabase';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
