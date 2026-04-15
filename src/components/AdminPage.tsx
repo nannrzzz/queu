@@ -445,17 +445,17 @@ export function AdminPage() {
                 <Card className="p-4">
                   <div className="flex gap-2">
                     <Input
-                      placeholder="Name"
-                      value={manualInviteName}
-                      onChange={(e) => setManualInviteName(e.target.value)}
-                      className="text-sm"
-                    />
-                    <Input
                       placeholder="Email address"
                       type="email"
                       value={manualInviteEmail}
                       onChange={(e) => setManualInviteEmail(e.target.value)}
                       className="text-sm flex-1"
+                    />
+                    <Input
+                      placeholder="Name (optional)"
+                      value={manualInviteName}
+                      onChange={(e) => setManualInviteName(e.target.value)}
+                      className="text-sm"
                     />
                     <Button
                       onClick={() => void sendInvite(manualInviteEmail, manualInviteName, 'manual')}
