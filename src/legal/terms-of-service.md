@@ -122,5 +122,5 @@ These Terms are governed by the laws of the State of Illinois, United States, wi
 
 If you have questions about these Terms, contact us at:
 
-**Email:** legal@queu.app
+**Email:** hello@queu.app
 **Website:** https://queu.app

@@ -103,7 +103,7 @@ You have the right to:
 - **Export** your data
 - **Disconnect** third-party integrations (Google, Zoom) at any time from Settings
 
-To exercise any of these rights, contact us at privacy@queu.app.
+To exercise any of these rights, contact us at hello@queu.app.
 
 ---
 
@@ -123,7 +123,7 @@ We may update this Privacy Policy from time to time. We will notify you of mater
 
 If you have questions about this Privacy Policy, contact us at:
 
-**Email:** privacy@queu.app
+**Email:** hello@queu.app
 **Website:** https://queu.app`;
 
 const TERMS_OF_SERVICE = `# Terms of Service
@@ -250,7 +250,7 @@ These Terms are governed by the laws of the State of Illinois, United States, wi
 
 If you have questions about these Terms, contact us at:
 
-**Email:** legal@queu.app
+**Email:** hello@queu.app
 **Website:** https://queu.app`;
 
 function renderMarkdown(text: string): string {
