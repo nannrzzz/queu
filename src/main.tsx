@@ -3,14 +3,22 @@ import { ClerkProvider } from '@clerk/clerk-react';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
 import App from './App.tsx';
+import { LegalPage } from './components/LegalPage.tsx';
 import './index.css';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+const path = window.location.pathname;
 
-// If no key is set, run in dev mode (no auth required)
 const root = createRoot(document.getElementById('root')!);
 
-if (PUBLISHABLE_KEY) {
+// Legal pages — render without auth or full app shell
+if (path === '/privacy' || path === '/terms') {
+  root.render(
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <LegalPage page={path === '/privacy' ? 'privacy' : 'terms'} />
+    </ThemeProvider>
+  );
+} else if (PUBLISHABLE_KEY) {
   root.render(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
