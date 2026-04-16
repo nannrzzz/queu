@@ -617,10 +617,12 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
   const { tasks } = useTaskStore();
 
   const loadProjects = async () => {
+    const realWsId = activeWorkspace?.id;
+    if (!realWsId) { setProjects([]); return; }
     const { data } = await supabase
       .from('projects')
       .select('id, name, color, description, status')
-      .eq('workspace_id', workspaceId)
+      .eq('workspace_id', realWsId)
       .order('created_at', { ascending: true });
     const allProjects = (data ?? []) as DbProject[];
 
@@ -632,7 +634,7 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
       const { data: memberRow } = await supabase
         .from('workspace_members')
         .select('id')
-        .eq('workspace_id', workspaceId)
+        .eq('workspace_id', realWsId)
         .eq('user_id', user.id)
         .maybeSingle();
 
@@ -655,11 +657,13 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
   };
 
   const loadRules = async () => {
+    const realWsId = activeWorkspace?.id;
+    if (!realWsId) { setRules([]); return; }
     const { data } = await supabase
       .from('meeting_rules')
       .select('id, name_pattern, project_id, projects(name)')
       .eq('user_id', user.id)
-      .eq('workspace_id', workspaceId)
+      .eq('workspace_id', realWsId)
       .order('created_at', { ascending: true });
 
     if (!data) return;

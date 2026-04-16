@@ -55,6 +55,10 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+  const wsId = useWorkspaceStore((s) => {
+    const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
+    return ws?.id ?? '';
+  });
   const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
 
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
@@ -113,7 +117,6 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   // Load workspace members, categories, and projects
   useEffect(() => {
     async function load() {
-      const wsId = activeWorkspace?.id ?? 'default';
       const [membersRes, categoriesRes, projectsRes] = await Promise.all([
         supabase
           .from('workspace_members')
@@ -135,8 +138,9 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
       if (!categoriesRes.error) setCategories((categoriesRes.data ?? []) as Category[]);
       if (!projectsRes.error) setProjects((projectsRes.data ?? []) as {id: string, name: string}[]);
     }
+    if (!wsId) return;
     void load();
-  }, [activeWorkspace?.id]);
+  }, [wsId]);
 
   const selectedMember = members.find((m) => m.id === newTaskAssigneeId);
 

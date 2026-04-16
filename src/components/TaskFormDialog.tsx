@@ -28,11 +28,15 @@ interface TaskFormDialogProps {
 
 export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogProps) {
   const { user } = useUserStore();
-  const { currentWorkspace } = useWorkspaceStore();
   const { addTask } = useTaskStore();
   const { getUpcoming } = useMeetingStore();
+  // Subscribe directly to the store so wsId is reactive and re-triggers effects
+  const wsId = useWorkspaceStore((s) => {
+    const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
+    return ws?.id ?? '';
+  });
+  const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
-  const wsId = activeWorkspace?.id ?? 'default';
   const { loadColumns } = useKanbanColumnsStore();
 
   useEffect(() => {
@@ -73,11 +77,11 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
 
   // Load categories, projects, members on open
   useEffect(() => {
-    if (!open) return;
+    if (!open || !wsId) return;
     async function load() {
       const [catRes, projRes, memberRes] = await Promise.all([
         supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
-        supabase.from('projects').select('id, name').order('name'),
+        supabase.from('projects').select('id, name').eq('workspace_id', wsId).order('name'),
         supabase.from('workspace_members').select('id, name, avatar').eq('workspace_id', wsId).order('name'),
       ]);
       if (!catRes.error) setCategories((catRes.data ?? []) as Category[]);

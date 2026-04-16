@@ -108,8 +108,11 @@ const PREP_AI_EVENT = 'queu:prep-ai';
 function HeroAITools({ meetingId }: { meetingId: string }) {
   const { getMeeting, assignProject } = useMeetingStore();
   const { user } = useUserStore();
-  const { workspaces } = useWorkspaceStore();
   const meeting = getMeeting(meetingId);
+  const wsId = useWorkspaceStore((s) => {
+    const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
+    return ws?.id ?? '';
+  });
 
   const [projects, setProjects] = useState<Array<{ id: string; name: string; color: string }>>([]);
   const [showPicker, setShowPicker] = useState(false);
@@ -118,11 +121,11 @@ function HeroAITools({ meetingId }: { meetingId: string }) {
   const assignedProject = projects.find((p) => p.id === meeting?.projectId);
 
   useEffect(() => {
-    supabase.from('projects').select('id, name, color').order('name').then(({ data }) => {
+    if (!wsId) return;
+    supabase.from('projects').select('id, name, color').eq('workspace_id', wsId).order('name').then(({ data }) => {
       setProjects((data ?? []) as Array<{ id: string; name: string; color: string }>);
     });
-    void workspaces;
-  }, [workspaces]);
+  }, [wsId]);
 
   const fire = (action: 'agenda' | 'summary') =>
     window.dispatchEvent(new CustomEvent(PREP_AI_EVENT, { detail: action }));

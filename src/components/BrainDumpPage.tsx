@@ -22,6 +22,10 @@ export function BrainDumpPage() {
   const { sessions, isLoading, loadPending, updateItem, commitItem, deleteItem } = useBrainDumpStore();
   const { user } = useUserStore();
   const { workspaces, currentWorkspace } = useWorkspaceStore();
+  const wsId = useWorkspaceStore((s) => {
+    const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
+    return ws?.id ?? '';
+  });
   const [expandedTranscripts, setExpandedTranscripts] = useState<Set<string>>(new Set());
   const [committingIds, setCommittingIds] = useState<Set<string>>(new Set());
   const [committingAll, setCommittingAll] = useState(false);
@@ -241,7 +245,7 @@ export function BrainDumpPage() {
                           <BrainDumpItemCard
                             item={item}
                             workspaces={workspaces}
-                            defaultWorkspaceId={currentWorkspace()?.id ?? ''}
+                            defaultWorkspaceId={wsId}
                             isCommitting={committingIds.has(item.id)}
                             isEditing={editingId === item.id}
                             isSaved={savedIds.has(item.id)}
@@ -283,7 +287,7 @@ export function BrainDumpPage() {
                           <BrainDumpItemCard
                             item={item}
                             workspaces={workspaces}
-                            defaultWorkspaceId={currentWorkspace()?.id ?? ''}
+                            defaultWorkspaceId={wsId}
                             isCommitting={committingIds.has(item.id)}
                             isEditing={editingId === item.id}
                             isSaved={savedIds.has(item.id)}
@@ -311,7 +315,7 @@ export function BrainDumpPage() {
                       key={item.id}
                       item={item}
                       workspaces={workspaces}
-                      defaultWorkspaceId={currentWorkspace()?.id ?? ''}
+                      defaultWorkspaceId={wsId}
                       isCommitting={false}
                       isEditing={false}
                       isSaved
@@ -365,10 +369,10 @@ function BrainDumpItemCard({
   const upcomingMeetings = meetings.filter((m) => !m.isPast).slice(0, 8);
 
   useEffect(() => {
-    if (!isEditing) return;
-    supabase.from('categories').select('id, name, color').order('name')
+    if (!isEditing || !defaultWorkspaceId) return;
+    supabase.from('categories').select('id, name, color').eq('workspace_id', defaultWorkspaceId).order('name')
       .then(({ data }) => setCategories((data ?? []) as Category[]));
-  }, [isEditing]);
+  }, [isEditing, defaultWorkspaceId]);
 
   const priorityColors: Record<string, string> = {
     high: 'bg-red-500/10 text-red-400 border-red-500/20',

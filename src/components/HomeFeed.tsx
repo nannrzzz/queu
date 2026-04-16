@@ -105,6 +105,10 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+  const wsId = useWorkspaceStore((s) => {
+    const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
+    return ws?.id ?? '';
+  });
   const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
   const { confettiOnComplete, pinnedTaskIds, pinTask, unpinTask } = usePreferencesStore();
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
@@ -149,8 +153,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
   // Load categories and projects for the active workspace
   useEffect(() => {
+    if (!wsId) return;
     async function loadCategoriesAndProjects() {
-      const wsId = activeWorkspace?.id ?? 'default';
       const [catRes, projRes] = await Promise.all([
         supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
         supabase.from('projects').select('id, name').eq('workspace_id', wsId).order('name'),
@@ -159,7 +163,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       if (!projRes.error) setProjects((projRes.data ?? []) as {id: string, name: string}[]);
     }
     void loadCategoriesAndProjects();
-  }, [activeWorkspace?.id]);
+  }, [wsId]);
 
   const todayStr = new Date().toISOString().slice(0, 10);
   // For members (not admin/owner): only show meetings they attend, tasks assigned to them
