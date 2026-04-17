@@ -5,6 +5,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://queu-production.up.railway.app/api/:path*"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
     }
   ]
 }
