@@ -8,6 +8,7 @@ import {
   useSensor,
   useSensors,
   closestCorners,
+  useDroppable,
   type DragStartEvent,
   type DragEndEvent,
   type DragOverEvent,
@@ -262,6 +263,21 @@ function SortableKanbanCard(props: Parameters<typeof KanbanCardContent>[0]) {
 
 // ─── Droppable column ─────────────────────────────────────────────────────────
 
+/** Thin wrapper so the entire column area is a valid drop target */
+function DroppableColumnZone({ id, children, isOver }: { id: string; children: React.ReactNode; isOver: boolean }) {
+  const { setNodeRef } = useDroppable({ id });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`space-y-2 min-h-24 flex-1 p-2 rounded-b-lg border-2 border-dashed transition-colors ${
+        isOver ? 'bg-primary/5 border-primary/40' : ''
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
 function KanbanColumn({
   col,
   colIndex,
@@ -312,33 +328,31 @@ function KanbanColumn({
         </div>
       </div>
 
-      {/* Drop zone */}
+      {/* Drop zone — useDroppable on the column itself so empty columns accept drops */}
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <div
-          className={`space-y-2 min-h-24 flex-1 p-2 rounded-b-lg border-2 border-dashed transition-colors ${col.color} ${
-            isOver ? 'bg-primary/5 border-primary/40' : 'bg-muted/20'
-          }`}
-        >
-          {tasks.length === 0 && (
-            <p className="text-xs text-muted-foreground/40 text-center pt-4">Empty</p>
-          )}
-          {tasks.map((task) => (
-            <SortableKanbanCard
-              key={task.id}
-              task={task}
-              columnIndex={colIndex}
-              totalColumns={totalColumns}
-              columns={columns}
-              onStatusChange={onStatusChange}
-              onTaskClick={onTaskClick}
-              onDelete={onDeleteRequest}
-              onPriorityChange={onPriorityChange}
-              bulkMode={bulkMode}
-              selected={selectedIds.has(task.id)}
-              onToggleSelect={onToggleSelect}
-            />
-          ))}
-        </div>
+        <DroppableColumnZone id={col.id} isOver={isOver}>
+          <div className={`space-y-2 min-h-20 rounded-lg border-2 border-dashed p-1 transition-colors ${col.color} bg-muted/20`}>
+            {tasks.length === 0 && (
+              <p className="text-xs text-muted-foreground/40 text-center pt-4">Empty</p>
+            )}
+            {tasks.map((task) => (
+              <SortableKanbanCard
+                key={task.id}
+                task={task}
+                columnIndex={colIndex}
+                totalColumns={totalColumns}
+                columns={columns}
+                onStatusChange={onStatusChange}
+                onTaskClick={onTaskClick}
+                onDelete={onDeleteRequest}
+                onPriorityChange={onPriorityChange}
+                bulkMode={bulkMode}
+                selected={selectedIds.has(task.id)}
+                onToggleSelect={onToggleSelect}
+              />
+            ))}
+          </div>
+        </DroppableColumnZone>
       </SortableContext>
     </div>
   );
@@ -360,10 +374,15 @@ function BulkActionBar({
   onClear: () => void;
 }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5 bg-primary/10 border border-primary/20 rounded-lg mb-3 flex-wrap">
-      <span className="text-sm font-medium text-primary">{count} selected</span>
-      <div className="flex items-center gap-1.5 ml-auto flex-wrap">
-        <span className="text-xs text-muted-foreground flex items-center gap-1">
+    <div className="flex items-center gap-2 px-4 py-2.5 bg-primary/10 border border-primary/20 rounded-lg mb-3">
+      {/* Left: count */}
+      <span className="text-sm font-medium text-primary whitespace-nowrap w-24 flex-shrink-0">
+        {count} selected
+      </span>
+
+      {/* Center: move + delete actions */}
+      <div className="flex-1 flex items-center justify-center gap-1.5 flex-wrap">
+        <span className="text-xs text-muted-foreground flex items-center gap-1 mr-1">
           <MoveRight className="w-3.5 h-3.5" /> Move to:
         </span>
         {columns.map((col) => (
@@ -377,18 +396,20 @@ function BulkActionBar({
         ))}
         <button
           onClick={onDelete}
-          className="px-2.5 py-1 text-xs rounded-full bg-destructive/10 hover:bg-destructive/20 text-destructive border border-destructive/20 transition-colors ml-1"
+          className="px-2.5 py-1 text-xs rounded-full bg-destructive/10 hover:bg-destructive/20 text-destructive border border-destructive/20 transition-colors ml-2"
         >
           Delete
         </button>
-        <button
-          onClick={onClear}
-          className="p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors"
-          title="Clear selection"
-        >
-          <X className="w-4 h-4" />
-        </button>
       </div>
+
+      {/* Right: clear */}
+      <button
+        onClick={onClear}
+        className="p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors flex-shrink-0 w-24 flex justify-end"
+        title="Clear selection"
+      >
+        <X className="w-4 h-4" />
+      </button>
     </div>
   );
 }
@@ -485,12 +506,11 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
   const handleDragOver = (event: DragOverEvent) => {
     const { over } = event;
     if (!over) { setOverColumnId(null); return; }
-    // over.id is either a column id or a task id
-    const col = columns.find((c) => c.id === over.id);
+    // over.id is either a droppable column id or a sortable task id
+    const col = columns.find((c) => c.id === (over.id as string));
     if (col) {
       setOverColumnId(col.id);
     } else {
-      // over a task — find its column
       setOverColumnId(findColumnForTask(over.id as string));
     }
   };
@@ -502,13 +522,15 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
     if (!over) return;
 
     const taskId = active.id as string;
-    // Determine target column
-    const overCol = columns.find((c) => c.id === over.id);
+    const overId = over.id as string;
+
+    // Resolve target column: over.id is either a column id or a task id
+    const overCol = columns.find((c) => c.id === overId);
     let targetStatus: Task['status'];
     if (overCol) {
       targetStatus = overCol.id;
     } else {
-      const overTask = tasks.find((t) => t.id === over.id);
+      const overTask = tasks.find((t) => t.id === overId);
       if (!overTask) return;
       targetStatus = overTask.status;
     }
