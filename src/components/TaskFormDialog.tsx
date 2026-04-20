@@ -77,7 +77,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
 
   // Load categories, projects, members on open
   useEffect(() => {
-    if (!open || !wsId) return;
+    if (!open || !wsId || wsId === 'default') return;
     async function load() {
       const [catRes, projRes, memberRes] = await Promise.all([
         supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),

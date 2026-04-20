@@ -602,39 +602,53 @@ interface ProjectsViewProps {
 }
 
 export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
-  const { currentWorkspace } = useWorkspaceStore();
+  // Reactive selector — re-renders when workspace changes or store loads
+  const wsId = useWorkspaceStore((s) => {
+    const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
+    return ws?.id ?? '';
+  });
   const { user } = useUserStore();
-  const activeWorkspace = currentWorkspace();
-  const workspaceId = activeWorkspace?.id ?? 'default';
-  const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
+  const { canSeeAll } = useWorkspaceVisibility(wsId || undefined);
 
   const [projects, setProjects] = useState<DbProject[]>([]);
   const [rules, setRules] = useState<MeetingRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [confirmDeleteRuleId, setConfirmDeleteRuleId] = useState<string | null>(null);
 
+  // Derive display name for header
+  const workspaceName = useWorkspaceStore((s) => {
+    const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
+    return ws?.name ?? 'Workspace';
+  });
+
   const { meetings } = useMeetingStore();
   const { tasks } = useTaskStore();
 
   const loadProjects = async () => {
-    const realWsId = activeWorkspace?.id;
-    if (!realWsId) { setProjects([]); return; }
+    if (!wsId) { setProjects([]); return; }
     const { data } = await supabase
       .from('projects')
       .select('id, name, color, description, status')
-      .eq('workspace_id', realWsId)
+      .eq('workspace_id', wsId)
       .order('created_at', { ascending: true });
     const allProjects = (data ?? []) as DbProject[];
 
-    // Members only see projects they are explicitly added to via project_members
-    if (canSeeAll) {
+    // Check ownership directly against DB — don't rely on async role hook timing
+    const { data: wsRow } = await supabase
+      .from('workspaces')
+      .select('owner_id')
+      .eq('id', wsId)
+      .maybeSingle();
+    const isOwner = (wsRow as { owner_id: string } | null)?.owner_id === user.id;
+
+    if (isOwner || canSeeAll) {
       setProjects(allProjects);
     } else {
-      // Get the workspace_member row for this user
+      // Members only see projects they are explicitly added to via project_members
       const { data: memberRow } = await supabase
         .from('workspace_members')
         .select('id')
-        .eq('workspace_id', realWsId)
+        .eq('workspace_id', wsId)
         .eq('user_id', user.id)
         .maybeSingle();
 
@@ -657,13 +671,12 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
   };
 
   const loadRules = async () => {
-    const realWsId = activeWorkspace?.id;
-    if (!realWsId) { setRules([]); return; }
+    if (!wsId) { setRules([]); return; }
     const { data } = await supabase
       .from('meeting_rules')
       .select('id, name_pattern, project_id, projects(name)')
       .eq('user_id', user.id)
-      .eq('workspace_id', realWsId)
+      .eq('workspace_id', wsId)
       .order('created_at', { ascending: true });
 
     if (!data) return;
@@ -686,7 +699,7 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
     }
     void load();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId]);
+  }, [wsId]);
 
   const handleDeleteRule = async (id: string) => {
     const { error } = await supabase.from('meeting_rules').delete().eq('id', id);
@@ -709,7 +722,7 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Projects</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            {activeWorkspace?.name ?? 'Workspace'} · {projects.length} project{projects.length !== 1 ? 's' : ''}
+            {workspaceName} · {projects.length} project{projects.length !== 1 ? 's' : ''}
           </p>
         </div>
         <Button
@@ -723,7 +736,7 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
 
       <QuickAssignWidget
         projects={projects}
-        workspaceId={workspaceId}
+        workspaceId={wsId}
         onRuleCreated={loadRules}
       />
 
