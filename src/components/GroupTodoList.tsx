@@ -329,9 +329,9 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
         </div>
       </div>
 
-      {/* Kanban view */}
+      {/* Kanban view — full width on desktop, small padding on mobile */}
       {viewMode === 'kanban' && (
-        <div className="px-4 py-4">
+        <div className="px-2 py-4 md:px-6 md:py-5">
           {workspaceTasks.length === 0 ? (
             <p className="text-muted-foreground/60 text-sm text-center py-10">No tasks yet - tap + to add one.</p>
           ) : (

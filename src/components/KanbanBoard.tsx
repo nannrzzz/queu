@@ -1,9 +1,33 @@
-import { useState, useEffect } from 'react';
-import { Clock, AlertCircle, ChevronLeft, ChevronRight, User, Plus, Trash2, FolderOpen } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  closestCorners,
+  type DragStartEvent,
+  type DragEndEvent,
+  type DragOverEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+  useSortable,
+  sortableKeyboardCoordinates,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
+  Clock, AlertCircle, ChevronLeft, ChevronRight, User,
+  Plus, Trash2, FolderOpen, CheckSquare, Square, X, MoveRight,
+} from 'lucide-react';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Button } from './ui/button';
 import { TaskFormDialog } from './TaskFormDialog';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { KANBAN_COLUMNS, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
@@ -13,6 +37,8 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import type { Task } from '@/store/types';
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+
 interface KanbanBoardProps {
   tasks: Task[];
   onStatusChange: (taskId: string, newStatus: Task['status']) => void;
@@ -20,9 +46,10 @@ interface KanbanBoardProps {
   projects?: { id: string; name: string }[];
 }
 
-// Map a KanbanColumn to the shape KanbanCard expects.
-// We can't interpolate arbitrary Tailwind classes at runtime (purging), so we
-// use a fixed border/header color palette keyed on the stored bg- class.
+type DisplayColumn = { id: Task['status']; label: string; color: string; headerColor: string };
+
+// ─── Color map ────────────────────────────────────────────────────────────────
+
 const COLOR_MAP: Record<string, { border: string; header: string }> = {
   'bg-gray-400':   { border: 'border-gray-400/40',   header: 'bg-gray-500/10 text-gray-400' },
   'bg-blue-400':   { border: 'border-blue-400/40',   header: 'bg-blue-500/10 text-blue-400' },
@@ -36,7 +63,7 @@ const COLOR_MAP: Record<string, { border: string; header: string }> = {
   'bg-teal-400':   { border: 'border-teal-400/40',   header: 'bg-teal-500/10 text-teal-400' },
 };
 
-function toDisplayColumn(col: KanbanColumn) {
+function toDisplayColumn(col: KanbanColumn): DisplayColumn {
   const colors = COLOR_MAP[col.color] ?? { border: 'border-border', header: 'bg-muted text-muted-foreground' };
   return {
     id: col.status_key as Task['status'],
@@ -46,9 +73,9 @@ function toDisplayColumn(col: KanbanColumn) {
   };
 }
 
-type DisplayColumn = { id: Task['status']; label: string; color: string; headerColor: string };
+// ─── Card content (shared between sortable + drag overlay) ───────────────────
 
-function KanbanCard({
+function KanbanCardContent({
   task,
   columnIndex,
   totalColumns,
@@ -56,6 +83,12 @@ function KanbanCard({
   onStatusChange,
   onTaskClick,
   onDelete,
+  onPriorityChange,
+  // Bulk select
+  bulkMode,
+  selected,
+  onToggleSelect,
+  isDragging = false,
 }: {
   task: Task;
   columnIndex: number;
@@ -65,6 +98,10 @@ function KanbanCard({
   onTaskClick?: (task: Task) => void;
   onDelete: (task: Task) => void;
   onPriorityChange: (taskId: string, priority: Task['priority']) => void;
+  bulkMode: boolean;
+  selected: boolean;
+  onToggleSelect: (id: string) => void;
+  isDragging?: boolean;
 }) {
   const displayDate = isoToDisplayLabel(task.dueDate);
   const overdue = isOverdue(task.dueDate);
@@ -81,37 +118,49 @@ function KanbanCard({
     onStatusChange(task.id, columns[columnIndex + 1].id);
   };
 
-  const handleDelete = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onDelete(task);
-  };
-
   const cyclePriority = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const next: Task['priority'] = task.priority === 'low' ? 'medium' : task.priority === 'medium' ? 'high' : 'low';
+    const next: Task['priority'] =
+      task.priority === 'low' ? 'medium' : task.priority === 'medium' ? 'high' : 'low';
     onPriorityChange(task.id, next);
   };
 
-  const priorityDot = {
-    high: 'bg-red-400',
-    medium: 'bg-yellow-400',
-    low: 'bg-green-400',
-  }[task.priority];
-
+  const priorityDot = { high: 'bg-red-400', medium: 'bg-yellow-400', low: 'bg-green-400' }[task.priority];
   const priorityLabel = { high: 'High', medium: 'Medium', low: 'Low' }[task.priority];
+
+  const handleCardClick = () => {
+    if (bulkMode) {
+      onToggleSelect(task.id);
+    } else {
+      onTaskClick?.(task);
+    }
+  };
 
   return (
     <Card
-      className="p-3 bg-card shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
-      onClick={() => onTaskClick?.(task)}
+      className={`p-3 bg-card shadow-sm transition-all cursor-pointer group ${
+        isDragging ? 'opacity-50 rotate-1 shadow-xl' : 'hover:shadow-md'
+      } ${selected ? 'ring-2 ring-primary' : ''}`}
+      onClick={handleCardClick}
     >
-      {/* Priority dot (clickable to cycle) + title */}
       <div className="flex items-start gap-2 mb-2">
-        <button
-          onClick={cyclePriority}
-          title={`Priority: ${priorityLabel} — click to change`}
-          className={`w-2.5 h-2.5 ${priorityDot} rounded-full flex-shrink-0 mt-1.5 hover:opacity-70 transition-opacity cursor-pointer`}
-        />
+        {/* Bulk checkbox or priority dot */}
+        {bulkMode ? (
+          <button
+            onClick={(e) => { e.stopPropagation(); onToggleSelect(task.id); }}
+            className="mt-0.5 flex-shrink-0 text-primary"
+          >
+            {selected
+              ? <CheckSquare className="w-4 h-4" />
+              : <Square className="w-4 h-4 text-muted-foreground/40" />}
+          </button>
+        ) : (
+          <button
+            onClick={cyclePriority}
+            title={`Priority: ${priorityLabel} — click to change`}
+            className={`w-2.5 h-2.5 ${priorityDot} rounded-full flex-shrink-0 mt-1.5 hover:opacity-70 transition-opacity`}
+          />
+        )}
         <p className={`text-sm font-medium leading-snug flex-1 ${
           task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'
         }`}>
@@ -119,7 +168,6 @@ function KanbanCard({
         </p>
       </div>
 
-      {/* Project tag */}
       {task.project && (
         <div className="flex items-center gap-1 mb-1.5">
           <FolderOpen className="w-3 h-3 text-primary/60" />
@@ -127,12 +175,10 @@ function KanbanCard({
         </div>
       )}
 
-      {/* Category */}
       {task.category && (
         <Badge variant="outline" className="text-xs mb-2">{task.category}</Badge>
       )}
 
-      {/* Due date */}
       {task.dueDate && task.dueDate !== 'No due date' && displayDate !== 'No due date' && (
         <div className={`flex items-center gap-1 text-xs mb-2 ${
           overdue && task.status !== 'completed' ? 'text-red-500' : 'text-muted-foreground/60'
@@ -144,7 +190,6 @@ function KanbanCard({
         </div>
       )}
 
-      {/* Assignee + controls */}
       <div className="flex items-center justify-between mt-2">
         <div className="flex items-center gap-1">
           {task.assignee ? (
@@ -160,41 +205,197 @@ function KanbanCard({
           )}
         </div>
 
-        {/* Controls — visible on hover */}
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-          {columnIndex > 0 && (
+        {/* Arrow controls + delete — hide in bulk mode */}
+        {!bulkMode && (
+          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+            {columnIndex > 0 && (
+              <button
+                onClick={movePrev}
+                className="p-0.5 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80"
+                title={`Move to ${columns[columnIndex - 1].label}`}
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {columnIndex < totalColumns - 1 && (
+              <button
+                onClick={moveNext}
+                className="p-0.5 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80"
+                title={`Move to ${columns[columnIndex + 1].label}`}
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
-              onClick={movePrev}
-              className="p-0.5 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80"
-              title={`Move to ${columns[columnIndex - 1].label}`}
+              onClick={(e) => { e.stopPropagation(); onDelete(task); }}
+              className="p-0.5 rounded hover:bg-destructive/10 text-muted-foreground/40 hover:text-destructive transition-colors"
+              title="Delete task"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <Trash2 className="w-3.5 h-3.5" />
             </button>
-          )}
-          {columnIndex < totalColumns - 1 && (
-            <button
-              onClick={moveNext}
-              className="p-0.5 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80"
-              title={`Move to ${columns[columnIndex + 1].label}`}
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <button
-            onClick={handleDelete}
-            className="p-0.5 rounded hover:bg-destructive/10 text-muted-foreground/40 hover:text-destructive transition-colors"
-            title="Delete task"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </Card>
   );
 }
 
+// ─── Sortable card wrapper ────────────────────────────────────────────────────
+
+function SortableKanbanCard(props: Parameters<typeof KanbanCardContent>[0]) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: props.task.id,
+    disabled: props.bulkMode, // disable drag when in bulk mode
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+      <KanbanCardContent {...props} isDragging={isDragging} />
+    </div>
+  );
+}
+
+// ─── Droppable column ─────────────────────────────────────────────────────────
+
+function KanbanColumn({
+  col,
+  colIndex,
+  totalColumns,
+  columns,
+  tasks,
+  onStatusChange,
+  onTaskClick,
+  onDeleteRequest,
+  onPriorityChange,
+  onAddTask,
+  bulkMode,
+  selectedIds,
+  onToggleSelect,
+  isOver,
+}: {
+  col: DisplayColumn;
+  colIndex: number;
+  totalColumns: number;
+  columns: DisplayColumn[];
+  tasks: Task[];
+  onStatusChange: (id: string, status: Task['status']) => void;
+  onTaskClick?: (task: Task) => void;
+  onDeleteRequest: (task: Task) => void;
+  onPriorityChange: (id: string, priority: Task['priority']) => void;
+  onAddTask: (status: Task['status']) => void;
+  bulkMode: boolean;
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+  isOver: boolean;
+}) {
+  return (
+    <div className="flex flex-col flex-1 min-w-[240px]">
+      {/* Header */}
+      <div className={`flex items-center justify-between px-3 py-2 rounded-t-lg mb-2 ${col.headerColor}`}>
+        <span className="text-xs font-semibold uppercase tracking-wide">{col.label}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-bold bg-black/10 dark:bg-white/10 px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
+            {tasks.length}
+          </span>
+          <button
+            onClick={() => onAddTask(col.id)}
+            className="w-4 h-4 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-black/10 transition-all"
+            title={`Add task to ${col.label}`}
+          >
+            <Plus className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+
+      {/* Drop zone */}
+      <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+        <div
+          className={`space-y-2 min-h-24 flex-1 p-2 rounded-b-lg border-2 border-dashed transition-colors ${col.color} ${
+            isOver ? 'bg-primary/5 border-primary/40' : 'bg-muted/20'
+          }`}
+        >
+          {tasks.length === 0 && (
+            <p className="text-xs text-muted-foreground/40 text-center pt-4">Empty</p>
+          )}
+          {tasks.map((task) => (
+            <SortableKanbanCard
+              key={task.id}
+              task={task}
+              columnIndex={colIndex}
+              totalColumns={totalColumns}
+              columns={columns}
+              onStatusChange={onStatusChange}
+              onTaskClick={onTaskClick}
+              onDelete={onDeleteRequest}
+              onPriorityChange={onPriorityChange}
+              bulkMode={bulkMode}
+              selected={selectedIds.has(task.id)}
+              onToggleSelect={onToggleSelect}
+            />
+          ))}
+        </div>
+      </SortableContext>
+    </div>
+  );
+}
+
+// ─── Bulk action bar ──────────────────────────────────────────────────────────
+
+function BulkActionBar({
+  count,
+  columns,
+  onMove,
+  onDelete,
+  onClear,
+}: {
+  count: number;
+  columns: DisplayColumn[];
+  onMove: (status: Task['status']) => void;
+  onDelete: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-2.5 bg-primary/10 border border-primary/20 rounded-lg mb-3 flex-wrap">
+      <span className="text-sm font-medium text-primary">{count} selected</span>
+      <div className="flex items-center gap-1.5 ml-auto flex-wrap">
+        <span className="text-xs text-muted-foreground flex items-center gap-1">
+          <MoveRight className="w-3.5 h-3.5" /> Move to:
+        </span>
+        {columns.map((col) => (
+          <button
+            key={col.id}
+            onClick={() => onMove(col.id)}
+            className="px-2.5 py-1 text-xs rounded-full bg-muted hover:bg-muted/70 border border-border transition-colors"
+          >
+            {col.label}
+          </button>
+        ))}
+        <button
+          onClick={onDelete}
+          className="px-2.5 py-1 text-xs rounded-full bg-destructive/10 hover:bg-destructive/20 text-destructive border border-destructive/20 transition-colors ml-1"
+        >
+          Delete
+        </button>
+        <button
+          onClick={onClear}
+          className="p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors"
+          title="Clear selection"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main KanbanBoard ─────────────────────────────────────────────────────────
+
 export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] }: KanbanBoardProps) {
-  // Use a selector so this re-renders if currentWorkspaceId changes
   const workspaceId = useWorkspaceStore((s) => {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId);
     return ws?.id ?? s.workspaces[0]?.id ?? '';
@@ -202,23 +403,29 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
   const { loadColumns } = useKanbanColumnsStore();
   const { deleteTask, updateTask } = useTaskStore();
   const { user } = useUserStore();
+
   const [addingStatus, setAddingStatus] = useState<Task['status'] | null>(null);
   const [filterProject, setFilterProject] = useState('__all__');
   const [confirmDelete, setConfirmDelete] = useState<Task | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+
+  // Bulk select state
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  // DnD state
+  const [activeTask, setActiveTask] = useState<Task | null>(null);
+  const [overColumnId, setOverColumnId] = useState<string | null>(null);
 
   useEffect(() => {
     if (workspaceId) void loadColumns(workspaceId);
   }, [workspaceId]);
 
-  // Reactive — re-renders whenever columns change in the store
   const rawColumns = useKanbanColumns(workspaceId);
-  // Fall back to static defaults only while the initial fetch is in-flight.
-  // Once the DB responds (even with 0 custom columns), trust the DB.
-  const columns = rawColumns.length > 0
+  const columns: DisplayColumn[] = rawColumns.length > 0
     ? rawColumns.map(toDisplayColumn)
     : KANBAN_COLUMNS;
 
-  // Derive project list from tasks if not passed in
   const projectOptions = projects.length > 0
     ? projects
     : Array.from(new Set(tasks.map((t) => t.project).filter(Boolean) as string[]))
@@ -226,8 +433,90 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
 
   const filteredTasks = filterProject === '__all__'
     ? tasks
-    : tasks.filter((t) => t.project === filterProject ||
-        projects.find((p) => p.id === filterProject)?.name === t.project);
+    : tasks.filter((t) =>
+        t.project === filterProject ||
+        projects.find((p) => p.id === filterProject)?.name === t.project
+      );
+
+  // ── Bulk helpers ──
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }, []);
+
+  const clearBulk = () => {
+    setSelectedIds(new Set());
+    setBulkMode(false);
+  };
+
+  const handleBulkMove = async (status: Task['status']) => {
+    await Promise.all(
+      [...selectedIds].map((id) => updateTask(id, { status }, user.id))
+    );
+    clearBulk();
+  };
+
+  const handleBulkDelete = async () => {
+    await Promise.all([...selectedIds].map((id) => deleteTask(id)));
+    clearBulk();
+    setConfirmBulkDelete(false);
+  };
+
+  // ── DnD sensors ──
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const findColumnForTask = (taskId: string): string | null => {
+    const task = tasks.find((t) => t.id === taskId);
+    return task?.status ?? null;
+  };
+
+  const handleDragStart = (event: DragStartEvent) => {
+    const task = tasks.find((t) => t.id === event.active.id);
+    setActiveTask(task ?? null);
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    const { over } = event;
+    if (!over) { setOverColumnId(null); return; }
+    // over.id is either a column id or a task id
+    const col = columns.find((c) => c.id === over.id);
+    if (col) {
+      setOverColumnId(col.id);
+    } else {
+      // over a task — find its column
+      setOverColumnId(findColumnForTask(over.id as string));
+    }
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveTask(null);
+    setOverColumnId(null);
+    if (!over) return;
+
+    const taskId = active.id as string;
+    // Determine target column
+    const overCol = columns.find((c) => c.id === over.id);
+    let targetStatus: Task['status'];
+    if (overCol) {
+      targetStatus = overCol.id;
+    } else {
+      const overTask = tasks.find((t) => t.id === over.id);
+      if (!overTask) return;
+      targetStatus = overTask.status;
+    }
+
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task || task.status === targetStatus) return;
+    onStatusChange(taskId, targetStatus);
+  };
 
   const handleDeleteConfirmed = async () => {
     if (!confirmDelete) return;
@@ -237,83 +526,133 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
 
   return (
     <>
-    {/* Project filter */}
-    {projectOptions.length > 0 && (
-      <div className="flex items-center gap-2 mb-3 px-1">
-        <span className="text-xs text-muted-foreground font-medium">Project:</span>
-        <Select value={filterProject} onValueChange={setFilterProject}>
-          <SelectTrigger className="h-7 text-xs w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">All Projects</SelectItem>
-            {projectOptions.map((p) => (
-              <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    )}
-
-    <div className="flex gap-3 md:gap-4 overflow-x-auto pb-4 min-h-64 snap-x snap-mandatory md:snap-none px-1">
-      {columns.map((col, colIndex) => {
-        const colTasks = filteredTasks.filter((t) => t.status === col.id);
-        return (
-          <div key={col.id} className="flex-shrink-0 w-72 md:w-64 snap-start">
-            {/* Column header */}
-            <div className={`flex items-center justify-between px-3 py-2 rounded-t-lg mb-2 ${col.headerColor}`}>
-              <span className="text-xs font-semibold uppercase tracking-wide">
-                {col.label}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold bg-black/10 dark:bg-white/10 px-1.5 py-0.5 rounded-full min-w-[20px] text-center">{colTasks.length}</span>
-                <button
-                  onClick={() => setAddingStatus(col.id as Task['status'])}
-                  className="w-4 h-4 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-black/10 transition-all"
-                  title={`Add task to ${col.label}`}
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-
-            {/* Cards */}
-            <div className={`space-y-2 min-h-20 p-2 rounded-b-lg border-2 border-dashed ${col.color} bg-muted/20`}>
-              {colTasks.length === 0 && (
-                <p className="text-xs text-muted-foreground/40 text-center pt-4">Empty</p>
-              )}
-              {colTasks.map((task) => (
-                <KanbanCard
-                  key={task.id}
-                  task={task}
-                  columnIndex={colIndex}
-                  totalColumns={columns.length}
-                  columns={columns}
-                  onStatusChange={onStatusChange}
-                  onTaskClick={onTaskClick}
-                  onDelete={(t) => setConfirmDelete(t)}
-                  onPriorityChange={(id, priority) => void updateTask(id, { priority }, user.id)}
-                />
-              ))}
-            </div>
+      {/* Toolbar row */}
+      <div className="flex items-center gap-3 mb-3 px-1 flex-wrap">
+        {projectOptions.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground font-medium">Project:</span>
+            <Select value={filterProject} onValueChange={setFilterProject}>
+              <SelectTrigger className="h-7 text-xs w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Projects</SelectItem>
+                {projectOptions.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        );
-      })}
-    </div>
-    <TaskFormDialog
-      open={addingStatus !== null}
-      onClose={() => setAddingStatus(null)}
-      defaultStatus={addingStatus ?? undefined}
-    />
-    <ConfirmDialog
-      open={confirmDelete !== null}
-      title="Delete task?"
-      description={confirmDelete ? `"${confirmDelete.title}" will be permanently deleted.` : ''}
-      confirmLabel="Delete"
-      destructive
-      onConfirm={() => void handleDeleteConfirmed()}
-      onCancel={() => setConfirmDelete(null)}
-    />
+        )}
+        <div className="ml-auto">
+          <Button
+            variant={bulkMode ? 'default' : 'outline'}
+            size="sm"
+            className="h-7 text-xs gap-1.5"
+            onClick={() => {
+              if (bulkMode) clearBulk();
+              else setBulkMode(true);
+            }}
+          >
+            <CheckSquare className="w-3.5 h-3.5" />
+            {bulkMode ? 'Cancel' : 'Select'}
+          </Button>
+        </div>
+      </div>
+
+      {/* Bulk action bar */}
+      {bulkMode && selectedIds.size > 0 && (
+        <BulkActionBar
+          count={selectedIds.size}
+          columns={columns}
+          onMove={handleBulkMove}
+          onDelete={() => setConfirmBulkDelete(true)}
+          onClear={clearBulk}
+        />
+      )}
+
+      {/* Board */}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCorners}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+      >
+        {/* Full-width: flex row, each column takes equal space */}
+        <div className="flex gap-3 overflow-x-auto pb-4 min-h-64 snap-x snap-mandatory md:snap-none px-1 md:gap-4">
+          {columns.map((col, colIndex) => {
+            const colTasks = filteredTasks.filter((t) => t.status === col.id);
+            return (
+              <KanbanColumn
+                key={col.id}
+                col={col}
+                colIndex={colIndex}
+                totalColumns={columns.length}
+                columns={columns}
+                tasks={colTasks}
+                onStatusChange={onStatusChange}
+                onTaskClick={onTaskClick}
+                onDeleteRequest={(t) => setConfirmDelete(t)}
+                onPriorityChange={(id, priority) => void updateTask(id, { priority }, user.id)}
+                onAddTask={(status) => setAddingStatus(status)}
+                bulkMode={bulkMode}
+                selectedIds={selectedIds}
+                onToggleSelect={toggleSelect}
+                isOver={overColumnId === col.id}
+              />
+            );
+          })}
+        </div>
+
+        {/* Drag overlay — renders the card being dragged */}
+        <DragOverlay>
+          {activeTask ? (
+            <div className="rotate-2 opacity-95">
+              <KanbanCardContent
+                task={activeTask}
+                columnIndex={columns.findIndex((c) => c.id === activeTask.status)}
+                totalColumns={columns.length}
+                columns={columns}
+                onStatusChange={() => {}}
+                onDelete={() => {}}
+                onPriorityChange={() => {}}
+                bulkMode={false}
+                selected={false}
+                onToggleSelect={() => {}}
+                isDragging={true}
+              />
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+
+      {/* Full-width wrapper for desktop: override px-4 in parent */}
+      <TaskFormDialog
+        open={addingStatus !== null}
+        onClose={() => setAddingStatus(null)}
+        defaultStatus={addingStatus ?? undefined}
+      />
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title="Delete task?"
+        description={confirmDelete ? `"${confirmDelete.title}" will be permanently deleted.` : ''}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void handleDeleteConfirmed()}
+        onCancel={() => setConfirmDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        title={`Delete ${selectedIds.size} task${selectedIds.size !== 1 ? 's' : ''}?`}
+        description="This cannot be undone."
+        confirmLabel="Delete All"
+        destructive
+        onConfirm={() => void handleBulkDelete()}
+        onCancel={() => setConfirmBulkDelete(false)}
+      />
     </>
   );
 }
