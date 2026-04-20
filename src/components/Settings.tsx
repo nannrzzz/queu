@@ -780,7 +780,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       <Tabs defaultValue="profile" className="space-y-4 md:space-y-6">
         {/* Scrollable tab strip on mobile */}
         <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <TabsList className="grid w-max md:w-full grid-cols-9 max-w-4xl min-w-full">
+        <TabsList className="grid w-max md:w-full grid-cols-10 max-w-4xl min-w-full">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           <TabsTrigger value="projects">Projects</TabsTrigger>
