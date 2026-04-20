@@ -14,6 +14,7 @@ import { meetingsRouter } from './routes/meetings.ts';
 import { workspaceRouter } from './routes/workspace.ts';
 import { adminRouter } from './routes/admin.ts';
 import { betaInviteRouter } from './routes/betaInvite.ts';
+import { taskRulesRouter } from './routes/taskRules.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
@@ -36,6 +37,7 @@ app.use('/api/meetings', meetingsRouter);
 app.use('/api/workspace', workspaceRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/beta-invite', betaInviteRouter);
+app.use('/api/task-rules', taskRulesRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({

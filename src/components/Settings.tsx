@@ -790,6 +790,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
           <TabsTrigger value="customize">Customize</TabsTrigger>
+          <TabsTrigger value="automations">Automations</TabsTrigger>
         </TabsList>
         </div>
 
@@ -958,6 +959,10 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         </TabsContent>
 
         {/* ─── Customize Tab ─────────────────────────────────────────────── */}
+        <TabsContent value="automations" className="space-y-6">
+          <AutomationsTab workspaceId={workspaceId} />
+        </TabsContent>
+
         <TabsContent value="customize" className="space-y-6">
           <CustomizeTab />
         </TabsContent>
@@ -1974,6 +1979,314 @@ function TemplatesTab() {
     </div>
   );
 }
+
+// ─── Automations Tab ─────────────────────────────────────────────────────────
+
+interface TaskTemplateForm {
+  id?: string;
+  title: string;
+  description: string;
+  priority: 'low' | 'medium' | 'high';
+  status_key: string;
+  assignee_member_id: string;
+  category_id: string;
+  due_offset_days: string;
+  due_time: string;
+}
+
+interface RuleForm {
+  id?: string;
+  name_pattern: string;
+  is_active: boolean;
+  templates: TaskTemplateForm[];
+}
+
+const emptyTemplate = (): TaskTemplateForm => ({
+  title: '', description: '', priority: 'medium', status_key: 'not-started',
+  assignee_member_id: '', category_id: '', due_offset_days: '', due_time: '',
+});
+
+const emptyRule = (): RuleForm => ({
+  name_pattern: '', is_active: true, templates: [emptyTemplate()],
+});
+
+function AutomationsTab({ workspaceId }: { workspaceId: string }) {
+  const { user } = useUserStore();
+  const [rules, setRules] = useState<RuleForm[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editingRule, setEditingRule] = useState<RuleForm | null>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
+  const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
+  const [categories, setCategories] = useState<{ id: string; name: string; color: string }[]>([]);
+
+  const load = async () => {
+    if (!workspaceId) return;
+    setLoading(true);
+    try {
+      const token = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      const [rulesRes, membersRes, catsRes] = await Promise.all([
+        fetch(`/api/task-rules?workspaceId=${workspaceId}&clerkToken=${encodeURIComponent(token)}`),
+        supabase.from('workspace_members').select('id, name').eq('workspace_id', workspaceId).eq('status', 'active').order('name'),
+        supabase.from('categories').select('id, name, color').eq('workspace_id', workspaceId).order('name'),
+      ]);
+      if (rulesRes.ok) {
+        const { rules: raw } = await rulesRes.json() as { rules: Array<{
+          id: string; name_pattern: string; is_active: boolean;
+          meeting_task_templates: Array<{
+            id: string; title: string; description: string | null;
+            priority: string; status_key: string;
+            assignee_member_id: string | null; category_id: string | null;
+            due_offset_days: number | null; due_time: string | null;
+          }>;
+        }> };
+        setRules(raw.map((r) => ({
+          id: r.id, name_pattern: r.name_pattern, is_active: r.is_active,
+          templates: r.meeting_task_templates.map((t) => ({
+            id: t.id, title: t.title, description: t.description ?? '',
+            priority: t.priority as 'low' | 'medium' | 'high', status_key: t.status_key,
+            assignee_member_id: t.assignee_member_id ?? '', category_id: t.category_id ?? '',
+            due_offset_days: t.due_offset_days !== null ? String(t.due_offset_days) : '',
+            due_time: t.due_time ?? '',
+          })),
+        })));
+      }
+      setMembers((membersRes.data ?? []) as { id: string; name: string }[]);
+      setCategories((catsRes.data ?? []) as { id: string; name: string; color: string }[]);
+    } catch (e) { console.error('[AutomationsTab]', e); }
+    setLoading(false);
+  };
+
+  useEffect(() => { void load(); }, [workspaceId]);
+
+  const openNew = () => { setEditingRule(emptyRule()); setEditingIndex(null); };
+  const openEdit = (rule: RuleForm, idx: number) => {
+    setEditingRule({ ...rule, templates: rule.templates.map(t => ({ ...t })) });
+    setEditingIndex(idx);
+  };
+  const closeEditor = () => { setEditingRule(null); setEditingIndex(null); };
+
+  const saveRule = async () => {
+    if (!editingRule || !editingRule.name_pattern.trim()) return;
+    setSaving(true);
+    try {
+      const token = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      const body = {
+        workspaceId, clerkToken: token,
+        name_pattern: editingRule.name_pattern.trim(),
+        is_active: editingRule.is_active,
+        templates: editingRule.templates.filter(t => t.title.trim()).map((t, i) => ({
+          title: t.title.trim(),
+          description: t.description.trim() || undefined,
+          priority: t.priority, status_key: t.status_key,
+          assignee_member_id: t.assignee_member_id || null,
+          category_id: t.category_id || null,
+          due_offset_days: t.due_offset_days !== '' ? Number(t.due_offset_days) : null,
+          due_time: t.due_time.trim() || null,
+          position: i,
+        })),
+      };
+      const url = editingRule.id ? `/api/task-rules/${editingRule.id}` : '/api/task-rules';
+      const method = editingRule.id ? 'PUT' : 'POST';
+      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) { const e = await res.json() as { error: string }; toast.error(e.error); return; }
+      toast.success(editingRule.id ? 'Rule updated' : 'Rule created');
+      closeEditor(); void load();
+    } catch (e) { toast.error('Failed to save rule'); console.error(e); }
+    setSaving(false);
+  };
+
+  const deleteRule = async (idx: number) => {
+    const rule = rules[idx];
+    if (!rule?.id) return;
+    const token = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+    const res = await fetch(`/api/task-rules/${rule.id}`, { method: 'DELETE', headers: { 'x-clerk-token': token } });
+    if (res.ok) { toast.success('Rule deleted'); void load(); }
+    else toast.error('Failed to delete rule');
+    setConfirmDeleteIdx(null);
+  };
+
+  const updateTemplate = (idx: number, patch: Partial<TaskTemplateForm>) => {
+    if (!editingRule) return;
+    setEditingRule({ ...editingRule, templates: editingRule.templates.map((t, i) => i === idx ? { ...t, ...patch } : t) });
+  };
+
+  if (loading) return <div className="flex items-center justify-center py-12"><div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>;
+
+  return (
+    <div className="space-y-6 max-w-2xl">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Automations</h2>
+          <p className="text-sm text-muted-foreground mt-0.5">When a meeting title matches a pattern, tasks are created automatically.</p>
+        </div>
+        <Button onClick={openNew} size="sm"><Plus className="w-4 h-4 mr-1" />New Rule</Button>
+      </div>
+
+      {rules.length === 0 && !editingRule && (
+        <Card className="p-10 text-center border-dashed">
+          <p className="text-sm text-muted-foreground/60 mb-3">No automation rules yet.</p>
+          <Button variant="outline" onClick={openNew}><Plus className="w-4 h-4 mr-2" />Create your first rule</Button>
+        </Card>
+      )}
+
+      {rules.map((rule, idx) => (
+        <Card key={rule.id ?? idx} className="p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-medium">Title contains</span>
+                <code className="px-2 py-0.5 bg-muted rounded text-xs font-mono">{rule.name_pattern}</code>
+                <Badge variant={rule.is_active ? 'default' : 'secondary'} className="text-[10px]">{rule.is_active ? 'Active' : 'Paused'}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Creates {rule.templates.length} task{rule.templates.length !== 1 ? 's' : ''}: {rule.templates.slice(0, 3).map(t => t.title).join(', ')}{rule.templates.length > 3 ? ` +${rule.templates.length - 3} more` : ''}
+              </p>
+            </div>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <Button variant="ghost" size="sm" onClick={() => openEdit(rule, idx)}><Edit className="w-3.5 h-3.5" /></Button>
+              <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteIdx(idx)} className="text-destructive hover:text-destructive"><Trash2 className="w-3.5 h-3.5" /></Button>
+            </div>
+          </div>
+        </Card>
+      ))}
+
+      <Dialog open={!!editingRule} onOpenChange={(o) => { if (!o) closeEditor(); }}>
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{editingRule?.id ? 'Edit Rule' : 'New Automation Rule'}</DialogTitle></DialogHeader>
+          {editingRule && (
+            <div className="space-y-5">
+              <div>
+                <label className="text-sm font-medium mb-1.5 block">When meeting title contains</label>
+                <Input placeholder="e.g. Weekly Sync, REPP, 1:1" value={editingRule.name_pattern}
+                  onChange={(e) => setEditingRule({ ...editingRule, name_pattern: e.target.value })} />
+                <p className="text-xs text-muted-foreground/60 mt-1">Case-insensitive substring match.</p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setEditingRule({ ...editingRule, is_active: !editingRule.is_active })}
+                  className={`relative w-9 h-5 rounded-full transition-colors ${editingRule.is_active ? 'bg-primary' : 'bg-muted'}`}
+                >
+                  <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${editingRule.is_active ? 'translate-x-4' : 'translate-x-0'}`} />
+                </button>
+                <span className="text-sm">{editingRule.is_active ? 'Active' : 'Paused'}</span>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-sm font-semibold">Tasks to create</label>
+                  <Button variant="outline" size="sm" onClick={() => setEditingRule({ ...editingRule, templates: [...editingRule.templates, emptyTemplate()] })}>
+                    <Plus className="w-3.5 h-3.5 mr-1" />Add task
+                  </Button>
+                </div>
+                <div className="space-y-3">
+                  {editingRule.templates.map((tmpl, ti) => (
+                    <Card key={ti} className="p-4 bg-muted/20 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-muted-foreground">Task {ti + 1}</span>
+                        {editingRule.templates.length > 1 && (
+                          <button onClick={() => setEditingRule({ ...editingRule, templates: editingRule.templates.filter((_, i) => i !== ti) })} className="text-muted-foreground/40 hover:text-destructive">
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div>
+                        <label className="text-xs font-medium mb-1 block">Title *</label>
+                        <Input placeholder="Task title" value={tmpl.title} onChange={(e) => updateTemplate(ti, { title: e.target.value })} className="h-8 text-sm" />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-xs font-medium mb-1 block">Priority</label>
+                          <Select value={tmpl.priority} onValueChange={(v: 'low'|'medium'|'high') => updateTemplate(ti, { priority: v })}>
+                            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="low">Low</SelectItem>
+                              <SelectItem value="medium">Medium</SelectItem>
+                              <SelectItem value="high">High</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium mb-1 block">Initial status</label>
+                          <Select value={tmpl.status_key} onValueChange={(v) => updateTemplate(ti, { status_key: v })}>
+                            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="backlog">Backlog</SelectItem>
+                              <SelectItem value="not-started">To Do</SelectItem>
+                              <SelectItem value="in-progress">In Progress</SelectItem>
+                              <SelectItem value="completed">Done</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-xs font-medium mb-1 block">Assign to</label>
+                          <Select value={tmpl.assignee_member_id || '_none'} onValueChange={(v) => updateTemplate(ti, { assignee_member_id: v === '_none' ? '' : v })}>
+                            <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Unassigned" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="_none">Unassigned</SelectItem>
+                              {members.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium mb-1 block">Category</label>
+                          <Select value={tmpl.category_id || '_none'} onValueChange={(v) => updateTemplate(ti, { category_id: v === '_none' ? '' : v })}>
+                            <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="None" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="_none">No category</SelectItem>
+                              {categories.map((c) => (
+                                <SelectItem key={c.id} value={c.id}>
+                                  <div className="flex items-center gap-1.5"><div className={`w-2.5 h-2.5 ${c.color} rounded-full`} />{c.name}</div>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-xs font-medium mb-1 block">Days before (−) / after (+) meeting</label>
+                          <Input type="number" placeholder="e.g. -1" value={tmpl.due_offset_days}
+                            onChange={(e) => updateTemplate(ti, { due_offset_days: e.target.value })} className="h-8 text-xs" />
+                          <p className="text-[10px] text-muted-foreground/50 mt-0.5">Leave blank for no due date</p>
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium mb-1 block">At time (optional)</label>
+                          <Input type="time" value={tmpl.due_time} onChange={(e) => updateTemplate(ti, { due_time: e.target.value })} className="h-8 text-xs" />
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <Button onClick={() => void saveRule()} disabled={!editingRule.name_pattern.trim() || saving} className="flex-1">
+                  {saving ? 'Saving…' : editingRule.id ? 'Save Changes' : 'Create Rule'}
+                </Button>
+                <Button variant="outline" onClick={closeEditor}>Cancel</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirmDeleteIdx !== null}
+        title="Delete rule?"
+        description="All task templates in this rule will be deleted."
+        confirmLabel="Delete" destructive
+        onConfirm={() => { if (confirmDeleteIdx !== null) void deleteRule(confirmDeleteIdx); }}
+        onCancel={() => setConfirmDeleteIdx(null)}
+      />
+    </div>
+  );
+}
+
 
 // ─── Shared color picker ──────────────────────────────────────────────────────
 

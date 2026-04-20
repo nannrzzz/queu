@@ -369,7 +369,19 @@ function AuthenticatedApp() {
         if (t) setSupabaseToken(t);
       });
     }, 50_000);
-    return () => clearInterval(interval);
+
+    // Expose a raw Clerk token globally so non-hook components (e.g. Automations tab)
+    // can authenticate API calls without prop-drilling.
+    void session.getToken().then((t) => {
+      if (t) (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = t;
+    });
+    const rawInterval = setInterval(() => {
+      void session.getToken().then((t) => {
+        if (t) (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = t;
+      });
+    }, 50_000);
+
+    return () => { clearInterval(interval); clearInterval(rawInterval); };
   }, [session, user]);
 
   // Accept meeting invite token from URL

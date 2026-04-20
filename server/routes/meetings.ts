@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { triggerTaskRules } from './taskRules.ts';
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from 'crypto';
 import { createClerkClient, verifyToken } from "@clerk/backend";
@@ -314,6 +315,15 @@ meetingsRouter.post("/create", async (
     res.status(500).json({ error: insertError.message });
     return;
   }
+
+  // Fire meeting → auto-task rules (non-blocking)
+  void triggerTaskRules({
+    userId,
+    workspaceId,
+    meetingId,
+    meetingTitle: title,
+    meetingRawStart: rawStart,
+  });
 
   // Try pushing to Google Calendar
   let googleEventId: string | null = null;
