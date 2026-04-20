@@ -7,11 +7,13 @@ import {
   KeyboardSensor,
   useSensor,
   useSensors,
-  closestCorners,
+  pointerWithin,
+  rectIntersection,
   useDroppable,
   type DragStartEvent,
   type DragEndEvent,
   type DragOverEvent,
+  type CollisionDetection,
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -48,6 +50,31 @@ interface KanbanBoardProps {
 }
 
 type DisplayColumn = { id: Task['status']; label: string; color: string; headerColor: string };
+
+// ─── Kanban collision detection ─────────────────────────────────────────────
+// Prefer column droppables (col:*) over sortable task items.
+// 1. Run pointerWithin — if a col: droppable is hit, use it immediately.
+// 2. Otherwise fall back to rectIntersection to find nearest droppable.
+// 3. If that nearest is a task UUID, walk up to find its column.
+const kanbanCollision: CollisionDetection = (args) => {
+  // First: check if pointer is directly within a column droppable
+  const pointerCollisions = pointerWithin(args);
+  const colHit = pointerCollisions.find((c) =>
+    (c.id as string).startsWith('col:')
+  );
+  if (colHit) return [colHit];
+
+  // Second: any pointer collision at all (task sortable)
+  if (pointerCollisions.length > 0) return pointerCollisions;
+
+  // Fallback: rect intersection (handles fast drags / touch)
+  const rectCollisions = rectIntersection(args);
+  const colRectHit = rectCollisions.find((c) =>
+    (c.id as string).startsWith('col:')
+  );
+  if (colRectHit) return [colRectHit];
+  return rectCollisions;
+};
 
 // ─── Color map ────────────────────────────────────────────────────────────────
 
@@ -520,19 +547,14 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
     const { active, over } = event;
     setActiveTask(null);
     setOverColumnId(null);
-
-    console.log('[dnd] dragEnd — active:', active.id, '| over:', over?.id ?? 'null');
-
-    if (!over) { console.log('[dnd] no over target — drop cancelled'); return; }
+    if (!over) return;
 
     const taskId = active.id as string;
     const targetStatus = resolveTargetStatus(over.id as string);
-    console.log('[dnd] resolved targetStatus:', targetStatus);
-    if (!targetStatus) { console.log('[dnd] could not resolve column — bailing'); return; }
+    if (!targetStatus) return;
 
     const task = tasks.find((t) => t.id === taskId);
-    console.log('[dnd] task current status:', task?.status, '| target:', targetStatus);
-    if (!task || task.status === targetStatus) { console.log('[dnd] same column or task not found — no-op'); return; }
+    if (!task || task.status === targetStatus) return;
     onStatusChange(taskId, targetStatus);
   };
 
@@ -592,7 +614,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
       {/* Board */}
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCorners}
+        collisionDetection={kanbanCollision}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
