@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X } from 'lucide-react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, Users } from 'lucide-react';
+import { colorOptions, colorProps } from './WorkspaceSwitcher';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -1354,76 +1355,240 @@ function BoardTab({ workspaceId, userId }: BoardTabProps) {
 
 // ─── Workspace Settings Tab ───────────────────────────────────────────────────
 
+// Map Tailwind bg-* classes → hex so we can inject CSS custom properties
+const tailwindToHex: Record<string, string> = {
+  'bg-sky-400':     '#38bdf8',
+  'bg-blue-500':    '#3b82f6',
+  'bg-blue-700':    '#1d4ed8',
+  'bg-violet-500':  '#8b5cf6',
+  'bg-purple-500':  '#a855f7',
+  'bg-indigo-500':  '#6366f1',
+  'bg-pink-500':    '#ec4899',
+  'bg-rose-500':    '#f43f5e',
+  'bg-red-500':     '#ef4444',
+  'bg-orange-500':  '#f97316',
+  'bg-amber-500':   '#f59e0b',
+  'bg-yellow-400':  '#facc15',
+  'bg-lime-500':    '#84cc16',
+  'bg-green-500':   '#22c55e',
+  'bg-emerald-500': '#10b981',
+  'bg-teal-500':    '#14b8a6',
+  'bg-cyan-500':    '#06b6d4',
+  'bg-slate-500':   '#64748b',
+  'bg-gray-500':    '#6b7280',
+  'bg-zinc-700':    '#3f3f46',
+};
+
+function colorToHex(color: string): string {
+  if (color.startsWith('#')) return color;
+  return tailwindToHex[color] ?? '#3b82f6';
+}
+
+/** Inject workspace accent color as --workspace-primary CSS var on :root */
+function applyWorkspaceAccent(color: string) {
+  const hex = colorToHex(color);
+  document.documentElement.style.setProperty('--workspace-primary', hex);
+}
+
 interface WorkspaceSettingsTabProps {
   workspaceId: string;
   workspaceName?: string;
 }
 
-function WorkspaceSettingsTab({ workspaceId, workspaceName }: WorkspaceSettingsTabProps) {
-  const { updateWorkspace, currentWorkspace } = useWorkspaceStore();
+function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
+  const { updateWorkspace, deleteWorkspace, currentWorkspace, workspaces } = useWorkspaceStore();
+  const { user } = useUserStore();
   const active = currentWorkspace();
+
   const [name, setName] = useState(active?.name ?? '');
+  const [type, setType] = useState<'work' | 'personal' | 'hobby' | 'other'>(active?.type ?? 'work');
+  const [color, setColor] = useState(active?.color ?? 'bg-blue-500');
+  const [eventLabel, setEventLabel] = useState(active?.eventLabel ?? '');
   const [description, setDescription] = useState(active?.description ?? '');
+  const [accentEnabled, setAccentEnabled] = useState(
+    () => localStorage.getItem('queu-accent-enabled') === 'true'
+  );
   const [saved, setSaved] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Re-sync when workspace switches
   useEffect(() => {
     setName(active?.name ?? '');
+    setType(active?.type ?? 'work');
+    setColor(active?.color ?? 'bg-blue-500');
+    setEventLabel(active?.eventLabel ?? '');
     setDescription(active?.description ?? '');
-  }, [active?.id, active?.name, active?.description]);
+  }, [active?.id]);
 
-  const handleSave = () => {
-    if (!name.trim() || !active?.id) return;
-    updateWorkspace(active.id, { name: name.trim(), description: description.trim() || undefined });
+  // Apply accent color when enabled and workspace changes
+  useEffect(() => {
+    if (accentEnabled && active?.color) {
+      applyWorkspaceAccent(active.color);
+    } else if (!accentEnabled) {
+      document.documentElement.style.removeProperty('--workspace-primary');
+    }
+  }, [accentEnabled, active?.color]);
+
+  const handleSave = async () => {
+    if (!name.trim() || !active?.id || !user.id) return;
+    await updateWorkspace(active.id, {
+      name: name.trim(),
+      type,
+      color,
+      eventLabel: type === 'other' && eventLabel.trim() ? eventLabel.trim() : undefined,
+      description: description.trim() || undefined,
+    }, user.id);
+    if (accentEnabled) applyWorkspaceAccent(color);
     setSaved(true);
     toast.success('Workspace updated');
     setTimeout(() => setSaved(false), 2000);
   };
 
+  const handleDelete = async () => {
+    if (!active?.id || !user.id || workspaces.length <= 1) return;
+    await deleteWorkspace(active.id, user.id);
+    toast.success('Workspace deleted');
+    setConfirmDelete(false);
+  };
+
+  const toggleAccent = (enabled: boolean) => {
+    setAccentEnabled(enabled);
+    localStorage.setItem('queu-accent-enabled', String(enabled));
+    if (enabled && active?.color) {
+      applyWorkspaceAccent(active.color);
+    } else {
+      document.documentElement.style.removeProperty('--workspace-primary');
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-lg">
-      <Card className="p-6">
-        <h3 className="font-medium text-foreground mb-4">
-          Workspace: {workspaceName ?? '—'}
-        </h3>
-        <div className="space-y-4">
-          <div>
-            <label className="text-sm font-medium mb-2 block">Workspace Name</label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground/60 mt-1">
-              To change type or color, use the workspace switcher in the top bar
-            </p>
-          </div>
-          <div>
-            <label className="text-sm font-medium mb-2 block">
-              Description
-              <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-purple-400 bg-purple-400/10 px-1.5 py-0.5 rounded">
-                ✦ AI context
-              </span>
-            </label>
-            <Textarea
-              placeholder="What is this workspace for? Goals, team, context… The AI will use this to give better answers."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={3}
-              className="resize-none"
-            />
-          </div>
-          <Button onClick={handleSave} disabled={!name.trim()}>
-            <Save className="w-4 h-4 mr-2" />
-            {saved ? 'Saved!' : 'Save Changes'}
-          </Button>
+      {/* ── Name, type, terminology ── */}
+      <Card className="p-6 space-y-4">
+        <h3 className="font-semibold text-foreground">Workspace Settings</h3>
+        <div>
+          <label className="text-sm font-medium mb-2 block">Name</label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Workspace name" />
         </div>
+        <div>
+          <label className="text-sm font-medium mb-2 block">Type</label>
+          <Select value={type} onValueChange={(v: typeof type) => setType(v)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="work"><div className="flex items-center gap-2"><Building className="w-4 h-4" />Work</div></SelectItem>
+              <SelectItem value="personal"><div className="flex items-center gap-2"><Home className="w-4 h-4" />Personal</div></SelectItem>
+              <SelectItem value="hobby"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Hobby / Club</div></SelectItem>
+              <SelectItem value="other"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Other</div></SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {type === 'other' && (
+          <div>
+            <label className="text-sm font-medium mb-1.5 block">What do you call your gatherings?</label>
+            <Input
+              placeholder="e.g., Session, Practice, Rehearsal…"
+              value={eventLabel}
+              onChange={(e) => setEventLabel(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground/60 mt-1">Used instead of "Meeting" throughout the app</p>
+          </div>
+        )}
+        <div>
+          <label className="text-sm font-medium mb-2 block">
+            Description
+            <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-purple-400 bg-purple-400/10 px-1.5 py-0.5 rounded">✦ AI context</span>
+          </label>
+          <Textarea
+            placeholder="What is this workspace for? Goals, team, context… The AI will use this to give better answers."
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={3}
+            className="resize-none"
+          />
+        </div>
+        <Button onClick={() => void handleSave()} disabled={!name.trim()}>
+          <Save className="w-4 h-4 mr-2" />{saved ? 'Saved!' : 'Save Changes'}
+        </Button>
       </Card>
 
-      <Card className="p-6">
-        <h3 className="font-medium text-foreground mb-4">Workspace ID</h3>
-        <p className="text-xs font-mono text-muted-foreground bg-muted/30 p-2 rounded">{workspaceId}</p>
-        <p className="text-xs text-muted-foreground/60 mt-2">Use this ID when filtering data in Supabase</p>
+      {/* ── Accent color ── */}
+      <Card className="p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-semibold text-foreground">Workspace Color</h3>
+            <p className="text-xs text-muted-foreground/70 mt-0.5">Used as the accent color across the app for this workspace</p>
+          </div>
+          {/* Accent toggle */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Apply as accent</span>
+            <button
+              onClick={() => toggleAccent(!accentEnabled)}
+              className={`relative w-9 h-5 rounded-full transition-colors ${
+                accentEnabled ? 'bg-primary' : 'bg-muted'
+              }`}
+            >
+              <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                accentEnabled ? 'translate-x-4' : 'translate-x-0'
+              }`} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {colorOptions.map((c) => (
+            <button
+              key={c.value}
+              className={`w-8 h-8 ${c.value} rounded-full border-2 transition-transform hover:scale-110 ${
+                color === c.value ? 'border-foreground scale-110 ring-2 ring-foreground/20' : 'border-transparent'
+              }`}
+              onClick={() => setColor(c.value)}
+              title={c.label}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <div
+            className={`w-8 h-8 rounded-full border border-border flex-shrink-0 ${colorProps(color).className}`}
+            style={colorProps(color).style}
+          />
+          <input
+            type="text"
+            placeholder="Custom hex e.g. #4f46e5"
+            className="flex-1 h-8 text-xs px-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
+            value={color.startsWith('#') ? color : ''}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === '' || /^#[0-9a-fA-F]{0,6}$/.test(v)) setColor(v || 'bg-blue-500');
+            }}
+          />
+        </div>
+        <p className="text-xs text-muted-foreground/50">
+          Click Save Changes above to apply the new color.
+        </p>
       </Card>
+
+      {/* ── Danger zone ── */}
+      {workspaces.length > 1 && (
+        <Card className="p-6 border-destructive/30">
+          <h3 className="font-semibold text-foreground mb-1">Delete Workspace</h3>
+          <p className="text-sm text-muted-foreground mb-4">
+            Permanently deletes <strong>{active?.name}</strong> and all its data. This cannot be undone.
+          </p>
+          <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
+            <Trash2 className="w-4 h-4 mr-2" />Delete Workspace
+          </Button>
+        </Card>
+      )}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`Delete "${active?.name ?? ''}"?`}
+        description="All workspace data will be permanently deleted. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void handleDelete()}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </div>
   );
 }

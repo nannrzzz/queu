@@ -1,5 +1,12 @@
 @custom-variant dark (&:is(.dark *));
 
+/* Workspace accent — set by JS when user enables workspace color theming.
+   Overrides --primary so Tailwind's bg-primary, text-primary, ring-primary
+   all pick up the active workspace color automatically. */
+:root:has([style*='--workspace-primary']) {
+  --primary: var(--workspace-primary);
+}
+
 :root {
   --font-size: 14px;
   --background: #ffffff;

@@ -60,8 +60,27 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const { user } = useUserStore();
   const isAdmin = ADMIN_USER_IDS.has(user.id);
 
-  const { workspaces, isLoaded: workspacesLoaded } = useWorkspaceStore();
+  const { workspaces, currentWorkspaceId, isLoaded: workspacesLoaded } = useWorkspaceStore();
   const { getMeeting } = useMeetingStore();
+
+  // Apply workspace accent color whenever the active workspace changes
+  useEffect(() => {
+    const accentEnabled = localStorage.getItem('queu-accent-enabled') === 'true';
+    if (!accentEnabled) return;
+    const ws = workspaces.find((w) => w.id === currentWorkspaceId);
+    if (!ws?.color) return;
+    const tailwindToHex: Record<string, string> = {
+      'bg-sky-400': '#38bdf8', 'bg-blue-500': '#3b82f6', 'bg-blue-700': '#1d4ed8',
+      'bg-violet-500': '#8b5cf6', 'bg-purple-500': '#a855f7', 'bg-indigo-500': '#6366f1',
+      'bg-pink-500': '#ec4899', 'bg-rose-500': '#f43f5e', 'bg-red-500': '#ef4444',
+      'bg-orange-500': '#f97316', 'bg-amber-500': '#f59e0b', 'bg-yellow-400': '#facc15',
+      'bg-lime-500': '#84cc16', 'bg-green-500': '#22c55e', 'bg-emerald-500': '#10b981',
+      'bg-teal-500': '#14b8a6', 'bg-cyan-500': '#06b6d4',
+      'bg-slate-500': '#64748b', 'bg-gray-500': '#6b7280', 'bg-zinc-700': '#3f3f46',
+    };
+    const hex = ws.color.startsWith('#') ? ws.color : (tailwindToHex[ws.color] ?? null);
+    if (hex) document.documentElement.style.setProperty('--workspace-primary', hex);
+  }, [currentWorkspaceId, workspaces]);
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
     useCalendarSync({ getGoogleToken });
