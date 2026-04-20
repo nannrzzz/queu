@@ -520,14 +520,19 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
     const { active, over } = event;
     setActiveTask(null);
     setOverColumnId(null);
-    if (!over) return;
+
+    console.log('[dnd] dragEnd — active:', active.id, '| over:', over?.id ?? 'null');
+
+    if (!over) { console.log('[dnd] no over target — drop cancelled'); return; }
 
     const taskId = active.id as string;
     const targetStatus = resolveTargetStatus(over.id as string);
-    if (!targetStatus) return;
+    console.log('[dnd] resolved targetStatus:', targetStatus);
+    if (!targetStatus) { console.log('[dnd] could not resolve column — bailing'); return; }
 
     const task = tasks.find((t) => t.id === taskId);
-    if (!task || task.status === targetStatus) return;
+    console.log('[dnd] task current status:', task?.status, '| target:', targetStatus);
+    if (!task || task.status === targetStatus) { console.log('[dnd] same column or task not found — no-op'); return; }
     onStatusChange(taskId, targetStatus);
   };
 
