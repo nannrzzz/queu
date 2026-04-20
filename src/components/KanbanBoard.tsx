@@ -263,14 +263,17 @@ function SortableKanbanCard(props: Parameters<typeof KanbanCardContent>[0]) {
 
 // ─── Droppable column ─────────────────────────────────────────────────────────
 
-/** Thin wrapper so the entire column area is a valid drop target */
-function DroppableColumnZone({ id, children, isOver }: { id: string; children: React.ReactNode; isOver: boolean }) {
-  const { setNodeRef } = useDroppable({ id });
+/** Thin wrapper so the entire column area is a valid drop target.
+ *  We prefix the droppable id with "col:" so it never collides with task UUIDs
+ *  inside the same DndContext. Resolved back to status_key in drag handlers.
+ */
+function DroppableColumnZone({ statusKey, children, isOver }: { statusKey: string; children: React.ReactNode; isOver: boolean }) {
+  const { setNodeRef } = useDroppable({ id: `col:${statusKey}` });
   return (
     <div
       ref={setNodeRef}
-      className={`space-y-2 min-h-24 flex-1 p-2 rounded-b-lg border-2 border-dashed transition-colors ${
-        isOver ? 'bg-primary/5 border-primary/40' : ''
+      className={`min-h-24 flex-1 transition-colors ${
+        isOver ? 'bg-primary/5' : ''
       }`}
     >
       {children}
@@ -330,7 +333,7 @@ function KanbanColumn({
 
       {/* Drop zone — useDroppable on the column itself so empty columns accept drops */}
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <DroppableColumnZone id={col.id} isOver={isOver}>
+        <DroppableColumnZone statusKey={col.id} isOver={isOver}>
           <div className={`space-y-2 min-h-20 rounded-lg border-2 border-dashed p-1 transition-colors ${col.color} bg-muted/20`}>
             {tasks.length === 0 && (
               <p className="text-xs text-muted-foreground/40 text-center pt-4">Empty</p>
@@ -493,9 +496,13 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  const findColumnForTask = (taskId: string): string | null => {
-    const task = tasks.find((t) => t.id === taskId);
-    return task?.status ?? null;
+  /** Resolve any over-id to a status_key string, or null if unresolvable. */
+  const resolveTargetStatus = (overId: string): Task['status'] | null => {
+    // Column droppable — prefixed with "col:"
+    if (overId.startsWith('col:')) return overId.slice(4) as Task['status'];
+    // Sortable task — find its current column
+    const overTask = tasks.find((t) => t.id === overId);
+    return overTask ? overTask.status : null;
   };
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -506,13 +513,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
   const handleDragOver = (event: DragOverEvent) => {
     const { over } = event;
     if (!over) { setOverColumnId(null); return; }
-    // over.id is either a droppable column id or a sortable task id
-    const col = columns.find((c) => c.id === (over.id as string));
-    if (col) {
-      setOverColumnId(col.id);
-    } else {
-      setOverColumnId(findColumnForTask(over.id as string));
-    }
+    setOverColumnId(resolveTargetStatus(over.id as string));
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -522,18 +523,8 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
     if (!over) return;
 
     const taskId = active.id as string;
-    const overId = over.id as string;
-
-    // Resolve target column: over.id is either a column id or a task id
-    const overCol = columns.find((c) => c.id === overId);
-    let targetStatus: Task['status'];
-    if (overCol) {
-      targetStatus = overCol.id;
-    } else {
-      const overTask = tasks.find((t) => t.id === overId);
-      if (!overTask) return;
-      targetStatus = overTask.status;
-    }
+    const targetStatus = resolveTargetStatus(over.id as string);
+    if (!targetStatus) return;
 
     const task = tasks.find((t) => t.id === taskId);
     if (!task || task.status === targetStatus) return;
