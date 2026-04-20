@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Plus, Building, Home, Users, Star } from 'lucide-react';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
+import { ColorWheelPicker } from './ui/color-wheel-picker';
 import { Button } from './ui/button';
 import {
   DropdownMenu,
@@ -136,32 +137,7 @@ function CreateWorkspaceDialog({ open, onOpenChange }: CreateDialogProps) {
           )}
           <div>
             <label className="text-sm font-medium mb-2 block">Color</label>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {colorOptions.map((c) => (
-                <button
-                  key={c.value}
-                  className={`w-7 h-7 ${c.value} rounded-full border-2 transition-transform hover:scale-110 ${
-                    color === c.value ? 'border-foreground scale-110 ring-2 ring-foreground/20' : 'border-transparent'
-                  }`}
-                  onClick={() => setColor(c.value)}
-                  title={c.label}
-                />
-              ))}
-            </div>
-            <div className="flex items-center gap-2 mt-1">
-              <div className="w-7 h-7 rounded-full border border-border flex-shrink-0"
-                style={color.startsWith('#') ? { backgroundColor: color } : undefined} />
-              <input
-                type="text"
-                placeholder="Custom hex e.g. #4f46e5"
-                className="flex-1 h-8 text-xs px-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
-                value={color.startsWith('#') ? color : ''}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === '' || /^#[0-9a-fA-F]{0,6}$/.test(v)) setColor(v || 'bg-blue-500');
-                }}
-              />
-            </div>
+            <ColorWheelPicker value={color} onChange={setColor} />
           </div>
           <div className="flex gap-2 pt-2">
             <Button onClick={() => void handleCreate()} className="flex-1" disabled={!name.trim()}>

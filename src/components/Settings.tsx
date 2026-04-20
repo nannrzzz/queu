@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, Users } from 'lucide-react';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
+import { ColorWheelPicker } from './ui/color-wheel-picker';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -1534,34 +1535,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {colorOptions.map((c) => (
-            <button
-              key={c.value}
-              className={`w-8 h-8 ${c.value} rounded-full border-2 transition-transform hover:scale-110 ${
-                color === c.value ? 'border-foreground scale-110 ring-2 ring-foreground/20' : 'border-transparent'
-              }`}
-              onClick={() => setColor(c.value)}
-              title={c.label}
-            />
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <div
-            className={`w-8 h-8 rounded-full border border-border flex-shrink-0 ${colorProps(color).className}`}
-            style={colorProps(color).style}
-          />
-          <input
-            type="text"
-            placeholder="Custom hex e.g. #4f46e5"
-            className="flex-1 h-8 text-xs px-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
-            value={color.startsWith('#') ? color : ''}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === '' || /^#[0-9a-fA-F]{0,6}$/.test(v)) setColor(v || 'bg-blue-500');
-            }}
-          />
-        </div>
+        <ColorWheelPicker value={color} onChange={setColor} />
         <p className="text-xs text-muted-foreground/50">
           Click Save Changes above to apply the new color.
         </p>
