@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
-import { X, BookOpen, Zap, Plug, Sparkles, ChevronRight, ArrowLeft, Search } from 'lucide-react';
+import { X, BookOpen, Zap, Plug, Sparkles, ChevronRight, ArrowLeft, Search, Loader2 } from 'lucide-react';
+import helpContentData from '../../public/help-content.json';
+import changelogData from '../../public/changelog.json';
 
 interface HelpArticle {
   id: string;
@@ -45,19 +47,11 @@ interface HelpDrawerProps {
 }
 
 export function HelpDrawer({ open, onClose, initialSection }: HelpDrawerProps) {
-  const [content, setContent] = useState<HelpContent | null>(null);
-  const [changelog, setChangelog] = useState<Changelog | null>(null);
+  const content: HelpContent = helpContentData as HelpContent;
+  const changelog: Changelog = changelogData as Changelog;
   const [activeSection, setActiveSection] = useState<string>(initialSection ?? 'basic');
   const [activeArticle, setActiveArticle] = useState<HelpArticle | null>(null);
   const [search, setSearch] = useState('');
-
-  useEffect(() => {
-    if (!open) return;
-    void Promise.all([
-      fetch('/help-content.json').then((r) => r.json()).then(setContent).catch(console.error),
-      fetch('/changelog.json').then((r) => r.json()).then(setChangelog).catch(console.error),
-    ]);
-  }, [open]);
 
   useEffect(() => {
     if (initialSection) setActiveSection(initialSection);

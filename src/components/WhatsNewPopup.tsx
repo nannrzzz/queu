@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useUserStore } from '@/store/useUserStore';
+import changelogData from '../../public/changelog.json';
 
 interface ChangelogEntry {
   date: string;
@@ -27,10 +28,8 @@ export function WhatsNewPopup() {
 
   async function checkAndShow() {
     try {
-      // 1. Fetch the changelog
-      const res = await fetch('/changelog.json');
-      if (!res.ok) return;
-      const data: Changelog = await res.json();
+      // 1. Load the changelog (bundled at build time)
+      const data: Changelog = changelogData as Changelog;
       if (!data.entries?.length) return;
 
       setLatestVersion(data.version);
