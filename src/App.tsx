@@ -33,6 +33,7 @@ import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
 import { useMeetingStore } from './store/useMeetingStore';
 import { useBrainDumpStore } from './store/useBrainDumpStore';
+import { usePreferencesStore } from './store/usePreferencesStore';
 import { useCalendarSync } from './hooks/useCalendarSync';
 import { toast } from 'sonner';
 import { setSupabaseToken } from './lib/supabase';
@@ -279,7 +280,8 @@ function AuthenticatedApp() {
   const { session } = useSession();
   const { setUser } = useUserStore();
   const { loadFromSupabase: loadTasksFromSupabase } = useTaskStore();
-  const { loadFromSupabase: loadWorkspacesFromSupabase } = useWorkspaceStore();
+  const { loadFromSupabase: loadWorkspacesFromSupabase, setCurrentWorkspace: switchWorkspace } = useWorkspaceStore();
+  const { defaultWorkspaceId } = usePreferencesStore();
   const { loadPending: loadBrainDumpPending } = useBrainDumpStore();
 
   const cachedTokenRef = useRef<{ token: string; expiresAt: number } | null>(null);
@@ -328,7 +330,12 @@ function AuthenticatedApp() {
         email: user.primaryEmailAddress?.emailAddress ?? '',
         avatar: user.imageUrl,
       });
-      void loadWorkspacesFromSupabase(user.id);
+      await loadWorkspacesFromSupabase(user.id);
+      // After workspaces load, honour the user's default workspace preference
+      if (defaultWorkspaceId) {
+        const exists = useWorkspaceStore.getState().workspaces.find((w) => w.id === defaultWorkspaceId);
+        if (exists) switchWorkspace(defaultWorkspaceId);
+      }
       void loadTasksFromSupabase(user.id);
       void loadBrainDumpPending(user.id);
     };

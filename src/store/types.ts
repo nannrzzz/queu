@@ -58,6 +58,8 @@ export interface Workspace {
   /** Custom label for meetings/events. Derived automatically for personal ("Event"),
    *  manually set for other types via the custom terminology field. */
   eventLabel?: string;
+  /** If true, this workspace is selected automatically on login */
+  isDefault?: boolean;
 }
 
 export interface User {

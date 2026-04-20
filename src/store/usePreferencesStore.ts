@@ -13,6 +13,8 @@ interface PreferencesStore {
   tasksDefaultView: 'list' | 'kanban';
   pinnedTaskIds: string[];
   digestSchedule: DigestSchedule;
+  /** Workspace ID to switch to automatically on login */
+  defaultWorkspaceId: string | null;
 
   setConfettiOnComplete: (v: boolean) => void;
   setTasksDefaultView: (v: 'list' | 'kanban') => void;
@@ -20,6 +22,7 @@ interface PreferencesStore {
   unpinTask: (id: string) => void;
   isPinned: (id: string) => boolean;
   setDigestSchedule: (s: DigestSchedule) => void;
+  setDefaultWorkspace: (id: string | null) => void;
 }
 
 export type { DigestSchedule };
@@ -31,6 +34,7 @@ export const usePreferencesStore = create<PreferencesStore>()(
       tasksDefaultView: 'kanban',
       pinnedTaskIds: [],
       digestSchedule: { enabled: false, day: 'monday', time: '08:00' },
+      defaultWorkspaceId: null,
 
       setConfettiOnComplete: (v) => set({ confettiOnComplete: v }),
       setTasksDefaultView: (v) => set({ tasksDefaultView: v }),
@@ -38,6 +42,7 @@ export const usePreferencesStore = create<PreferencesStore>()(
       unpinTask: (id) => set((s) => ({ pinnedTaskIds: s.pinnedTaskIds.filter((x) => x !== id) })),
       isPinned: (id) => get().pinnedTaskIds.includes(id),
       setDigestSchedule: (s) => set({ digestSchedule: s }),
+      setDefaultWorkspace: (id) => set({ defaultWorkspaceId: id }),
     }),
     { name: 'queu-preferences', version: 1 }
   )

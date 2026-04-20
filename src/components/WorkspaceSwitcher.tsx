@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Plus, Building, Home, Users, Edit, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Plus, Building, Home, Users, Edit, Trash2, Star } from 'lucide-react';
+import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { Button } from './ui/button';
 import {
   DropdownMenu,
@@ -25,14 +26,32 @@ const workspaceIcons = {
 };
 
 const colorOptions = [
+  // Blues
+  { label: 'Sky', value: 'bg-sky-400' },
   { label: 'Blue', value: 'bg-blue-500' },
-  { label: 'Green', value: 'bg-green-500' },
+  { label: 'Blue Dark', value: 'bg-blue-700' },
+  // Purples
+  { label: 'Violet', value: 'bg-violet-500' },
   { label: 'Purple', value: 'bg-purple-500' },
-  { label: 'Orange', value: 'bg-orange-500' },
-  { label: 'Red', value: 'bg-red-500' },
-  { label: 'Pink', value: 'bg-pink-500' },
   { label: 'Indigo', value: 'bg-indigo-500' },
+  // Pinks / Reds
+  { label: 'Pink', value: 'bg-pink-500' },
+  { label: 'Rose', value: 'bg-rose-500' },
+  { label: 'Red', value: 'bg-red-500' },
+  // Warm
+  { label: 'Orange', value: 'bg-orange-500' },
+  { label: 'Amber', value: 'bg-amber-500' },
+  { label: 'Yellow', value: 'bg-yellow-400' },
+  // Greens
+  { label: 'Lime', value: 'bg-lime-500' },
+  { label: 'Green', value: 'bg-green-500' },
+  { label: 'Emerald', value: 'bg-emerald-500' },
   { label: 'Teal', value: 'bg-teal-500' },
+  { label: 'Cyan', value: 'bg-cyan-500' },
+  // Neutrals
+  { label: 'Slate', value: 'bg-slate-500' },
+  { label: 'Gray', value: 'bg-gray-500' },
+  { label: 'Zinc', value: 'bg-zinc-700' },
 ];
 
 function getIcon(type: Workspace['type']) {
@@ -40,10 +59,17 @@ function getIcon(type: Workspace['type']) {
   return <Icon className="w-4 h-4" />;
 }
 
+/** Returns className and style props for a color that may be a Tailwind bg-* class or a hex string */
+function colorProps(color: string): { className: string; style?: React.CSSProperties } {
+  if (color.startsWith('#')) return { className: '', style: { backgroundColor: color } };
+  return { className: color, style: undefined };
+}
+
 export function WorkspaceSwitcher() {
   const { workspaces, currentWorkspaceId, currentWorkspace, setCurrentWorkspace, addWorkspace, updateWorkspace, deleteWorkspace } =
     useWorkspaceStore();
   const { user } = useUserStore();
+  const { defaultWorkspaceId, setDefaultWorkspace } = usePreferencesStore();
   const active = currentWorkspace();
 
   const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -131,7 +157,7 @@ export function WorkspaceSwitcher() {
         <DropdownMenuTrigger asChild>
           <Button variant="outline" className="w-60 justify-between">
             <div className="flex items-center gap-3">
-              <div className={`w-6 h-6 ${active.color} rounded flex items-center justify-center text-white flex-shrink-0`}>
+              <div className={`w-6 h-6 ${colorProps(active.color).className} rounded flex items-center justify-center text-white flex-shrink-0`} style={colorProps(active.color).style}>
                 {getIcon(active.type)}
               </div>
               <div className="text-left min-w-0">
@@ -153,14 +179,31 @@ export function WorkspaceSwitcher() {
               onClick={() => setCurrentWorkspace(ws.id)}
             >
               <div className="flex items-center gap-3 w-full">
-                <div className={`w-8 h-8 ${ws.color} rounded flex items-center justify-center text-white flex-shrink-0`}>
+                <div className={`w-8 h-8 ${colorProps(ws.color).className} rounded flex items-center justify-center text-white flex-shrink-0`} style={colorProps(ws.color).style}>
                   {getIcon(ws.type)}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{ws.name}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="font-medium truncate">{ws.name}</p>
+                    {ws.id === defaultWorkspaceId && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-400/15 text-amber-500 font-medium flex-shrink-0">default</span>
+                    )}
+                  </div>
                   <p className="text-xs text-muted-foreground capitalize">{ws.type}</p>
                 </div>
                 {ws.id === currentWorkspaceId && <Check className="w-4 h-4 text-primary flex-shrink-0" />}
+                {/* Set as default */}
+                <button
+                  className={`p-1 rounded flex-shrink-0 transition-colors ${
+                    ws.id === defaultWorkspaceId
+                      ? 'text-amber-400'
+                      : 'text-muted-foreground/30 hover:text-amber-400'
+                  }`}
+                  title={ws.id === defaultWorkspaceId ? 'Remove default' : 'Set as default workspace'}
+                  onClick={(e) => { e.stopPropagation(); setDefaultWorkspace(ws.id === defaultWorkspaceId ? null : ws.id); }}
+                >
+                  <Star className={`w-3.5 h-3.5 ${ws.id === defaultWorkspaceId ? 'fill-amber-400' : ''}`} />
+                </button>
                 <button
                   className="p-1 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80 flex-shrink-0"
                   onClick={(e) => openEdit(ws, e)}
@@ -305,15 +348,34 @@ function WorkspaceFormDialog({
 
           <div>
             <label className="text-sm font-medium mb-2 block">Color</label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 mb-2">
               {colorOptions.map((c) => (
                 <button
                   key={c.value}
-                  className={`w-8 h-8 ${c.value} rounded-full border-2 transition-transform ${color === c.value ? 'border-foreground scale-110' : 'border-transparent'}`}
+                  className={`w-7 h-7 ${c.value} rounded-full border-2 transition-transform hover:scale-110 ${
+                    color === c.value ? 'border-foreground scale-110 ring-2 ring-foreground/20' : 'border-transparent'
+                  }`}
                   onClick={() => onColorChange(c.value)}
                   title={c.label}
                 />
               ))}
+            </div>
+            {/* Custom hex fallback */}
+            <div className="flex items-center gap-2 mt-1">
+              <div
+                className="w-7 h-7 rounded-full border border-border flex-shrink-0"
+                style={color.startsWith('#') ? { backgroundColor: color } : undefined}
+              />
+              <input
+                type="text"
+                placeholder="Custom hex e.g. #4f46e5"
+                className="flex-1 h-8 text-xs px-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
+                value={color.startsWith('#') ? color : ''}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === '' || /^#[0-9a-fA-F]{0,6}$/.test(v)) onColorChange(v || 'bg-blue-500');
+                }}
+              />
             </div>
           </div>
 
@@ -339,6 +401,7 @@ export function WorkspaceSwitcherInline() {
     addWorkspace, updateWorkspace, deleteWorkspace,
   } = useWorkspaceStore();
   const { user } = useUserStore();
+  const { defaultWorkspaceId, setDefaultWorkspace } = usePreferencesStore();
   const active = currentWorkspace();
 
   const [expanded, setExpanded] = useState(false);
@@ -419,7 +482,7 @@ export function WorkspaceSwitcherInline() {
         onClick={() => setExpanded((e) => !e)}
         className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
       >
-        <div className={`w-5 h-5 ${active.color} rounded flex items-center justify-center flex-shrink-0`}>
+        <div className={`w-5 h-5 ${colorProps(active.color).className} rounded flex items-center justify-center flex-shrink-0`} style={colorProps(active.color).style}>
           {getIcon(active.type)}
         </div>
         <span className="flex-1 text-left text-xs font-medium text-sidebar-foreground truncate">{active.name}</span>
@@ -439,11 +502,23 @@ export function WorkspaceSwitcherInline() {
               }`}
               onClick={() => { setCurrentWorkspace(ws.id); setExpanded(false); }}
             >
-              <div className={`w-5 h-5 ${ws.color} rounded flex items-center justify-center flex-shrink-0`}>
+              <div className={`w-5 h-5 ${colorProps(ws.color).className} rounded flex items-center justify-center flex-shrink-0`} style={colorProps(ws.color).style}>
                 {getIcon(ws.type)}
               </div>
               <span className="flex-1 text-xs text-foreground truncate">{ws.name}</span>
+              {ws.id === defaultWorkspaceId && (
+                <Star className="w-3 h-3 text-amber-400 fill-amber-400 flex-shrink-0" />
+              )}
               {ws.id === currentWorkspaceId && <Check className="w-3 h-3 text-primary flex-shrink-0" />}
+              <button
+                className={`p-0.5 rounded flex-shrink-0 transition-colors ${
+                  ws.id === defaultWorkspaceId ? 'text-amber-400' : 'text-muted-foreground/30 hover:text-amber-400'
+                }`}
+                title={ws.id === defaultWorkspaceId ? 'Remove default' : 'Set as default'}
+                onClick={(e) => { e.stopPropagation(); setDefaultWorkspace(ws.id === defaultWorkspaceId ? null : ws.id); }}
+              >
+                <Star className={`w-3 h-3 ${ws.id === defaultWorkspaceId ? 'fill-amber-400' : ''}`} />
+              </button>
               <button
                 className="p-0.5 rounded text-muted-foreground/40 hover:text-foreground/70 flex-shrink-0"
                 onClick={(e) => openEdit(ws, e)}
