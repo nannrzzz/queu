@@ -28,6 +28,8 @@ import { GlobalFAB, QuickAddTaskDialog, FeedbackDialog } from './components/Glob
 import { AdminPage } from './components/AdminPage';
 import { WeeklyDigest } from './components/WeeklyDigest';
 import { CalendarView } from './components/CalendarView';
+import { HelpDrawer } from './components/HelpDrawer';
+import { WhatsNewPopup } from './components/WhatsNewPopup';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
@@ -55,6 +57,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [selectedMeetingId, setSelectedMeetingId] = useState('');
   const [showBrainDumpCapture, setShowBrainDumpCapture] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const { theme, setTheme } = useTheme();
   const { pendingCount } = useBrainDumpStore();
   const { user } = useUserStore();
@@ -214,6 +217,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
           brainDumpPendingCount={pendingCount}
           isAdmin={isAdmin}
           onFeedback={() => setShowFeedback(true)}
+          onHelp={() => setShowHelp(true)}
         />
       </div>
 
@@ -272,6 +276,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         onNavigate={handleNavigate}
         isAdmin={isAdmin}
         onFeedback={() => setShowFeedback(true)}
+        onHelp={() => setShowHelp(true)}
       />
 
       <BrainDumpCapture
@@ -289,6 +294,9 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         open={showFeedback}
         onClose={() => setShowFeedback(false)}
       />
+
+      <HelpDrawer open={showHelp} onClose={() => setShowHelp(false)} />
+      <WhatsNewPopup />
     </div>
   );
 }

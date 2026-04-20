@@ -1,0 +1,17 @@
+{
+  "version": "2026-04-20",
+  "entries": [
+    {
+      "date": "2026-04-20",
+      "title": "Kanban overhaul, drag-and-drop, and meeting automations",
+      "items": [
+        "Full-width Kanban board on desktop — columns now stretch evenly",
+        "Drag-and-drop task cards between columns using smooth animations",
+        "Inline task editing directly on Kanban cards",
+        "Meeting auto-task rules — automatically create tasks when a meeting title matches a pattern",
+        "Automations tab added to Settings (was hidden due to a tab count bug — now fixed)",
+        "Projects bug fix — projects now load correctly after workspace switch"
+      ]
+    }
+  ]
+}

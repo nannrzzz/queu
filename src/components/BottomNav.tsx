@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Home, CheckSquare, FolderOpen, Bot, CalendarDays, Users, Settings, MessageSquare, ShieldAlert, MoreHorizontal, X, Building } from 'lucide-react';
+import { Home, CheckSquare, FolderOpen, Bot, CalendarDays, Users, Settings, MessageSquare, ShieldAlert, MoreHorizontal, X, Building, HelpCircle } from 'lucide-react';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { useBrainDumpStore } from '@/store/useBrainDumpStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -10,6 +10,7 @@ interface BottomNavProps {
   onNavigate: (screen: string) => void;
   isAdmin?: boolean;
   onFeedback?: () => void;
+  onHelp?: () => void;
 }
 
 const PRIMARY_NAV = [
@@ -19,7 +20,7 @@ const PRIMARY_NAV = [
   { id: 'projects', label: 'Projects', icon: FolderOpen },
 ];
 
-export function BottomNav({ currentScreen, onNavigate, isAdmin = false, onFeedback }: BottomNavProps) {
+export function BottomNav({ currentScreen, onNavigate, isAdmin = false, onFeedback, onHelp }: BottomNavProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const { pendingCount } = useBrainDumpStore();
   const { tasks } = useTaskStore();
@@ -75,6 +76,14 @@ export function BottomNav({ currentScreen, onNavigate, isAdmin = false, onFeedba
                   <span className="text-[10px] font-medium">{label}</span>
                 </button>
               ))}
+              {/* Help */}
+              <button
+                onClick={() => { setMoreOpen(false); onHelp?.(); }}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-muted text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <HelpCircle className="w-5 h-5" />
+                <span className="text-[10px] font-medium">Help</span>
+              </button>
               {/* Feedback */}
               <button
                 onClick={() => { setMoreOpen(false); onFeedback?.(); }}

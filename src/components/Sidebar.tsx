@@ -1,4 +1,4 @@
-import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2, CalendarDays } from 'lucide-react';
+import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2, CalendarDays, HelpCircle } from 'lucide-react';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useClerk } from '@clerk/clerk-react';
 import { Button } from './ui/button';
@@ -16,6 +16,7 @@ interface SidebarProps {
   brainDumpPendingCount?: number;
   isAdmin?: boolean;
   onFeedback?: () => void;
+  onHelp?: () => void;
 }
 
 const navigationItems = [
@@ -44,7 +45,7 @@ function SignOutButton() {
   );
 }
 
-export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, isAdmin = false, onFeedback }: SidebarProps) {
+export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, isAdmin = false, onFeedback, onHelp }: SidebarProps) {
   const { user } = useUserStore();
   const { tasks } = useTaskStore();
   const { currentWorkspace } = useWorkspaceStore();
@@ -146,6 +147,15 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
             </span>
           </button>
         )}
+
+        {/* Help button */}
+        <button
+          onClick={onHelp}
+          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+        >
+          <HelpCircle className="w-4 h-4" />
+          <span className="text-xs font-medium">Help & What's New</span>
+        </button>
 
         {/* Feedback button — always visible for beta users */}
         <button
