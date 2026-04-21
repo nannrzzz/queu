@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Zap, StickyNote, CheckSquare, Bug, Lightbulb, MessageSquare, CalendarPlus } from 'lucide-react';
+import { Plus, Zap, StickyNote, CheckSquare, Bug, Lightbulb, MessageSquare, CalendarPlus, Flame } from 'lucide-react';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { TaskFormDialog } from './TaskFormDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
@@ -17,9 +17,10 @@ interface GlobalFABProps {
   onBrainDump: () => void;
   onNavigate: (screen: string) => void;
   onMeetingCreated?: (meetingId: string) => void;
+  onTaskBurn?: () => void;
 }
 
-export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated }: GlobalFABProps) {
+export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated, onTaskBurn }: GlobalFABProps) {
   const [open, setOpen] = useState(false);
   const [meetingModalOpen, setMeetingModalOpen] = useState(false);
   const [taskFormOpen, setTaskFormOpen] = useState(false);
@@ -48,6 +49,11 @@ export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated }: GlobalF
       label: 'Brain Dump',
       icon: <Zap className="w-4 h-4 text-yellow-500" />,
       onClick: () => { setOpen(false); onBrainDump(); },
+    },
+    {
+      label: 'Task Burn',
+      icon: <Flame className="w-4 h-4 text-orange-500" />,
+      onClick: () => { setOpen(false); onTaskBurn?.(); },
     },
     {
       label: 'New Task',

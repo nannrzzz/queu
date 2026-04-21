@@ -151,7 +151,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     const wrap = (node: React.ReactNode) => <ErrorBoundary key={currentScreen}>{node}</ErrorBoundary>;
     switch (currentScreen) {
       case 'home':
-        return <HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} />;
+        return <HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} onTaskBurn={() => setShowTaskBurn(true)} />;
       case 'friends':
         return <FriendsManager />;
       case 'tasks':
@@ -198,7 +198,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'ai-chatbot':
         return wrap(<ProjectAIChatbot onBack={() => setCurrentScreen('todo-list')} />);
       default:
-        return wrap(<HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} />);
+        return wrap(<HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} onTaskBurn={() => setShowTaskBurn(true)} />);
     }
   };
 
@@ -288,6 +288,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       <GlobalFAB
         onBrainDump={() => setShowBrainDumpCapture(true)}
         onNavigate={handleNavigate}
+        onTaskBurn={() => setShowTaskBurn(true)}
       />
 
       <FeedbackDialog
@@ -297,6 +298,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
       <HelpDrawer open={showHelp} onClose={() => setShowHelp(false)} />
       <WhatsNewPopup />
+      <TaskBurn open={showTaskBurn} onClose={() => setShowTaskBurn(false)} />
     </div>
   );
 }

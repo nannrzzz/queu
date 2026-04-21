@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat, X, Star, ArrowRight } from 'lucide-react';
+import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat, X, Star, ArrowRight, Flame } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -61,6 +61,7 @@ interface HomeFeedProps {
   calendarError?: string | null;
   hasGoogleToken?: boolean;
   onGoToSettings?: () => void;
+  onTaskBurn?: () => void;
 }
 
 interface Category {
@@ -269,7 +270,7 @@ function getProminentDate(): string {
   return now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoToSettings }: HomeFeedProps) {
+export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoToSettings, onTaskBurn }: HomeFeedProps) {
   type FilterMode = 'today' | 'project' | 'all' | 'custom';
   const [viewMode, setViewMode] = useState<'upcoming' | 'past'>('upcoming');
   const [filterMode, setFilterMode] = useState<FilterMode>('today');
@@ -751,6 +752,13 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
                   Snooze overdue +1d
                 </button>
               )}
+              <button
+                onClick={onTaskBurn}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 hover:border-orange-500/40 transition-all"
+              >
+                <Flame className="w-3.5 h-3.5 text-orange-500" />
+                <span className="text-xs font-semibold text-orange-500">Task Burn</span>
+              </button>
               <Button size="sm" variant="outline" onClick={() => setShowCreateTaskDialog(true)}>
                 <Plus className="w-4 h-4 mr-1" />Add
               </Button>
