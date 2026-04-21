@@ -59,6 +59,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [showBrainDumpCapture, setShowBrainDumpCapture] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showTaskBurn, setShowTaskBurn] = useState(false);
   const { theme, setTheme } = useTheme();
   const { pendingCount } = useBrainDumpStore();
   const { user } = useUserStore();
