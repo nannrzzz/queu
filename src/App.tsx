@@ -30,6 +30,7 @@ import { WeeklyDigest } from './components/WeeklyDigest';
 import { CalendarView } from './components/CalendarView';
 import { HelpDrawer } from './components/HelpDrawer';
 import { WhatsNewPopup } from './components/WhatsNewPopup';
+import { TaskBurn } from './components/TaskBurn';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
