@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, BookOpen, Zap, Plug, Sparkles, ChevronRight, ArrowLeft, Search, Loader2 } from 'lucide-react';
+import { X, BookOpen, Zap, Plug, Sparkles, Rocket, ChevronRight, ArrowLeft, Search } from 'lucide-react';
 import helpContentData from '../../public/help-content.json';
 import changelogData from '../../public/changelog.json';
 
@@ -38,6 +38,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   Zap,
   Plug,
   Sparkles,
+  Rocket,
 };
 
 interface HelpDrawerProps {
@@ -88,9 +89,50 @@ export function HelpDrawer({ open, onClose, initialSection }: HelpDrawerProps) {
   const currentSection = sections.find((s) => s.id === activeSection);
   const isWhatsNew = activeSection === 'whats-new';
 
+  function renderInlineBold(text: string) {
+    const parts = text.split(/\*\*(.*?)\*\*/g);
+    return parts.map((p, j) =>
+      j % 2 === 1 ? <strong key={j} className="text-foreground font-medium">{p}</strong> : p
+    );
+  }
+
   function renderContent(text: string) {
-    // Very simple markdown-ish renderer for bold and newlines
     return text.split('\n').map((line, i) => {
+      // Horizontal rule
+      if (line.trim() === '---') {
+        return <div key={i} className="my-4 h-px bg-border" />;
+      }
+
+      // ## Section heading
+      if (line.startsWith('## ')) {
+        return (
+          <h3 key={i} className="text-base font-semibold text-foreground mt-6 mb-2 pb-1 border-b border-border">
+            {line.slice(3)}
+          </h3>
+        );
+      }
+
+      // ### Sub-heading
+      if (line.startsWith('### ')) {
+        return (
+          <h4 key={i} className="text-sm font-semibold text-foreground mt-5 mb-1.5">
+            {line.slice(4)}
+          </h4>
+        );
+      }
+
+      // > Blockquote / callout
+      if (line.startsWith('> ')) {
+        return (
+          <div key={i} className="flex gap-2.5 bg-primary/5 border-l-2 border-primary/40 rounded-r-lg px-3 py-2 my-1">
+            <p className="text-sm text-foreground/80 leading-relaxed">
+              {renderInlineBold(line.slice(2))}
+            </p>
+          </div>
+        );
+      }
+
+      // Standalone bold line (section label)
       if (line.startsWith('**') && line.endsWith('**')) {
         return (
           <p key={i} className="font-semibold text-foreground mt-3 mb-1">
@@ -98,22 +140,45 @@ export function HelpDrawer({ open, onClose, initialSection }: HelpDrawerProps) {
           </p>
         );
       }
+
+      // Numbered list
+      const numberedMatch = line.match(/^(\d+)\.\s(.+)/);
+      if (numberedMatch) {
+        return (
+          <div key={i} className="flex gap-2.5 ml-2 my-0.5">
+            <span className="text-xs font-bold text-primary mt-0.5 w-4 shrink-0">{numberedMatch[1]}.</span>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {renderInlineBold(numberedMatch[2])}
+            </p>
+          </div>
+        );
+      }
+
+      // Bullet list
       if (line.startsWith('- ')) {
         return (
           <li key={i} className="ml-4 text-muted-foreground text-sm list-disc">
-            {line.slice(2).replace(/\*\*(.*?)\*\*/g, '$1')}
+            {renderInlineBold(line.slice(2))}
           </li>
         );
       }
+
+      // Table row
+      if (line.startsWith('|')) {
+        return (
+          <p key={i} className="text-xs font-mono text-muted-foreground leading-relaxed">
+            {line}
+          </p>
+        );
+      }
+
+      // Empty line
       if (line.trim() === '') return <div key={i} className="h-2" />;
 
-      // Inline bold
-      const parts = line.split(/\*\*(.*?)\*\*/g);
+      // Default paragraph with inline bold
       return (
         <p key={i} className="text-sm text-muted-foreground leading-relaxed">
-          {parts.map((p, j) =>
-            j % 2 === 1 ? <strong key={j} className="text-foreground font-medium">{p}</strong> : p
-          )}
+          {renderInlineBold(line)}
         </p>
       );
     });
@@ -209,7 +274,7 @@ export function HelpDrawer({ open, onClose, initialSection }: HelpDrawerProps) {
                 <h3 className="text-xl font-bold text-foreground mb-1">{activeArticle.title}</h3>
                 <p className="text-sm text-muted-foreground mb-4">{activeArticle.summary}</p>
                 <div className="h-px bg-border mb-4" />
-                <div className="space-y-0.5">
+                <div className="space-y-1.5">
                   {renderContent(activeArticle.content)}
                 </div>
               </div>
