@@ -34,33 +34,31 @@ alter table project_members enable row level security;
 
 -- Owners and admins can manage project membership.
 -- Members can read their own project_members rows (so they know which projects they're in).
+-- NOTE: policy goes through workspace_members → workspaces directly.
+-- Do NOT route through projects table — causes infinite recursion.
 create policy "project_members: owner/admin manage"
   on project_members for all
   using (
-    project_id in (
-      select p.id from projects p
-      join workspaces w on w.id::text = p.workspace_id
+    member_id in (
+      select wm.id from workspace_members wm
+      join workspaces w on w.id::text = wm.workspace_id
       where w.owner_id = auth.jwt() ->> 'sub'
-         or exists (
-           select 1 from workspace_members wm
-           where wm.workspace_id = w.id::text
-             and wm.user_id = auth.jwt() ->> 'sub'
-             and wm.role in ('owner', 'admin')
-             and wm.status = 'active'
+         or (
+           wm.role in ('owner', 'admin')
+           and wm.status = 'active'
+           and wm.user_id = auth.jwt() ->> 'sub'
          )
     )
   )
   with check (
-    project_id in (
-      select p.id from projects p
-      join workspaces w on w.id::text = p.workspace_id
+    member_id in (
+      select wm.id from workspace_members wm
+      join workspaces w on w.id::text = wm.workspace_id
       where w.owner_id = auth.jwt() ->> 'sub'
-         or exists (
-           select 1 from workspace_members wm
-           where wm.workspace_id = w.id::text
-             and wm.user_id = auth.jwt() ->> 'sub'
-             and wm.role in ('owner', 'admin')
-             and wm.status = 'active'
+         or (
+           wm.role in ('owner', 'admin')
+           and wm.status = 'active'
+           and wm.user_id = auth.jwt() ->> 'sub'
          )
     )
   );
@@ -122,44 +120,27 @@ create policy "projects: owner full access"
     )
   );
 
--- Member: read-only access to projects they're explicitly added to
-create policy "projects: member read assigned"
-  on projects for select
-  using (
-    id in (
-      select pm.project_id from project_members pm
-      join workspace_members wm on wm.id = pm.member_id
-      where wm.user_id = auth.jwt() ->> 'sub'
-        and wm.status = 'active'
-    )
-  );
+-- NOTE: "projects: member read assigned" intentionally omitted.
+-- Querying project_members from projects policy causes infinite recursion:
+--   projects → project_members → projects (cycle)
+-- Re-implement next session using a security definer function to break the chain.
 
 -- ─── 4. Tasks RLS — member-scoped access ──────────────────────────────────────
--- Members should see tasks that are:
---   a) Assigned directly to them (assigned_to_member_id)
---   b) Within a project they're a member of
+-- Members see tasks directly assigned to them via assigned_to_member_id.
+-- NOTE: project_id-based task visibility (tasks within assigned projects) was
+-- removed due to infinite recursion: tasks → project_members → projects → workspaces.
+-- To be re-implemented via a security definer function in a future pass.
 
--- Keep existing owner policy, add member read policy.
 create policy "tasks: member read assigned"
   on tasks for select
   using (
-    -- Directly assigned to this member
     assigned_to_member_id in (
       select id from workspace_members
       where user_id = auth.jwt() ->> 'sub'
         and status = 'active'
     )
-    or
-    -- Task belongs to a project the member is explicitly added to
-    project_id in (
-      select pm.project_id from project_members pm
-      join workspace_members wm on wm.id = pm.member_id
-      where wm.user_id = auth.jwt() ->> 'sub'
-        and wm.status = 'active'
-    )
   );
 
--- Members can update tasks assigned to them (mark complete, update status)
 create policy "tasks: member update own assigned"
   on tasks for update
   using (
