@@ -74,14 +74,20 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
 
-  // Close on outside click
+  // Close on outside click — mark all read when panel closes
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen((wasOpen) => {
+          if (wasOpen) void markAllRead();
+          return false;
+        });
+      }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notifications]);
 
   const markAllRead = async () => {
     const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id);
@@ -102,7 +108,7 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => { setOpen((v) => !v); if (!open) void markAllRead(); }}
+        onClick={() => setOpen((v) => !v)}
         className="relative w-9 h-9 flex items-center justify-center rounded-full hover:bg-muted transition-colors"
         title="Notifications"
       >
@@ -145,7 +151,7 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
                 >
                   <Avatar className="w-8 h-8 flex-shrink-0 mt-0.5">
                     <AvatarImage src={n.actor_avatar ?? undefined} />
-                    <AvatarFallback className="text-xs">{n.actor_name[0]}</AvatarFallback>
+                    <AvatarFallback className="text-xs">{n.actor_name?.[0] ?? '?'}</AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-foreground leading-snug">

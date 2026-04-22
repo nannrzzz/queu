@@ -70,7 +70,8 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
   const past = projectMeetings.filter((m) => m.isPast);
   const projectTasks = tasks.filter(
     (t) =>
-      t.project === project.name ||
+      t.projectId === project.id ||
+      t.project === project.name ||   // legacy text match — remove once all tasks use projectId
       (t.meetingId !== undefined && projectMeetings.some((m) => m.id === t.meetingId))
   );
   const completedCount = projectTasks.filter((t) => t.status === 'completed').length;
@@ -186,7 +187,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
                             {m.attendees.slice(0, 3).map((a) => (
                               <Avatar key={a.id} className="w-5 h-5 border border-card">
                                 <AvatarImage src={a.avatar} alt={a.name} />
-                                <AvatarFallback className="text-[9px]">{a.name[0]}</AvatarFallback>
+                                <AvatarFallback className="text-[9px]">{a.name?.[0] ?? '?'}</AvatarFallback>
                               </Avatar>
                             ))}
                           </div>
@@ -459,7 +460,7 @@ function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssign
                 {current.attendees.slice(0, 4).map((a) => (
                   <Avatar key={a.id} className="w-7 h-7 border-2 border-card">
                     <AvatarImage src={a.avatar} alt={a.name} />
-                    <AvatarFallback className="text-xs">{a.name[0]}</AvatarFallback>
+                    <AvatarFallback className="text-xs">{a.name?.[0] ?? '?'}</AvatarFallback>
                   </Avatar>
                 ))}
               </div>

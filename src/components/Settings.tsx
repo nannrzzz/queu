@@ -44,11 +44,6 @@ interface Project {
   status: 'active' | 'completed' | 'on-hold';
 }
 
-const colorOptions = [
-  'bg-blue-500', 'bg-purple-500', 'bg-green-500', 'bg-orange-500',
-  'bg-red-500', 'bg-pink-500', 'bg-indigo-500', 'bg-teal-500',
-];
-
 // ─── Profile Tab ──────────────────────────────────────────────────────────────
 
 function ProfileTab() {
@@ -1670,7 +1665,7 @@ function ProjectMembersPanel({ projectId, workspaceId, isOwner }: { projectId: s
                   {projMembers.map((m) => (
                     <div key={m.id} className="flex items-center gap-1.5 bg-muted/60 border border-border rounded-full pl-1 pr-2 py-1">
                       <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-[9px] font-bold text-primary flex-shrink-0">
-                        {m.name[0]}
+                        {m.name?.[0] ?? '?'}
                       </div>
                       <span className="text-xs font-medium text-foreground">{m.name}</span>
                       {isOwner && (

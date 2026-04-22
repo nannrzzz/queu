@@ -223,7 +223,7 @@ function KanbanCardContent({
           {task.assignee ? (
             <Avatar className="w-5 h-5">
               <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
-              <AvatarFallback className="text-[9px]">{task.assignee.name[0]}</AvatarFallback>
+              <AvatarFallback className="text-[9px]">{task.assignee.name?.[0] ?? '?'}</AvatarFallback>
             </Avatar>
           ) : (
             <User className="w-3.5 h-3.5 text-muted-foreground/40" />
@@ -511,7 +511,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
   };
 
   const handleBulkDelete = async () => {
-    await Promise.all([...selectedIds].map((id) => deleteTask(id)));
+    await Promise.all([...selectedIds].map((id) => deleteTask(id, user.id)));
     clearBulk();
     setConfirmBulkDelete(false);
   };
@@ -560,7 +560,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
 
   const handleDeleteConfirmed = async () => {
     if (!confirmDelete) return;
-    await deleteTask(confirmDelete.id);
+    await deleteTask(confirmDelete.id, user.id);
     setConfirmDelete(null);
   };
 

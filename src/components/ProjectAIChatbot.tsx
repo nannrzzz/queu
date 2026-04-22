@@ -40,7 +40,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
-      content: `Hey ${user.name.split(' ')[0]} 👋 I'm your Queu AI assistant. Ask me anything about your meetings, tasks, or what to prep for next.`,
+      content: `Hey${user.name ? ' ' + user.name.split(' ')[0] : ''} 👋 I'm your Queu AI assistant. Ask me anything about your meetings, tasks, or what to prep for next.`,
     },
   ]);
   const [input, setInput] = useState('');
@@ -161,7 +161,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                 ) : (
                   <>
                     <AvatarImage src={user.avatar} />
-                    <AvatarFallback>{user.name[0]}</AvatarFallback>
+                    <AvatarFallback>{user.name?.[0] ?? '?'}</AvatarFallback>
                   </>
                 )}
               </Avatar>

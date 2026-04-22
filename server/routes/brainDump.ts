@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import OpenAI, { toFile } from 'openai';
 import { createClient } from '@supabase/supabase-js';
-import { Readable } from 'stream';
+import path from 'path';
 import { randomUUID } from 'crypto';
 
 export const brainDumpRouter = Router();
@@ -36,21 +36,27 @@ brainDumpRouter.post(
     try {
       const openai = getOpenAI();
 
-      // Use OpenAI's toFile() helper — the `File` Web API doesn't exist in Node.js.
-      // Derive the correct extension from the actual mimetype so Whisper can
-      // identify the codec (Safari records mp4, Chrome records webm, etc.)
+      // Use OpenAI's toFile() helper, then normalize the file name to a
+      // Whisper-friendly extension. Expo records on mobile as m4a/mp4 more
+      // often than webm, so we keep those paths explicit instead of guessing.
       const extMap: Record<string, string> = {
         'audio/webm': 'webm',
         'audio/ogg': 'ogg',
-        'audio/mp4': 'mp4',
+        'audio/mp4': 'm4a',
         'audio/mpeg': 'mp3',
+        'audio/mp3': 'mp3',
         'audio/wav': 'wav',
         'audio/x-wav': 'wav',
+        'audio/m4a': 'm4a',
+        'audio/x-m4a': 'm4a',
+        'audio/aac': 'm4a',
+        'audio/mp4a-latm': 'm4a',
       };
-      const baseType = (req.file.mimetype || '').split(';')[0].trim();
-      const ext = extMap[baseType] ?? 'webm';
+      const baseType = (req.file.mimetype || '').split(';')[0].trim().toLowerCase();
+      const originalExt = path.extname(req.file.originalname || '').replace('.', '').toLowerCase();
+      const ext = extMap[baseType] ?? originalExt ?? 'm4a';
       const audioFile = await toFile(req.file.buffer, `audio.${ext}`, {
-        type: baseType || 'audio/webm',
+        type: baseType || 'audio/m4a',
       });
 
       const transcription = await openai.audio.transcriptions.create({
@@ -242,15 +248,22 @@ brainDumpRouter.get('/pending', async (req: Request, res: Response) => {
 });
 
 // ─── PATCH /api/brain-dump/item/:id ──────────────────────────────────────────
-// Body: partial item fields to update
+// Body: { userId, ...fields } — userId used to scope update to owner only
 
 brainDumpRouter.patch('/item/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  const updates = req.body as Record<string, unknown>;
+  const { userId, ...updates } = req.body as Record<string, unknown> & { userId?: string };
+
+  if (!userId) { res.status(401).json({ error: 'userId required' }); return; }
 
   try {
     const supabase = getSupabase();
-    const { error } = await supabase.from('brain_dump_items').update(updates).eq('id', id);
+    // Scope update to owner — prevents one user from modifying another's items
+    const { error } = await supabase
+      .from('brain_dump_items')
+      .update(updates)
+      .eq('id', id)
+      .eq('user_id', userId);
     if (error) throw new Error(error.message);
     res.json({ ok: true });
   } catch (err) {
@@ -332,12 +345,18 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
 });
 
 // ─── DELETE /api/brain-dump/item/:id ─────────────────────────────────────────
+// Query param: ?userId=xxx — scopes delete to owner only
 
 brainDumpRouter.delete('/item/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
+  const userId = (req.query as { userId?: string }).userId;
+
+  if (!userId) { res.status(401).json({ error: 'userId required' }); return; }
+
   try {
     const supabase = getSupabase();
-    await supabase.from('brain_dump_items').delete().eq('id', id);
+    // Scope delete to owner — prevents one user from deleting another's items
+    await supabase.from('brain_dump_items').delete().eq('id', id).eq('user_id', userId);
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

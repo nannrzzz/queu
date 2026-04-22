@@ -18,15 +18,21 @@ interface DbTask {
   assignee_avatar: string | null;
   due_date: string | null;
   priority: 'low' | 'medium' | 'high';
-  status: 'backlog' | 'not-started' | 'in-progress' | 'completed';
+  status: 'requested' | 'backlog' | 'not-started' | 'in-progress' | 'completed';
   category: string | null;
   project: string | null;
+  project_id: string | null;
+  assigned_to_member_id: string | null;
+  assignee_user_id: string | null;
+  context_note: string | null;
+  source_meeting_id: string | null;
   updated_at: string | null;
 }
 
 function dbRowToTask(row: DbTask): Task {
   return {
     id: row.id,
+    user_id: row.user_id,
     title: row.title,
     description: row.description ?? undefined,
     assignedBy: {
@@ -41,9 +47,14 @@ function dbRowToTask(row: DbTask): Task {
     status: row.status,
     category: row.category ?? undefined,
     project: row.project ?? undefined,
+    projectId: row.project_id ?? undefined,
     meetingId: row.meeting_id ?? undefined,
     workspaceId: row.workspace_id,
     updatedAt: row.updated_at ?? undefined,
+    assignedToMemberId: row.assigned_to_member_id ?? undefined,
+    assigneeUserId: row.assignee_user_id ?? undefined,
+    contextNote: row.context_note ?? undefined,
+    sourceMeetingId: row.source_meeting_id ?? undefined,
   };
 }
 
@@ -56,6 +67,7 @@ function partialTaskToDbRow(updates: Partial<Task>): Record<string, unknown> {
   if (updates.status !== undefined) row.status = updates.status;
   if (updates.category !== undefined) row.category = updates.category ?? null;
   if (updates.project !== undefined) row.project = updates.project ?? null;
+  if (updates.projectId !== undefined) row.project_id = updates.projectId ?? null;
   if (updates.meetingId !== undefined) row.meeting_id = updates.meetingId ?? null;
   if (updates.workspaceId !== undefined) row.workspace_id = updates.workspaceId;
   if (updates.assignedBy !== undefined) {
@@ -66,6 +78,10 @@ function partialTaskToDbRow(updates: Partial<Task>): Record<string, unknown> {
     row.assignee_name = updates.assignee?.name ?? null;
     row.assignee_avatar = updates.assignee?.avatar ?? null;
   }
+  if (updates.assignedToMemberId !== undefined) row.assigned_to_member_id = updates.assignedToMemberId ?? null;
+  if (updates.assigneeUserId !== undefined) row.assignee_user_id = updates.assigneeUserId ?? null;
+  if (updates.contextNote !== undefined) row.context_note = updates.contextNote ?? null;
+  if (updates.sourceMeetingId !== undefined) row.source_meeting_id = updates.sourceMeetingId ?? null;
   return row;
 }
 
@@ -86,6 +102,11 @@ function taskToDbRow(task: Task, userId: string, workspaceId: string) {
     status: task.status,
     category: task.category ?? null,
     project: task.project ?? null,
+    project_id: task.projectId ?? null,
+    assigned_to_member_id: task.assignedToMemberId ?? null,
+    assignee_user_id: task.assigneeUserId ?? null,
+    context_note: task.contextNote ?? null,
+    source_meeting_id: task.sourceMeetingId ?? null,
     updated_at: new Date().toISOString(),
   };
 }
@@ -98,7 +119,7 @@ interface TaskStore {
   addTask: (task: Omit<Task, 'id'>, userId?: string, workspaceId?: string) => Promise<void>;
   updateTask: (id: string, updates: Partial<Task>, userId?: string) => Promise<void>;
   toggleTaskStatus: (id: string, userId?: string) => Promise<void>;
-  deleteTask: (id: string) => Promise<void>;
+  deleteTask: (id: string, userId?: string) => Promise<void>;
   getTasksByMeeting: (meetingId: string) => Task[];
   getTasksByWorkspace: (workspaceId: string) => Task[];
 }
@@ -112,7 +133,7 @@ export const useTaskStore = create<TaskStore>()(
         const { data, error } = await supabase
           .from('tasks')
           .select('*')
-          .eq('user_id', userId)
+          .or(`user_id.eq.${userId},assignee_user_id.eq.${userId}`)
           .order('created_at', { ascending: false });
 
         if (error) {
@@ -147,7 +168,8 @@ export const useTaskStore = create<TaskStore>()(
           const { error } = await supabase
             .from('tasks')
             .update({ ...partialTaskToDbRow(updates), updated_at: new Date().toISOString() })
-            .eq('id', id);
+            .eq('id', id)
+            .eq('user_id', userId);
           if (error) {
             console.error('[useTaskStore] updateTask error:', error);
           }
@@ -163,6 +185,10 @@ export const useTaskStore = create<TaskStore>()(
             return { ...t, status: nextStatus };
           }),
         }));
+        // Fire event on first-ever task completion (for personal workspace nudge)
+        if (nextStatus === 'completed') {
+          window.dispatchEvent(new CustomEvent('queu:task-completed', { detail: { taskId: id } }));
+        }
         // Note: backlog → completed is valid; completed → not-started on uncheck
 
         if (userId) {
@@ -176,9 +202,11 @@ export const useTaskStore = create<TaskStore>()(
         }
       },
 
-      deleteTask: async (id) => {
+      deleteTask: async (id, userId?: string) => {
         set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id) }));
-        const { error } = await supabase.from('tasks').delete().eq('id', id);
+        let query = supabase.from('tasks').delete().eq('id', id);
+        if (userId) query = query.eq('user_id', userId);
+        const { error } = await query;
         if (error) {
           console.error('[useTaskStore] deleteTask error:', error);
         }

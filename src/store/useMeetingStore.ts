@@ -121,8 +121,6 @@ export const useMeetingStore = create<MeetingStore>()(
           return;
         }
 
-        if (!data || data.length === 0) return;
-
         const meetings: Meeting[] = (data as DbMeeting[]).map((row) => ({
           id: row.id,
           title: row.title,

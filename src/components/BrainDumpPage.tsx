@@ -46,13 +46,13 @@ export function BrainDumpPage() {
     const session = sessions.find((s) => s.id === sessionId);
     if (!session) return;
     const notes = session.brain_dump_items.filter((i) => !i.committed && i.type === 'note');
-    await Promise.all(notes.map((i) => updateItem(i.id, { type: 'task' })));
+    await Promise.all(notes.map((i) => updateItem(i.id, { type: 'task' }, user.id)));
     toast.success(`Marked ${notes.length} item${notes.length !== 1 ? 's' : ''} as tasks`);
   };
 
   const handleBulkMarkTasks = async () => {
     const ids = Array.from(selectedIds);
-    await Promise.all(ids.map((id) => updateItem(id, { type: 'task' })));
+    await Promise.all(ids.map((id) => updateItem(id, { type: 'task' }, user.id)));
     setSelectedIds(new Set());
     toast.success(`Marked ${ids.length} item${ids.length !== 1 ? 's' : ''} as tasks`);
   };
@@ -94,7 +94,7 @@ export function BrainDumpPage() {
   };
 
   const handleUndo = async (itemId: string) => {
-    await deleteItem(itemId);
+    await deleteItem(itemId, user.id);
     setSavedIds((s) => { const n = new Set(s); n.delete(itemId); return n; });
     toast('Item restored to inbox');
   };
@@ -112,7 +112,7 @@ export function BrainDumpPage() {
       content: item.description || item.title || '',
     });
     if (error) { toast.error('Failed to link to meeting'); return; }
-    await deleteItem(itemId);
+    await deleteItem(itemId, user.id);
     toast.success(`Linked to "${meetingTitle}" as a pre-meeting note`);
   };
 
@@ -133,7 +133,7 @@ export function BrainDumpPage() {
   };
 
   const handleDelete = async (itemId: string) => {
-    await deleteItem(itemId);
+    await deleteItem(itemId, user.id);
     toast('Item removed');
   };
 
@@ -253,7 +253,7 @@ export function BrainDumpPage() {
                             onCommit={() => void handleCommit(item.id)}
                             onDelete={() => void handleDelete(item.id)}
                             onUndo={() => void handleUndo(item.id)}
-                            onUpdate={(updates) => void updateItem(item.id, updates)}
+                            onUpdate={(updates) => void updateItem(item.id, updates, user.id)}
                             onEditDone={() => setEditingId(null)}
                             onLinkToMeeting={(meetingId, meetingTitle) => void handleLinkToMeeting(item.id, meetingId, meetingTitle)}
                           />
@@ -295,7 +295,7 @@ export function BrainDumpPage() {
                             onCommit={() => void handleCommit(item.id)}
                             onDelete={() => void handleDelete(item.id)}
                             onUndo={() => void handleUndo(item.id)}
-                            onUpdate={(updates) => void updateItem(item.id, updates)}
+                            onUpdate={(updates) => void updateItem(item.id, updates, user.id)}
                             onEditDone={() => setEditingId(null)}
                             onLinkToMeeting={(meetingId, meetingTitle) => void handleLinkToMeeting(item.id, meetingId, meetingTitle)}
                           />

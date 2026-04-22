@@ -145,10 +145,12 @@ export function AdminPage() {
     }
   };
 
-  const loadClerkUsers = async (userId: string) => {
+  const loadClerkUsers = async (_userId: string) => {
     try {
+      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token;
+      if (!clerkToken) { console.warn('[AdminPage] No Clerk token available'); return; }
       const res = await fetch('/api/admin/users', {
-        headers: { 'x-user-id': userId },
+        headers: { 'Authorization': `Bearer ${clerkToken}` },
       });
       if (!res.ok) {
         console.warn('[AdminPage] /api/admin/users returned', res.status);

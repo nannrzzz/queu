@@ -1,15 +1,26 @@
 import { Router, type Request, type Response } from 'express';
-import { createClerkClient } from '@clerk/backend';
+import { createClerkClient, verifyToken } from '@clerk/backend';
 import { ADMIN_USER_IDS } from '../lib/admins.ts';
 
 export const adminRouter = Router();
+
+async function verifyAdminToken(authHeader: string | undefined): Promise<string | null> {
+  if (!authHeader?.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7);
+  try {
+    const verified = await verifyToken(token, { secretKey: process.env.CLERK_SECRET_KEY });
+    return verified.sub ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // ─── GET /api/admin/users ─────────────────────────────────────────────────────
 // Returns Clerk user list (name + email + id) for the admin panel.
 // Only callable by the admin user — verified via the x-user-id header set by the client.
 
 adminRouter.get('/users', async (req: Request, res: Response) => {
-  const requestingUserId = req.headers['x-user-id'] as string | undefined;
+  const requestingUserId = await verifyAdminToken(req.headers['authorization']);
   if (!requestingUserId || !ADMIN_USER_IDS.has(requestingUserId)) {
     res.status(403).json({ error: 'Forbidden' });
     return;

@@ -133,6 +133,7 @@ export const ai = {
 export const zoom = {
   getStatus: async (userId: string): Promise<{ connected: boolean; displayName?: string; email?: string }> => {
     const res = await fetch(`/api/zoom/status?userId=${encodeURIComponent(userId)}`);
+    if (!res.ok) throw new Error(`Zoom status error (${res.status})`);
     return res.json() as Promise<{ connected: boolean; displayName?: string; email?: string }>;
   },
   disconnect: async (userId: string): Promise<{ success: boolean }> => {
@@ -223,18 +224,30 @@ export const brainDump = {
     return res.json() as Promise<{ sessions: BrainDumpSession[] }>;
   },
 
-  updateItem: (itemId: string, updates: Partial<BrainDumpItem>) =>
-    fetch(`/api/brain-dump/item/${itemId}`, {
+  updateItem: async (itemId: string, updates: Partial<BrainDumpItem>, userId: string): Promise<unknown> => {
+    const res = await fetch(`/api/brain-dump/item/${itemId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    }).then((r) => r.json()),
+      body: JSON.stringify({ userId, ...updates }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Update failed' }));
+      throw new Error((err as { error?: string }).error ?? `Update failed (${res.status})`);
+    }
+    return res.json();
+  },
 
   commitItem: (itemId: string, userId: string) =>
     post<{ ok: boolean }>('/brain-dump/commit', { itemId, userId }),
 
-  deleteItem: (itemId: string) =>
-    fetch(`/api/brain-dump/item/${itemId}`, { method: 'DELETE' }).then((r) => r.json()),
+  deleteItem: async (itemId: string, userId: string): Promise<unknown> => {
+    const res = await fetch(`/api/brain-dump/item/${itemId}?userId=${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Delete failed' }));
+      throw new Error((err as { error?: string }).error ?? `Delete failed (${res.status})`);
+    }
+    return res.json();
+  },
 };
 
 // ─── AI Debrief ───────────────────────────────────────────────────────────────

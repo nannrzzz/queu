@@ -23,6 +23,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
+import { RequestedTasksWidget } from './RequestedTasksWidget';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { KanbanBoard } from './KanbanBoard';
@@ -90,15 +91,19 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
         if (!canSeeAll) {
           return (
             t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
-            t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase()
+            t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase() ||
+            t.assigneeUserId === user.id
           );
         }
         return true;
       })
     : tasks;
 
-  // Apply search + filters
-  const filteredTasks = workspaceTasks
+  // Requested tasks are shown in the widget, excluded from main list/kanban
+  const nonRequestedTasks = workspaceTasks.filter((t) => t.status !== 'requested');
+
+  // Apply search + filters (excludes requested — those go to the widget)
+  const filteredTasks = nonRequestedTasks
     .filter((t) => {
       const matchesSearch = !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
@@ -111,8 +116,8 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
       return aCompleted - bCompleted;
     });
 
-  const completed = workspaceTasks.filter((t) => t.status === 'completed').length;
-  const progress = workspaceTasks.length > 0 ? (completed / workspaceTasks.length) * 100 : 0;
+  const completed = nonRequestedTasks.filter((t) => t.status === 'completed').length;
+  const progress = nonRequestedTasks.length > 0 ? (completed / nonRequestedTasks.length) * 100 : 0;
 
   // Load workspace members, categories, and projects
   useEffect(() => {
@@ -225,7 +230,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                 {activeWorkspace?.name ?? 'All'} Tasks
               </h1>
               <p className="text-sm text-muted-foreground">
-                {workspaceTasks.length} tasks
+                {nonRequestedTasks.length} tasks
               </p>
             </div>
             <div className="flex items-center bg-muted rounded-lg p-1 gap-1">
@@ -253,7 +258,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
               <div>
                 <h3 className="font-medium text-foreground">Progress</h3>
                 <p className="text-sm text-muted-foreground">
-                  {completed} of {workspaceTasks.length} tasks complete
+                  {completed} of {nonRequestedTasks.length} tasks complete
                 </p>
               </div>
               <span className="text-2xl font-bold text-primary">{Math.round(progress)}%</span>
@@ -269,7 +274,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                 {members.slice(0, 5).map((m) => (
                   <Avatar key={m.id} className="w-8 h-8 border-2 border-card">
                     <AvatarImage src={m.avatar ?? undefined} alt={m.name} />
-                    <AvatarFallback>{m.name[0]}</AvatarFallback>
+                    <AvatarFallback>{m.name?.[0] ?? '?'}</AvatarFallback>
                   </Avatar>
                 ))}
                 {members.length > 5 && (
@@ -329,14 +334,21 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
         </div>
       </div>
 
+      {/* Requested Tasks widget — shown above both list and kanban views */}
+      <div className="px-4 pt-4 md:px-6">
+        <RequestedTasksWidget tasks={workspaceTasks} workspaceId={wsId} />
+      </div>
+
       {/* Kanban view — full width on desktop, small padding on mobile */}
       {viewMode === 'kanban' && (
         <div className="px-2 py-4 md:px-6 md:py-5">
-          {workspaceTasks.length === 0 ? (
+          {nonRequestedTasks.length === 0 ? (
             <p className="text-muted-foreground/60 text-sm text-center py-10">No tasks yet - tap + to add one.</p>
           ) : (
             <KanbanBoard
-              tasks={filteredTasks}
+              tasks={nonRequestedTasks.filter((t) =>
+                !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase())
+              )}
               onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
               onTaskClick={(task) => setEditingTask({ ...task })}
             />
@@ -347,12 +359,12 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
       {/* List view */}
       {viewMode === 'list' && (
       <div className="px-4 py-4 space-y-3">
-        {workspaceTasks.length === 0 && (
+        {nonRequestedTasks.length === 0 && (
           <p className="text-muted-foreground/60 text-sm text-center py-10">
             No tasks yet - tap + to add one.
           </p>
         )}
-        {workspaceTasks.length > 0 && filteredTasks.length === 0 && (
+        {nonRequestedTasks.length > 0 && filteredTasks.length === 0 && (
           <p className="text-muted-foreground/60 text-sm text-center py-10">
             No tasks match your filters.
           </p>
@@ -410,7 +422,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                     <div className="flex items-center gap-2">
                       <Avatar className="w-6 h-6">
                         <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
-                        <AvatarFallback>{task.assignee.name[0]}</AvatarFallback>
+                        <AvatarFallback>{task.assignee.name?.[0] ?? '?'}</AvatarFallback>
                       </Avatar>
                       <span className="text-sm text-muted-foreground">{task.assignee.name}</span>
                     </div>
@@ -491,7 +503,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                       <div className="flex items-center gap-2">
                         <Avatar className="w-6 h-6">
                           <AvatarImage src={m.avatar ?? undefined} />
-                          <AvatarFallback>{m.name[0]}</AvatarFallback>
+                          <AvatarFallback>{m.name?.[0] ?? '?'}</AvatarFallback>
                         </Avatar>
                         {m.name}
                       </div>
@@ -689,7 +701,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
         confirmLabel="Delete"
         destructive
         onConfirm={() => {
-          if (confirmDelete) { void deleteTask(confirmDelete.id); toast.success('Task deleted'); }
+          if (confirmDelete) { void deleteTask(confirmDelete.id, user.id); toast.success('Task deleted'); }
           setConfirmDelete(null);
         }}
         onCancel={() => setConfirmDelete(null)}

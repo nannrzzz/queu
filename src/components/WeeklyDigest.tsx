@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Calendar, CheckSquare, Clock, AlertCircle, BarChart2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -26,8 +26,8 @@ export function WeeklyDigest({ onBack, onMeetingSelect }: WeeklyDigestProps) {
     overdue: false,
   });
 
-  const now = new Date();
-  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const now = useMemo(() => new Date(), []);
+  const weekAgo = useMemo(() => new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000), [now]);
 
   const dateRange = `${weekAgo.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 
@@ -58,7 +58,6 @@ export function WeeklyDigest({ onBack, onMeetingSelect }: WeeklyDigestProps) {
     if (overdueTasks.length > 0) {
       setOpenSections((s) => ({ ...s, overdue: true }));
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overdueTasks.length]);
 
   useEffect(() => {
@@ -71,8 +70,7 @@ export function WeeklyDigest({ onBack, onMeetingSelect }: WeeklyDigestProps) {
       setBrainDumpCount(count ?? 0);
     }
     void loadBrainDumps();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user.id]);
+  }, [user.id, weekAgo]);
 
   const toggleSection = (key: string) => {
     setOpenSections((s) => ({ ...s, [key]: !s[key] }));

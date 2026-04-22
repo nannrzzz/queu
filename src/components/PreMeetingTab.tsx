@@ -572,7 +572,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
             <div className="flex gap-3">
               <Avatar className="w-10 h-10">
                 <AvatarImage src={item.user.avatar} alt={item.user.name} />
-                <AvatarFallback>{item.user.name[0]}</AvatarFallback>
+                <AvatarFallback>{item.user.name?.[0] ?? '?'}</AvatarFallback>
               </Avatar>
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-1">

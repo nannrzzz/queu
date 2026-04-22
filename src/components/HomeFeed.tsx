@@ -34,7 +34,7 @@ function AttendeeAvatar({ attendee, allTasks }: { attendee: { id: string; name: 
     <div className="relative" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       <Avatar className="w-6 h-6 border-2 border-card cursor-pointer">
         <AvatarImage src={attendee.avatar} alt={attendee.name} />
-        <AvatarFallback className="text-[9px]">{attendee.name[0]}</AvatarFallback>
+        <AvatarFallback className="text-[9px]">{attendee.name?.[0] ?? '?'}</AvatarFallback>
       </Avatar>
       {open && (
         <div className="absolute bottom-8 left-0 z-50 w-48 bg-popover border border-border rounded-lg shadow-lg p-3 pointer-events-none">
@@ -54,7 +54,6 @@ function AttendeeAvatar({ attendee, allTasks }: { attendee: { id: string; name: 
     </div>
   );
 }
-import type { Task } from '@/store/types';
 
 interface HomeFeedProps {
   onMeetingSelect: (meetingId: string) => void;
@@ -208,7 +207,7 @@ function TaskColumn({
                     <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground flex-wrap">
                       {inlineDateTaskId === task.id ? (
                         <div className="w-full" onClick={(e) => e.stopPropagation()}>
-                          <HorizonPicker value={inlineDateDraft} onChange={() => {}} />
+                          <HorizonPicker value={inlineDateDraft} onChange={setInlineDateDraft} />
                           <div className="flex gap-2 mt-1">
                             <button onClick={() => onInlineSave(task.id)} className="text-xs font-semibold text-primary hover:underline">Save</button>
                             <button onClick={onInlineCancel} className="text-xs text-muted-foreground hover:underline">Cancel</button>
@@ -260,9 +259,10 @@ function TaskColumn({
 function getGreeting(name: string): string {
   const hour = new Date().getHours();
   const first = name.split(' ')[0];
-  if (hour < 12) return `Good morning, ${first}! 👋`;
-  if (hour < 17) return `Good afternoon, ${first}! 👋`;
-  return `Good evening, ${first}! 👋`;
+  const suffix = first ? `, ${first}` : '';
+  if (hour < 12) return `Good morning${suffix}! 👋`;
+  if (hour < 17) return `Good afternoon${suffix}! 👋`;
+  return `Good evening${suffix}! 👋`;
 }
 
 function getProminentDate(): string {
@@ -310,31 +310,30 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   const [nudgeMinutes, setNudgeMinutes] = useState(0);
   const dismissedRef = useRef<Set<string>>(new Set());
 
-  const checkNudge = () => {
-    const now = Date.now();
-    const soonest = allStoreMeetings
-      .filter((m) => {
-        if (!m.rawStart || m.isPast) return false;
-        if (dismissedRef.current.has(m.id)) return false;
-        const diff = new Date(m.rawStart).getTime() - now;
-        return diff > 0 && diff <= 30 * 60 * 1000;
-      })
-      .sort((a, b) => new Date(a.rawStart!).getTime() - new Date(b.rawStart!).getTime())[0];
-
-    if (soonest) {
-      const mins = Math.round((new Date(soonest.rawStart!).getTime() - now) / 60000);
-      setNudgeMeetingId(soonest.id);
-      setNudgeMinutes(mins);
-    } else {
-      setNudgeMeetingId(null);
-    }
-  };
-
   useEffect(() => {
+    const checkNudge = () => {
+      const now = Date.now();
+      const soonest = allStoreMeetings
+        .filter((m) => {
+          if (!m.rawStart || m.isPast) return false;
+          if (dismissedRef.current.has(m.id)) return false;
+          const diff = new Date(m.rawStart).getTime() - now;
+          return diff > 0 && diff <= 30 * 60 * 1000;
+        })
+        .sort((a, b) => new Date(a.rawStart!).getTime() - new Date(b.rawStart!).getTime())[0];
+
+      if (soonest) {
+        const mins = Math.round((new Date(soonest.rawStart!).getTime() - now) / 60000);
+        setNudgeMeetingId(soonest.id);
+        setNudgeMinutes(mins);
+      } else {
+        setNudgeMeetingId(null);
+      }
+    };
+
     checkNudge();
     const interval = setInterval(checkNudge, 60_000);
     return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allStoreMeetings]);
 
   const nudgeMeeting = nudgeMeetingId ? getMeeting(nudgeMeetingId) : null;
@@ -439,10 +438,12 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   });
 
   const snoozeAllOverdue = () => {
+    if (!window.confirm(`Push all ${overdueTasks.length} overdue task${overdueTasks.length !== 1 ? 's' : ''} to tomorrow?`)) return;
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     const newDate = tomorrow.toISOString().slice(0, 10);
     overdueTasks.forEach((t) => void updateTask(t.id, { dueDate: newDate }, user.id));
+    toast.success(`${overdueTasks.length} task${overdueTasks.length !== 1 ? 's' : ''} snoozed to tomorrow`);
   };
 
   const handleToggleTask = (taskId: string) => {
@@ -855,7 +856,17 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       </div>
 
       {/* Create Task Dialog */}
-      <Dialog open={showCreateTaskDialog} onOpenChange={setShowCreateTaskDialog}>
+      <Dialog open={showCreateTaskDialog} onOpenChange={(open) => {
+        if (!open) {
+          setNewTaskTitle('');
+          setNewTaskDescription('');
+          setNewTaskDueDate('');
+          setNewTaskPriority('medium');
+          setNewTaskCategory('');
+          setNewTaskProject('');
+        }
+        setShowCreateTaskDialog(open);
+      }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Create New Task</DialogTitle>

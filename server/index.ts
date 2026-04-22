@@ -52,4 +52,12 @@ app.listen(PORT, () => {
   console.log(`✅ Queu API server running on http://localhost:${PORT}`);
   console.log(`   OpenAI key loaded: ${!!process.env.OPENAI_API_KEY}`);
   console.log(`   CWD: ${process.cwd()}`);
+
+  // Warn loudly if the service key is missing — routes will silently fall back
+  // to the anon key which goes through RLS and will fail on service-level operations.
+  if (!process.env.SUPABASE_SERVICE_KEY) {
+    console.warn('⚠️  SUPABASE_SERVICE_KEY is not set. Server routes will use the anon key,');
+    console.warn('   which means RLS applies and service-level operations (invites, brain dump');
+    console.warn('   commits, etc.) may fail silently. Set SUPABASE_SERVICE_KEY in .env.local.');
+  }
 });

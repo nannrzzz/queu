@@ -293,7 +293,7 @@ function MeetingHero({ meetingId, onBack, onEdit }: { meetingId: string; onBack:
               {meeting.attendees.slice(0, 7).map((a) => (
                 <Avatar key={a.id} className="w-8 h-8 border-2 border-card ring-0">
                   <AvatarImage src={a.avatar} alt={a.name} />
-                  <AvatarFallback className="text-[10px] font-semibold">{a.name[0]}</AvatarFallback>
+                  <AvatarFallback className="text-[10px] font-semibold">{a.name?.[0] ?? '?'}</AvatarFallback>
                 </Avatar>
               ))}
               {meeting.attendees.length > 7 && (
@@ -493,8 +493,7 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
     };
     window.addEventListener(PREP_AI_EVENT, handler);
     return () => window.removeEventListener(PREP_AI_EVENT, handler);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activity, meeting]);
+  }, [handleGenerateAgenda, handleSummarize]);
 
   const insertActivity = async (type: 'question' | 'note', content: string) => {
     await supabase.from('meeting_activity').insert({
@@ -553,23 +552,23 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
     toast.success('Action item added');
   };
 
-  const handleGenerateAgenda = async () => {
+  const handleGenerateAgenda = useCallback(async () => {
     if (!meeting) return;
     setIsGeneratingAgenda(true); setShowAgenda(true); setAgenda('');
     try {
       const { agenda: r } = await ai.agenda(meeting.title, meeting.attendees.map((a) => a.name), getTasksByMeeting(meetingId).map((t) => t.title), activity.filter((a) => a.type === 'note').map((a) => a.content), undefined);
       setAgenda(r);
     } catch { setAgenda('⚠️ AI unavailable — if this keeps happening, use error code: AI-AGENDA in your bug report. Try again in a moment.'); } finally { setIsGeneratingAgenda(false); }
-  };
+  }, [meeting, meetingId, activity, getTasksByMeeting]);
 
-  const handleSummarize = async () => {
+  const handleSummarize = useCallback(async () => {
     if (!activity.length) { toast.error('No activity yet'); return; }
     setIsSummarizing(true); setShowSummary(true); setSummary('');
     try {
       const { summary: r } = await ai.summarize(meeting?.title ?? 'Meeting', activity.map((a) => `[${a.type}] ${a.user.name}: ${a.content}`));
       setSummary(r);
     } catch { setSummary('⚠️ AI unavailable — if this keeps happening, use error code: AI-SUMMARY in your bug report. Try again in a moment.'); } finally { setIsSummarizing(false); }
-  };
+  }, [meeting, activity]);
 
   const questions = activity.filter((a) => a.type === 'question');
   const notes = activity.filter((a) => a.type === 'note');
@@ -695,7 +694,7 @@ function ActivityRow({ item, onReact }: { item: ActivityItem; onReact: (id: stri
     <div className="flex gap-3 group">
       <Avatar className="w-8 h-8 flex-shrink-0 mt-0.5">
         <AvatarImage src={item.user.avatar} alt={item.user.name} />
-        <AvatarFallback className="text-xs font-semibold">{item.user.name[0]}</AvatarFallback>
+        <AvatarFallback className="text-xs font-semibold">{item.user.name?.[0] ?? '?'}</AvatarFallback>
       </Avatar>
       <div className="flex-1 min-w-0">
         {/* Name + timestamp */}

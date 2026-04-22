@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Loader2, Users } from 'lucide-react';
+import { Loader2, Users, Sparkles } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
+import { supabase } from '@/lib/supabase';
 import type { Workspace } from '@/store/types';
 
 interface InvitedOnboardingProps {
@@ -94,7 +95,6 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
       }
 
       // Add the joined workspace to the local store so the app can switch to it
-      // We build a minimal Workspace object from the invite response
       const joinedWorkspace: Workspace = {
         id: data.workspaceId ?? inviteInfo.workspaceId,
         name: data.workspaceName ?? inviteInfo.workspaceName,
@@ -103,7 +103,37 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
         memberCount: 1,
       };
 
-      // Inject into store directly (we can't use addWorkspace since that inserts a new row)
+      // Silently create a personal workspace in the background.
+      // Don't show it yet — it surfaces via the first-task-complete nudge.
+      // We insert directly to Supabase so it exists, but don't add to store nav yet.
+      if (user?.id) {
+        void (async () => {
+          try {
+            const { data: personalWs } = await supabase
+              .from('workspaces')
+              .insert({
+                name: `${displayName.trim() || 'My'} Workspace`,
+                type: 'personal',
+                color: 'bg-violet-500',
+                owner_id: user.id,
+                user_id: user.id,
+                description: 'Your personal workspace.',
+              })
+              .select('id, name, type, color')
+              .single();
+            if (personalWs) {
+              // Stash the personal workspace ID so the nudge can reveal it later
+              const ws = personalWs as { id: string; name: string; type: string; color: string };
+              sessionStorage.setItem('queu_personal_workspace_id', ws.id);
+              sessionStorage.setItem('queu_personal_workspace_name', ws.name);
+            }
+          } catch {
+            // Non-fatal — user can create a personal workspace manually later
+          }
+        })();
+      }
+
+      // Switch to the invited workspace immediately
       useWorkspaceStore.setState((s) => ({
         workspaces: [...s.workspaces, joinedWorkspace],
         currentWorkspaceId: joinedWorkspace.id,
@@ -206,9 +236,11 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
         </div>
       </div>
 
-      <p className="text-xs text-muted-foreground/60 mt-6">
-        You can always create your own workspaces later
-      </p>
+      {/* Subtle personal workspace hint */}
+      <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground/50">
+        <Sparkles className="w-3 h-3 flex-shrink-0" />
+        <span>We'll set up a personal workspace for you too — you'll find it when you're ready.</span>
+      </div>
     </div>
   );
 }

@@ -31,6 +31,9 @@ import { CalendarView } from './components/CalendarView';
 import { HelpDrawer } from './components/HelpDrawer';
 import { WhatsNewPopup } from './components/WhatsNewPopup';
 import { TaskBurn } from './components/TaskBurn';
+import { PersonalWorkspaceNudge } from './components/PersonalWorkspaceNudge';
+import { PersonalWorkspaceSetup } from './components/PersonalWorkspaceSetup';
+import { ActivityTicker } from './components/ActivityTicker';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
@@ -60,6 +63,10 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [showFeedback, setShowFeedback] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showTaskBurn, setShowTaskBurn] = useState(false);
+  const [showPersonalSetup, setShowPersonalSetup] = useState(false);
+  const [personalSetupWsId, setPersonalSetupWsId] = useState('');
+  // Tracks whether the nudge should be visible — triggered by first task complete
+  const [showPersonalNudge, setShowPersonalNudge] = useState(false);
   const { theme, setTheme } = useTheme();
   const { pendingCount } = useBrainDumpStore();
   const { user } = useUserStore();
@@ -89,6 +96,21 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
     useCalendarSync({ getGoogleToken });
+
+  // Trigger personal workspace nudge after first task is completed.
+  // Only fires if there's a pending personal workspace (invited user flow).
+  useEffect(() => {
+    const hasPendingPersonal = !!sessionStorage.getItem('queu_personal_workspace_id');
+    const alreadyDismissed = !!localStorage.getItem('queu_personal_nudge_dismissed');
+    if (!hasPendingPersonal || alreadyDismissed) return;
+
+    const handler = () => {
+      // Show nudge on first task status toggle to completed
+      setShowPersonalNudge(true);
+    };
+    window.addEventListener('queu:task-completed', handler);
+    return () => window.removeEventListener('queu:task-completed', handler);
+  }, []);
 
   // Listen for workspace-join toast events (from the existing-user invite accept flow)
   useEffect(() => {
@@ -231,7 +253,11 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
             <div className="hidden md:block">
               <WorkspaceSwitcher />
             </div>
-            <div className="flex items-center gap-2 md:ml-auto">
+            {/* Activity ticker — center of header, desktop only */}
+            <div className="flex-1 flex justify-center">
+              <ActivityTicker />
+            </div>
+            <div className="flex items-center gap-2">
               {/* Header pill: date + calendar sync + theme toggle */}
               <div className="flex items-center gap-2 md:gap-3 px-3 py-1.5 rounded-full bg-muted border border-border shadow-sm">
                 {/* Date — hidden on small screens */}
@@ -301,6 +327,24 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       <HelpDrawer open={showHelp} onClose={() => setShowHelp(false)} />
       <WhatsNewPopup />
       <TaskBurn open={showTaskBurn} onClose={() => setShowTaskBurn(false)} />
+
+      {/* Personal workspace nudge — fires after first task complete (invited users) */}
+      {showPersonalNudge && (
+        <PersonalWorkspaceNudge
+          onSetupPersonal={(wsId) => {
+            setShowPersonalNudge(false);
+            setPersonalSetupWsId(wsId);
+            setShowPersonalSetup(true);
+          }}
+        />
+      )}
+
+      {/* Personal workspace personalization modal + tour */}
+      <PersonalWorkspaceSetup
+        open={showPersonalSetup}
+        workspaceId={personalSetupWsId}
+        onComplete={() => setShowPersonalSetup(false)}
+      />
     </div>
   );
 }
@@ -425,15 +469,19 @@ function AuthenticatedApp() {
       });
   }, [user]);
 
-  // Accept workspace invite token from URL — handles existing users who click
-  // an invite email while already signed in. New users are handled in AppShell
-  // before auth (InvitedOnboarding). Existing users land here and we silently join.
+  // Accept workspace invite token from URL — handles both:
+  //   a) Existing users who click an invite link while already signed in
+  //   b) New users who just signed up via Clerk (token stashed in sessionStorage)
   useEffect(() => {
     if (!user) return;
     const params = new URLSearchParams(window.location.search);
-    const wsToken = params.get('workspace_invite_token');
+    const wsToken =
+      params.get('workspace_invite_token') ??
+      sessionStorage.getItem('queu_pending_workspace_invite');
     if (!wsToken) return;
 
+    // Clean up from both URL and sessionStorage
+    sessionStorage.removeItem('queu_pending_workspace_invite');
     const url = new URL(window.location.href);
     url.searchParams.delete('workspace_invite_token');
     window.history.replaceState({}, '', url.toString());
@@ -510,6 +558,18 @@ function AuthenticatedApp() {
 }
 
 export default function App() {
+  // Persist workspace invite token through Clerk's sign-in redirect.
+  // If a token is in the URL, stash it in sessionStorage before Clerk
+  // potentially wipes the query string during its hash-routing flow.
+  // AuthenticatedApp reads from sessionStorage as a fallback.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('workspace_invite_token');
+    if (token) {
+      sessionStorage.setItem('queu_pending_workspace_invite', token);
+    }
+  }, []);
+
   if (PUBLISHABLE_KEY) return <AuthenticatedApp />;
   return <AppShell />;
 }

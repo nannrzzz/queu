@@ -234,6 +234,18 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
     await saveDebrief(updated);
   }
 
+  async function deleteLoop(id: string) {
+    if (!debrief) return;
+    const updated = { ...debrief, openLoops: debrief.openLoops.filter((l) => l.id !== id) };
+    await saveDebrief(updated);
+  }
+
+  async function deleteAction(id: string) {
+    if (!debrief) return;
+    const updated = { ...debrief, actionItems: debrief.actionItems.filter((a) => a.id !== id) };
+    await saveDebrief(updated);
+  }
+
   async function markLoopAsTask(id: string) {
     if (!debrief) return;
     const updated = {
@@ -662,6 +674,13 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                             Add Task
                           </Button>
                         )}
+                        <button
+                          onClick={() => void deleteLoop(loop.id)}
+                          className="p-1 rounded text-muted-foreground/30 hover:text-red-400 transition-colors"
+                          title="Remove"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
                       </>
                     )}
                   </div>
@@ -711,18 +730,27 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                         <Check className="w-3 h-3" /> Task
                       </span>
                     ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 text-xs text-blue-400 hover:text-blue-300"
-                        onClick={() =>
-                          openTaskModal(item.text, () => {
-                            void markActionAsTask(item.id);
-                          })
-                        }
-                      >
-                        Add Task
-                      </Button>
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs text-blue-400 hover:text-blue-300"
+                          onClick={() =>
+                            openTaskModal(item.text, () => {
+                              void markActionAsTask(item.id);
+                            })
+                          }
+                        >
+                          Add Task
+                        </Button>
+                        <button
+                          onClick={() => void deleteAction(item.id)}
+                          className="p-1 rounded text-muted-foreground/30 hover:text-red-400 transition-colors"
+                          title="Remove"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

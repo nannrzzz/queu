@@ -9,9 +9,9 @@ interface BrainDumpStore {
 
   loadPending: (userId: string) => Promise<void>;
   addSession: (session: BrainDumpSession) => void;
-  updateItem: (itemId: string, updates: Partial<BrainDumpItem>) => Promise<void>;
+  updateItem: (itemId: string, updates: Partial<BrainDumpItem>, userId: string) => Promise<void>;
   commitItem: (itemId: string, userId: string) => Promise<void>;
-  deleteItem: (itemId: string) => Promise<void>;
+  deleteItem: (itemId: string, userId: string) => Promise<void>;
 }
 
 export const useBrainDumpStore = create<BrainDumpStore>((set, get) => ({
@@ -46,8 +46,10 @@ export const useBrainDumpStore = create<BrainDumpStore>((set, get) => ({
     });
   },
 
-  updateItem: async (itemId, updates) => {
-    // Optimistic
+  updateItem: async (itemId, updates, userId) => {
+    // Snapshot for rollback
+    const snapshot = get().sessions;
+    // Optimistic update
     set((state) => ({
       sessions: state.sessions.map((s) => ({
         ...s,
@@ -56,7 +58,14 @@ export const useBrainDumpStore = create<BrainDumpStore>((set, get) => ({
         ),
       })),
     }));
-    await brainDump.updateItem(itemId, updates);
+    try {
+      await brainDump.updateItem(itemId, updates, userId);
+    } catch (err) {
+      // Roll back on failure
+      set({ sessions: snapshot });
+      console.error('[useBrainDumpStore] updateItem failed, rolled back:', err);
+      throw err;
+    }
   },
 
   commitItem: async (itemId, userId) => {
@@ -79,8 +88,8 @@ export const useBrainDumpStore = create<BrainDumpStore>((set, get) => ({
     await useTaskStore.getState().loadFromSupabase(userId);
   },
 
-  deleteItem: async (itemId) => {
-    await brainDump.deleteItem(itemId);
+  deleteItem: async (itemId, userId) => {
+    await brainDump.deleteItem(itemId, userId);
     set((state) => {
       const sessions = state.sessions.map((s) => ({
         ...s,

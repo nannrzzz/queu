@@ -553,3 +553,35 @@ workspaceRouter.post('/:workspaceId/columns/reorder', async (req: Request, res: 
 
   res.json({ ok: true });
 });
+
+// ─── Shared helper: write activity event ─────────────────────────────────────
+// Call this from any server route to log an event to workspace_activity.
+// Uses the service-key supabase client so the service_role insert policy passes.
+
+export interface ActivityLogEntry {
+  workspaceId: string;
+  actorUserId: string;
+  actorName: string;
+  actorAvatar?: string | null;
+  eventType: string;
+  entityId?: string;
+  entityTitle?: string;
+  detail?: string;
+}
+
+export async function logActivity(entry: ActivityLogEntry): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.from('workspace_activity').insert({
+    workspace_id: entry.workspaceId,
+    actor_user_id: entry.actorUserId,
+    actor_name: entry.actorName,
+    actor_avatar: entry.actorAvatar ?? null,
+    event_type: entry.eventType,
+    entity_id: entry.entityId ?? null,
+    entity_title: entry.entityTitle ?? null,
+    detail: entry.detail ?? null,
+  });
+  if (error) {
+    console.error('[logActivity] error:', error.message);
+  }
+}

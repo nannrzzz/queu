@@ -778,20 +778,33 @@ meetingsRouter.post('/update', async (
 interface PrePopulateBody {
   meetingId: string;
   questions: string[];
+  clerkToken: string;
 }
 
 meetingsRouter.post("/pre-populate", async (
   req: Request<object, object, PrePopulateBody>,
   res: Response
 ) => {
-  const { meetingId, questions } = req.body;
+  const { meetingId, questions, clerkToken } = req.body;
 
-  if (!meetingId || !questions?.length) {
-    res.status(400).json({ error: "meetingId and questions are required" });
+  if (!meetingId || !questions?.length || !clerkToken) {
+    res.status(400).json({ error: "meetingId, questions, and clerkToken are required" });
     return;
   }
 
+  const userId = await verifyClerkToken(clerkToken);
+  if (!userId) { res.status(401).json({ error: 'Invalid or expired token' }); return; }
+
   const supabase = getSupabase();
+
+  // Verify the meeting belongs to this user before inserting activity
+  const { data: meeting } = await supabase
+    .from('meetings')
+    .select('id')
+    .eq('id', meetingId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (!meeting) { res.status(403).json({ error: 'Meeting not found or access denied' }); return; }
 
   const rows = questions.map((question) => ({
     meeting_id: meetingId,

@@ -28,6 +28,7 @@ export interface Meeting {
 
 export interface Task {
   id: string;
+  user_id?: string;             // Clerk ID of task creator (for notifications)
   title: string;
   description?: string;
   assignedBy: {
@@ -36,9 +37,11 @@ export interface Task {
   };
   dueDate: string;
   priority: 'low' | 'medium' | 'high';
-  status: 'backlog' | 'not-started' | 'in-progress' | 'completed';
+  status: 'requested' | 'backlog' | 'not-started' | 'in-progress' | 'completed';
   category?: string;
+  /** @deprecated Use projectId instead. Kept for backwards compat until all writes use projectId. */
   project?: string;
+  projectId?: string;           // UUID FK to projects.id
   meetingId?: string;
   workspaceId?: string;
   updatedAt?: string;
@@ -46,6 +49,10 @@ export interface Task {
     name: string;
     avatar: string;
   };
+  assignedToMemberId?: string;  // FK to workspace_members.id
+  assigneeUserId?: string;      // Clerk user ID of assignee (works for owners too)
+  contextNote?: string;         // context for the assignee
+  sourceMeetingId?: string;     // which meeting this task came from
 }
 
 export interface Workspace {

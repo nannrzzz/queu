@@ -17,7 +17,7 @@ import type { Task } from '@/store/types';
 
 interface Category { id: string; name: string; color: string; }
 interface Project { id: string; name: string; }
-interface Member { id: string; name: string; avatar?: string | null; }
+interface Member { id: string; user_id: string; name: string; avatar?: string | null; }
 
 interface TaskFormDialogProps {
   open: boolean;
@@ -61,8 +61,9 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const [priority, setPriority] = useState<Task['priority']>('medium');
   const [status, setStatus] = useState<Task['status']>(defaultStatus ?? 'not-started');
   const [category, setCategory] = useState('');
-  const [project, setProject] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
+  const [contextNote, setContextNote] = useState('');
   const [linkedMeetingId, setLinkedMeetingId] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -82,7 +83,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
       const [catRes, projRes, memberRes] = await Promise.all([
         supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
         supabase.from('projects').select('id, name').eq('workspace_id', wsId).order('name'),
-        supabase.from('workspace_members').select('id, name, avatar').eq('workspace_id', wsId).order('name'),
+        supabase.from('workspace_members').select('id, user_id, name, avatar').eq('workspace_id', wsId).order('name'),
       ]);
       if (!catRes.error) setCategories((catRes.data ?? []) as Category[]);
       if (!projRes.error) setProjects((projRes.data ?? []) as Project[]);
@@ -94,7 +95,8 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const reset = () => {
     setTitle(''); setDescription(''); setDueDate('');
     setPriority('medium'); setStatus(defaultStatus ?? 'not-started');
-    setCategory(''); setProject(''); setAssigneeId(''); setLinkedMeetingId('');
+    setCategory(''); setProjectId(''); setAssigneeId('');
+    setContextNote(''); setLinkedMeetingId('');
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -103,20 +105,32 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
     if (!title.trim()) return;
     setSaving(true);
     const selectedMember = members.find((m) => m.id === assigneeId);
+    const selectedProject = projects.find((p) => p.id === projectId);
+    // If assigning to someone else, land it as 'requested' in their inbox
+    const effectiveStatus: Task['status'] =
+      assigneeId && assigneeId !== '_none' && selectedMember?.user_id !== user.id
+        ? 'requested'
+        : status;
     try {
       await addTask(
         {
           title: title.trim(),
           description,
-          assignedBy: { name: 'You', avatar: user.avatar ?? '' },
+          assignedBy: { name: user.name ?? 'You', avatar: user.avatar ?? '' },
           assignee: selectedMember
             ? { name: selectedMember.name, avatar: selectedMember.avatar ?? '' }
             : undefined,
           dueDate,
           priority,
-          status,
+          status: effectiveStatus,
           category: category && category !== '_none' ? category : undefined,
-          project: project && project !== '_none' ? project : undefined,
+          project: selectedProject?.name,               // keep for backwards compat
+          projectId: projectId && projectId !== '_none' ? projectId : undefined,
+          assignedToMemberId: assigneeId && assigneeId !== '_none' ? assigneeId : undefined,
+          assigneeUserId: assigneeId && assigneeId !== '_none'
+            ? (members.find((m) => m.id === assigneeId)?.user_id ?? undefined)
+            : undefined,
+          contextNote: contextNote.trim() || undefined,
           meetingId: linkedMeetingId && linkedMeetingId !== '_none' ? linkedMeetingId : undefined,
           workspaceId: wsId,
         },
@@ -198,12 +212,12 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
           {/* Project */}
           <div>
             <label className="text-sm font-medium mb-1.5 block">Project</label>
-            <Select value={project} onValueChange={setProject}>
+            <Select value={projectId} onValueChange={setProjectId}>
               <SelectTrigger><SelectValue placeholder="Assign to project (optional)" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="_none">No project</SelectItem>
                 {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -244,7 +258,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
                       <div className="flex items-center gap-2">
                         <Avatar className="w-5 h-5">
                           <AvatarImage src={m.avatar ?? undefined} />
-                          <AvatarFallback>{m.name[0]}</AvatarFallback>
+                          <AvatarFallback>{m.name?.[0] ?? '?'}</AvatarFallback>
                         </Avatar>
                         {m.name}
                       </div>
@@ -252,6 +266,20 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          )}
+
+          {/* Context note — only show when assigning to someone */}
+          {assigneeId && assigneeId !== '_none' && (
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">Context for assignee <span className="text-muted-foreground font-normal">(optional)</span></label>
+              <Textarea
+                placeholder="Why does this matter? What do they need to know?"
+                value={contextNote}
+                onChange={(e) => setContextNote(e.target.value)}
+                rows={2}
+                className="resize-none"
+              />
             </div>
           )}
 
