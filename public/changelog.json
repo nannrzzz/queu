@@ -2,6 +2,22 @@
   "version": "2026-04-20",
   "entries": [
     {
+      "date": "2026-04-22",
+      "title": "Requested Tasks, Activity Ticker, smarter invite flow, and member access controls",
+      "items": [
+        "Requested Tasks — tasks assigned to you by someone else land in a dedicated yellow widget (list view) or column (Kanban), so nothing slips into your list without your say-so",
+        "Accept, complete immediately, or decline an assigned task — with an optional response note on decline",
+        "Task assignment now includes a Context Note field — assigners can explain why a task is being sent",
+        "Activity Ticker in the desktop header — see live workspace activity rotating every 5 seconds; click to open the full Activity Log",
+        "Hide the ticker with the × button — your preference is saved",
+        "Workspace invite flow updated — invitees see a personalized \"You're invited to Queu\" screen, not a generic welcome",
+        "Accepted invites land you directly in the invited workspace — no setup modals in the way",
+        "Personal Workspace revealed after your first task (for invited users) — with a 3-step tour covering calendar, tasks, and Brain Dump",
+        "Member access tightened — Members only see projects they're added to, meetings they're invited to, and tasks they created or are assigned to",
+        "Security hardening — six database RLS policies updated to properly scope data per user and role"
+      ]
+    },
+    {
       "date": "2026-04-20",
       "title": "Kanban overhaul, drag-and-drop, and meeting automations",
       "items": [
