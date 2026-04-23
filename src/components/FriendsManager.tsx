@@ -370,6 +370,14 @@ export function FriendsManager() {
     return matchesSearch && matchesGroup;
   });
 
+  // Detect duplicate emails (same email, multiple rows)
+  const emailCounts = members.reduce((acc, m) => {
+    const key = m.email.toLowerCase();
+    acc[key] = (acc[key] ?? 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+  const isDuplicate = (email: string) => (emailCounts[email.toLowerCase()] ?? 0) > 1;
+
   const getStatusColor = (status: Member['status']) => {
     switch (status) {
       case 'active': return 'bg-green-500/15 text-green-400';
@@ -469,7 +477,18 @@ export function FriendsManager() {
                           </button>
                         )}
                       </div>
-                      <p className="text-sm text-muted-foreground">{member.email}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm text-muted-foreground">{member.email}</p>
+                        {isDuplicate(member.email) && (
+                          <span
+                            className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 cursor-pointer"
+                            title="Duplicate entry — click to remove this one"
+                            onClick={() => isOwner && setConfirmDeleteMemberId(member.id)}
+                          >
+                            ⚠ Duplicate
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 

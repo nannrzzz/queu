@@ -40,6 +40,7 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { TaskProgressCard } from './TaskProgressCard';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import type { Task } from '@/store/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -473,6 +474,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
   const { user } = useUserStore();
 
   const [addingStatus, setAddingStatus] = useState<Task['status'] | null>(null);
+  const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [filterProject, setFilterProject] = useState('__all__');
   const [filterGroup, setFilterGroup] = useState('__all__');
   const [groups, setGroups] = useState<{ id: string; name: string; color: string }[]>([]);
@@ -706,7 +708,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
                 columns={columns}
                 tasks={colTasks}
                 onStatusChange={onStatusChange}
-                onTaskClick={onTaskClick}
+                onTaskClick={(task) => setDetailTask({ ...task })}
                 onDeleteRequest={(t) => setConfirmDelete(t)}
                 onPriorityChange={(id, priority) => void updateTask(id, { priority }, user.id)}
                 onAddTask={(status) => setAddingStatus(status)}
@@ -742,6 +744,20 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {/* Task Detail Drawer */}
+      <TaskDetailDrawer
+        task={detailTask}
+        currentUserId={user.id}
+        onClose={() => setDetailTask(null)}
+        onEdit={(task) => { setDetailTask(null); onTaskClick?.(task); }}
+        onDelete={(task) => { setDetailTask(null); setConfirmDelete(task); }}
+        onToggleComplete={(task) => {
+          const next = task.status === 'completed' ? 'not-started' : 'completed';
+          void updateTask(task.id, { status: next }, user.id);
+          setDetailTask(null);
+        }}
+      />
 
       {/* Full-width wrapper for desktop: override px-4 in parent */}
       <TaskFormDialog

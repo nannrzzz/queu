@@ -30,6 +30,7 @@ import { KanbanBoard } from './KanbanBoard';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { TaskProgressCard } from './TaskProgressCard';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import type { Task } from '@/store/types';
 
 interface WorkspaceMember {
@@ -85,6 +86,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null);
 
   // Tasks scoped to active workspace
@@ -396,7 +398,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                 !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase())
               )}
               onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
-              onTaskClick={(task) => setEditingTask({ ...task })}
+              onTaskClick={(task) => setDetailTask({ ...task })}
             />
           )}
         </div>
@@ -433,7 +435,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                 <div className="flex items-start justify-between mb-2">
                   <h3
                     className={`font-medium flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'}`}
-                    onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
+                    onClick={() => setDetailTask({ ...task })}
                   >
                     {task.title}
                     {task.description && (
@@ -644,6 +646,16 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Task Detail Drawer */}
+      <TaskDetailDrawer
+        task={detailTask}
+        currentUserId={user.id}
+        onClose={() => setDetailTask(null)}
+        onEdit={(task) => { setDetailTask(null); setEditingTask({ ...task }); }}
+        onDelete={(task) => { setDetailTask(null); handleDelete(task.id, task.title); }}
+        onToggleComplete={(task) => { void toggleTaskStatus(task.id, user.id); setDetailTask(null); }}
+      />
 
       {/* Edit Task Dialog */}
       <Dialog open={!!editingTask} onOpenChange={(open) => { if (!open) setEditingTask(null); }}>

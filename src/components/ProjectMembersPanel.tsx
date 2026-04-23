@@ -17,6 +17,8 @@ import { toast } from 'sonner';
 
 interface WsMember { id: string; name: string; email: string; avatar: string | null; }
 interface ProjMember { id: string; member_id: string; name: string; avatar: string | null; }
+interface WsGroup { id: string; name: string; color: string; }
+interface ProjGroup { id: string; group_id: string; name: string; color: string; }
 
 interface ProjectMembersPanelProps {
   projectId: string;
@@ -39,21 +41,17 @@ export function ProjectMembersPanel({
   const [open, setOpen] = useState(defaultOpen);
   const [wsMembers, setWsMembers] = useState<WsMember[]>([]);
   const [projMembers, setProjMembers] = useState<ProjMember[]>([]);
+  const [wsGroups, setWsGroups] = useState<WsGroup[]>([]);
+  const [projGroups, setProjGroups] = useState<ProjGroup[]>([]);
   const [loading, setLoading] = useState(false);
 
   const load = async () => {
     setLoading(true);
-    const [wmRes, pmRes] = await Promise.all([
-      supabase
-        .from('workspace_members')
-        .select('id, name, email, avatar')
-        .eq('workspace_id', workspaceId)
-        .eq('status', 'active')
-        .order('name'),
-      supabase
-        .from('project_members')
-        .select('id, member_id, workspace_members(name, avatar)')
-        .eq('project_id', projectId),
+    const [wmRes, pmRes, wgRes, pgRes] = await Promise.all([
+      supabase.from('workspace_members').select('id, name, email, avatar').eq('workspace_id', workspaceId).eq('status', 'active').order('name'),
+      supabase.from('project_members').select('id, member_id, workspace_members(name, avatar)').eq('project_id', projectId),
+      supabase.from('workspace_groups').select('id, name, color').eq('workspace_id', workspaceId).order('name'),
+      supabase.from('project_groups').select('id, group_id, workspace_groups(name, color)').eq('project_id', projectId),
     ]);
     setWsMembers((wmRes.data ?? []) as WsMember[]);
     setProjMembers(
@@ -64,6 +62,15 @@ export function ProjectMembersPanel({
         avatar: (r.workspace_members as { name: string; avatar: string | null } | null)?.avatar ?? null,
       }))
     );
+    setWsGroups((wgRes.data ?? []) as WsGroup[]);
+    setProjGroups(
+      (pgRes.data ?? []).map((r) => ({
+        id: r.id as string,
+        group_id: r.group_id as string,
+        name: (r.workspace_groups as { name: string; color: string } | null)?.name ?? 'Unknown',
+        color: (r.workspace_groups as { name: string; color: string } | null)?.color ?? 'bg-blue-500',
+      }))
+    );
     setLoading(false);
   };
 
@@ -71,6 +78,20 @@ export function ProjectMembersPanel({
     if (open) void load();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, projectId]);
+
+  const addGroup = async (groupId: string, groupName: string) => {
+    const { error } = await supabase.from('project_groups').insert({ project_id: projectId, group_id: groupId });
+    if (error) { toast.error('Failed to add group'); return; }
+    toast.success(`${groupName} group added to project`);
+    await load();
+  };
+
+  const removeGroup = async (projGroupId: string, groupName: string) => {
+    const { error } = await supabase.from('project_groups').delete().eq('id', projGroupId);
+    if (error) { toast.error('Failed to remove group'); return; }
+    toast.success(`${groupName} removed from project`);
+    await load();
+  };
 
   const addMember = async (memberId: string, memberName: string) => {
     const { error } = await supabase
@@ -223,6 +244,61 @@ export function ProjectMembersPanel({
                 <p className="text-xs text-muted-foreground/50 italic">
                   No members added yet.
                 </p>
+              )}
+
+              {/* ── Groups section ───────────────────────────────────── */}
+              {wsGroups.length > 0 && (
+                <div className="pt-3 mt-3 border-t border-border/40">
+                  <p className="text-xs font-medium text-muted-foreground mb-2">Groups with access</p>
+
+                  {/* Current groups */}
+                  {projGroups.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-2">
+                      {projGroups.map((g) => (
+                        <div key={g.id} className="flex items-center gap-1.5 bg-muted/60 border border-border rounded-full pl-2 pr-2 py-1">
+                          <div className={`w-2.5 h-2.5 rounded-full ${g.color} flex-shrink-0`} />
+                          <span className="text-xs font-medium text-foreground">{g.name}</span>
+                          {isOwner && (
+                            <button
+                              onClick={() => void removeGroup(g.id, g.name)}
+                              className="text-muted-foreground/50 hover:text-red-500 transition-colors ml-0.5"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {projGroups.length === 0 && (
+                    <p className="text-xs text-muted-foreground/50 italic mb-2">No groups added yet.</p>
+                  )}
+
+                  {/* Add group dropdown — owners only */}
+                  {isOwner && (() => {
+                    const assignedGroupIds = new Set(projGroups.map((g) => g.group_id));
+                    const availableGroups = wsGroups.filter((g) => !assignedGroupIds.has(g.id));
+                    return availableGroups.length > 0 ? (
+                      <select
+                        className="w-full text-xs border border-border rounded-lg px-2 py-1.5 bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        defaultValue=""
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          if (!id) return;
+                          const group = wsGroups.find((g) => g.id === id);
+                          if (group) void addGroup(id, group.name);
+                          e.target.value = '';
+                        }}
+                      >
+                        <option value="" disabled>Add a group…</option>
+                        {availableGroups.map((g) => (
+                          <option key={g.id} value={g.id}>{g.name}</option>
+                        ))}
+                      </select>
+                    ) : null;
+                  })()}
+                </div>
               )}
             </>
           )}
