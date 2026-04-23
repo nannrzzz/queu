@@ -79,11 +79,12 @@ tasksRouter.post('/assign', async (req, res) => {
         .update({ assignment_mode: 'shared' })
         .eq('id', taskId);
 
-      // Write task_assignees rows
+      // Write task_assignees rows (include creator_user_id to avoid RLS recursion)
       const assigneeRows = assignees.map((a) => ({
         task_id: taskId,
         assignee_user_id: a.userId,
         member_id: a.memberId ?? null,
+        creator_user_id: creatorUserId,
         status: 'pending',
       }));
       const { error: assigneeErr } = await supabase
@@ -158,11 +159,12 @@ tasksRouter.post('/assign', async (req, res) => {
 
       if (childErr) throw childErr;
 
-      // Write task_assignees for each child
+      // Write task_assignees for each child (include creator_user_id to avoid RLS recursion)
       const assigneeRows = (children ?? []).map((child) => ({
         task_id: child.id,
         assignee_user_id: child.assignee_user_id,
         member_id: assignees.find((a) => a.userId === child.assignee_user_id)?.memberId ?? null,
+        creator_user_id: creatorUserId,
         status: 'pending',
       }));
       await supabase
