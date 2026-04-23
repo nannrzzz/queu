@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Copy, Check, Edit, Trash2, ChevronDown, ChevronRight, FileText, Zap, X, Pin, PinOff, Search } from 'lucide-react';
+import { Plus, Copy, Check, Edit, Trash2, ChevronDown, ChevronRight, FileText, Zap, X, Pin, PinOff, Search, Users, Globe, Lock } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -12,6 +12,15 @@ import { useUserStore } from '@/store/useUserStore';
 import { toast } from 'sonner';
 
 type NoteType = 'note' | 'quick-copy';
+type NoteVisibility = 'private' | 'workspace' | 'shared';
+
+interface NoteShare {
+  id: string;
+  shared_type: 'member' | 'group';
+  shared_with_id: string;
+  name: string;   // denormalized for display
+  color?: string; // for groups
+}
 
 interface Note {
   id: string;
@@ -21,9 +30,29 @@ interface Note {
   created_at: string;
   updated_at: string;
   is_pinned?: boolean;
+  visibility: NoteVisibility;
+  shares?: NoteShare[]; // hydrated client-side
 }
 
+interface WsMember { id: string; name: string; avatar: string | null; user_id: string; }
+interface WsGroup  { id: string; name: string; color: string; }
+
 // ─── Quick Copy Card ─────────────────────────────────────────────────────────
+
+function VisibilityBadge({ note }: { note: Note }) {
+  if (note.visibility === 'private') return null;
+  if (note.visibility === 'workspace') return (
+    <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">
+      <Globe className="w-2.5 h-2.5" />Workspace
+    </span>
+  );
+  if (note.visibility === 'shared' && note.shares && note.shares.length > 0) return (
+    <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-purple-500/10 text-purple-500 border border-purple-500/20">
+      <Users className="w-2.5 h-2.5" />{note.shares.length} {note.shares.length === 1 ? 'person' : 'people'}
+    </span>
+  );
+  return null;
+}
 
 function QuickCopyCard({
   note,
@@ -51,6 +80,7 @@ function QuickCopyCard({
           {note.is_pinned && <Pin className="w-3 h-3 text-primary flex-shrink-0" />}
           <Zap className="w-4 h-4 text-yellow-500 flex-shrink-0" />
           <h3 className="font-medium text-foreground truncate">{note.title}</h3>
+          <VisibilityBadge note={note} />
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           <Button
@@ -123,6 +153,7 @@ function NoteCard({
         >
           <FileText className="w-4 h-4 text-blue-400 flex-shrink-0" />
           <h3 className="font-medium text-foreground truncate">{note.title}</h3>
+          <VisibilityBadge note={note} />
           {isLong && (
             expanded
               ? <ChevronDown className="w-4 h-4 text-muted-foreground/60 flex-shrink-0" />
@@ -177,12 +208,17 @@ interface NoteDialogProps {
   onSaved: () => void;
   workspaceId: string;
   userId: string;
+  wsMembers: WsMember[];
+  wsGroups: WsGroup[];
 }
 
-function NoteDialog({ open, onClose, initial, defaultType = 'note', onSaved, workspaceId, userId }: NoteDialogProps) {
+function NoteDialog({ open, onClose, initial, defaultType = 'note', onSaved, workspaceId, userId, wsMembers, wsGroups }: NoteDialogProps) {
   const [type, setType] = useState<NoteType>(initial?.type ?? defaultType);
   const [title, setTitle] = useState(initial?.title ?? '');
   const [content, setContent] = useState(initial?.content ?? '');
+  const [visibility, setVisibility] = useState<NoteVisibility>(initial?.visibility ?? 'private');
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -192,32 +228,76 @@ function NoteDialog({ open, onClose, initial, defaultType = 'note', onSaved, wor
       setType(initial?.type ?? defaultType);
       setTitle(initial?.title ?? '');
       setContent(initial?.content ?? '');
+      setVisibility(initial?.visibility ?? 'private');
+      // Pre-populate shares from existing note
+      if (initial?.shares) {
+        setSelectedMemberIds(initial.shares.filter((s) => s.shared_type === 'member').map((s) => s.shared_with_id));
+        setSelectedGroupIds(initial.shares.filter((s) => s.shared_type === 'group').map((s) => s.shared_with_id));
+      } else {
+        setSelectedMemberIds([]);
+        setSelectedGroupIds([]);
+      }
       setTimeout(() => titleRef.current?.focus(), 50);
     }
   }, [open, initial, defaultType]);
 
+  const toggleMember = (id: string) => setSelectedMemberIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
+  const toggleGroup  = (id: string) => setSelectedGroupIds((p)  => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
+
   const handleSave = async () => {
     if (!title.trim()) return;
     setSaving(true);
+    const effectiveVisibility: NoteVisibility =
+      visibility === 'shared' && selectedMemberIds.length === 0 && selectedGroupIds.length === 0
+        ? 'private'  // nothing selected → treat as private
+        : visibility;
 
-    if (initial) {
-      const { error } = await supabase
-        .from('notes')
-        .update({ type, title: title.trim(), content, updated_at: new Date().toISOString() })
-        .eq('id', initial.id);
-      if (error) { toast.error('Failed to save note'); setSaving(false); return; }
-      toast.success('Note updated');
-    } else {
-      const { error } = await supabase
-        .from('notes')
-        .insert({ user_id: userId, workspace_id: workspaceId, type, title: title.trim(), content });
-      if (error) { toast.error('Failed to create note'); setSaving(false); return; }
-      toast.success(type === 'quick-copy' ? 'Quick Copy created' : 'Note created');
+    try {
+      if (initial) {
+        const { error } = await supabase
+          .from('notes')
+          .update({ type, title: title.trim(), content, visibility: effectiveVisibility, updated_at: new Date().toISOString() })
+          .eq('id', initial.id);
+        if (error) throw error;
+
+        // Re-sync shares: delete all then re-insert
+        if (effectiveVisibility === 'shared') {
+          await supabase.from('note_shares').delete().eq('note_id', initial.id);
+          const rows = [
+            ...selectedMemberIds.map((id) => ({ note_id: initial.id, shared_type: 'member', shared_with_id: id })),
+            ...selectedGroupIds.map((id)  => ({ note_id: initial.id, shared_type: 'group',  shared_with_id: id })),
+          ];
+          if (rows.length > 0) await supabase.from('note_shares').insert(rows);
+        } else {
+          await supabase.from('note_shares').delete().eq('note_id', initial.id);
+        }
+        toast.success('Note updated');
+      } else {
+        const { data, error } = await supabase
+          .from('notes')
+          .insert({ user_id: userId, workspace_id: workspaceId, type, title: title.trim(), content, visibility: effectiveVisibility })
+          .select('id')
+          .single();
+        if (error) throw error;
+
+        if (effectiveVisibility === 'shared' && data) {
+          const noteId = (data as { id: string }).id;
+          const rows = [
+            ...selectedMemberIds.map((id) => ({ note_id: noteId, shared_type: 'member', shared_with_id: id })),
+            ...selectedGroupIds.map((id)  => ({ note_id: noteId, shared_type: 'group',  shared_with_id: id })),
+          ];
+          if (rows.length > 0) await supabase.from('note_shares').insert(rows);
+        }
+        toast.success(type === 'quick-copy' ? 'Quick Copy created' : 'Note created');
+      }
+
+      onSaved();
+      onClose();
+    } catch {
+      toast.error('Failed to save note');
+    } finally {
+      setSaving(false);
     }
-
-    setSaving(false);
-    onSaved();
-    onClose();
   };
 
   return (
@@ -283,6 +363,85 @@ function NoteDialog({ open, onClose, initial, defaultType = 'note', onSaved, wor
             )}
           </div>
 
+          {/* Visibility / sharing */}
+          {(wsMembers.length > 0 || wsGroups.length > 0) && (
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">Share with</label>
+              <div className="flex gap-1 p-1 bg-muted rounded-lg mb-2">
+                {(['private', 'workspace', 'shared'] as NoteVisibility[]).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setVisibility(v)}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      visibility === v ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {v === 'private'   && <><Lock className="w-3 h-3" />Just me</>}
+                    {v === 'workspace' && <><Globe className="w-3 h-3" />Workspace</>}
+                    {v === 'shared'    && <><Users className="w-3 h-3" />Specific</>}
+                  </button>
+                ))}
+              </div>
+
+              {visibility === 'shared' && (
+                <div className="space-y-2">
+                  {/* Members */}
+                  {wsMembers.length > 0 && (
+                    <div className="border border-border rounded-lg divide-y divide-border/50 max-h-32 overflow-y-auto">
+                      {wsMembers.map((m) => {
+                        const sel = selectedMemberIds.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => toggleMember(m.id)}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${
+                              sel ? 'bg-primary/8' : 'hover:bg-muted/50'
+                            }`}
+                          >
+                            <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-[9px] font-bold text-primary flex-shrink-0">
+                              {m.name?.[0] ?? '?'}
+                            </div>
+                            <span className="text-sm flex-1">{m.name}</span>
+                            {sel && <div className="w-3.5 h-3.5 rounded-full bg-primary flex-shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Groups */}
+                  {wsGroups.length > 0 && (
+                    <div className="border border-border rounded-lg divide-y divide-border/50">
+                      {wsGroups.map((g) => {
+                        const sel = selectedGroupIds.includes(g.id);
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => toggleGroup(g.id)}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${
+                              sel ? 'bg-primary/8' : 'hover:bg-muted/50'
+                            }`}
+                          >
+                            <div className={`w-4 h-4 rounded-md ${g.color} flex-shrink-0`} />
+                            <span className="text-sm flex-1">{g.name}</span>
+                            {sel && <div className="w-3.5 h-3.5 rounded-full bg-primary flex-shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {selectedMemberIds.length === 0 && selectedGroupIds.length === 0 && (
+                    <p className="text-xs text-amber-500">Select at least one person or group.</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex gap-2 pt-1">
             <Button onClick={handleSave} disabled={!title.trim() || saving} className="flex-1">
               {saving ? 'Saving…' : initial ? 'Save Changes' : `Create ${type === 'quick-copy' ? 'Quick Copy' : 'Note'}`}
@@ -313,6 +472,8 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [defaultType, setDefaultType] = useState<NoteType>('note');
   const [confirmDelete, setConfirmDelete] = useState<Note | null>(null);
+  const [wsMembers, setWsMembers] = useState<WsMember[]>([]);
+  const [wsGroups, setWsGroups] = useState<WsGroup[]>([]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const sq = searchQuery.toLowerCase();
@@ -325,6 +486,17 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
   const regularNotes = filteredNotes.filter((n) => n.type === 'note');
 
   const load = async () => {
+    // Load workspace members + groups for sharing UI
+    const [membersRes, groupsRes] = await Promise.all([
+      supabase.from('workspace_members').select('id, name, avatar, user_id').eq('workspace_id', workspaceId).eq('status', 'active').order('name'),
+      supabase.from('workspace_groups').select('id, name, color').eq('workspace_id', workspaceId).order('name'),
+    ]);
+    const members = (membersRes.data ?? []) as WsMember[];
+    const groups  = (groupsRes.data  ?? []) as WsGroup[];
+    setWsMembers(members.filter((m) => m.user_id !== user.id)); // exclude self
+    setWsGroups(groups);
+
+    // Load notes: owned + shared with me
     const { data, error } = await supabase
       .from('notes')
       .select('*')
@@ -333,7 +505,30 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
       .order('updated_at', { ascending: false });
 
     if (error) { console.error('[NotesView] load:', error); }
-    setNotes((data ?? []) as Note[]);
+    const rawNotes = (data ?? []) as (Note & { visibility: NoteVisibility })[];
+
+    // Hydrate shares for notes the user owns
+    const ownedIds = rawNotes.filter((n) => !n.visibility || n.visibility).map((n) => n.id);
+    let sharesMap: Record<string, NoteShare[]> = {};
+    if (ownedIds.length > 0) {
+      const { data: sharesData } = await supabase
+        .from('note_shares')
+        .select('id, note_id, shared_type, shared_with_id')
+        .in('note_id', ownedIds);
+      for (const s of sharesData ?? []) {
+        const row = s as { id: string; note_id: string; shared_type: 'member' | 'group'; shared_with_id: string };
+        const name = row.shared_type === 'member'
+          ? (members.find((m) => m.id === row.shared_with_id)?.name ?? 'Unknown')
+          : (groups.find((g) => g.id === row.shared_with_id)?.name ?? 'Unknown');
+        const color = row.shared_type === 'group'
+          ? (groups.find((g) => g.id === row.shared_with_id)?.color)
+          : undefined;
+        if (!sharesMap[row.note_id]) sharesMap[row.note_id] = [];
+        sharesMap[row.note_id].push({ id: row.id, shared_type: row.shared_type, shared_with_id: row.shared_with_id, name, color });
+      }
+    }
+
+    setNotes(rawNotes.map((n) => ({ ...n, shares: sharesMap[n.id] ?? [] })));
     setIsLoading(false);
   };
 
@@ -508,6 +703,8 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
         onSaved={load}
         workspaceId={workspaceId}
         userId={user.id}
+        wsMembers={wsMembers}
+        wsGroups={wsGroups}
       />
 
       <ConfirmDialog
