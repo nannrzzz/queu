@@ -43,18 +43,49 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       setCurrentWorkspace: (id) => set({ currentWorkspaceId: id }),
 
       loadFromSupabase: async (userId: string) => {
-        const { data, error } = await supabase
+        // Fetch workspaces the user owns
+        const { data: ownedData, error: ownedError } = await supabase
           .from('workspaces')
           .select('id, name, type, color, member_count, event_label')
           .eq('owner_id', userId)
           .order('created_at', { ascending: true });
 
-        if (error) {
-          console.error('[workspaces] load error:', error.message);
+        if (ownedError) {
+          console.error('[workspaces] load error (owned):', ownedError.message);
           return;
         }
 
-        const workspaces: Workspace[] = (data ?? []).map((row) => ({
+        // Also fetch workspaces the user is a member of (invited)
+        const { data: membershipData, error: membershipError } = await supabase
+          .from('workspace_members')
+          .select('workspace_id, workspaces(id, name, type, color, member_count, event_label)')
+          .eq('user_id', userId);
+
+        if (membershipError) {
+          console.error('[workspaces] load error (memberships):', membershipError.message);
+          // Non-fatal — still show owned workspaces
+        }
+
+        // Merge: owned first, then joined (deduplicate by id)
+        const seen = new Set<string>();
+        const allRows: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null }> = [];
+
+        for (const row of ownedData ?? []) {
+          if (!seen.has(row.id as string)) {
+            seen.add(row.id as string);
+            allRows.push(row as typeof allRows[number]);
+          }
+        }
+
+        for (const m of membershipData ?? []) {
+          const ws = (m as unknown as { workspace_id: string; workspaces: typeof allRows[number] | null }).workspaces;
+          if (ws && !seen.has(ws.id)) {
+            seen.add(ws.id);
+            allRows.push(ws);
+          }
+        }
+
+        const workspaces: Workspace[] = allRows.map((row) => ({
           id: row.id as string,
           name: row.name as string,
           type: (row.type as Workspace['type']) ?? 'work',
