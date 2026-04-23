@@ -26,6 +26,17 @@ export interface Meeting {
   description?: string | null;
 }
 
+export interface TaskAssignee {
+  id: string;               // task_assignees.id
+  taskId: string;
+  assigneeUserId: string;   // Clerk user ID
+  memberId?: string;        // workspace_members.id (nullable)
+  name: string;             // denormalized for display
+  avatar?: string;
+  status: 'pending' | 'accepted' | 'completed' | 'declined';
+  assignedAt: string;
+}
+
 export interface Task {
   id: string;
   user_id?: string;             // Clerk ID of task creator (for notifications)
@@ -49,8 +60,15 @@ export interface Task {
     name: string;
     avatar: string;
   };
+  // Multi-assignee fields
+  assignmentMode?: 'shared' | 'delegated' | null;  // null = solo task
+  parentTaskId?: string;        // set on delegated child tasks
+  taskAssignees?: TaskAssignee[]; // hydrated from task_assignees table
+  // Legacy single-assignee fields (deprecated — stop writing, keep reading)
+  /** @deprecated Use taskAssignees instead */
   assignedToMemberId?: string;  // FK to workspace_members.id
-  assigneeUserId?: string;      // Clerk user ID of assignee (works for owners too)
+  /** @deprecated Use taskAssignees instead */
+  assigneeUserId?: string;      // Clerk user ID of assignee
   contextNote?: string;         // context for the assignee
   sourceMeetingId?: string;     // which meeting this task came from
 }

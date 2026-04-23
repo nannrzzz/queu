@@ -1,9 +1,20 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
-import type { Task } from './types';
+import type { Task, TaskAssignee } from './types';
 
 // ─── DB ↔ store mapping ───────────────────────────────────────────────────────
+
+interface DbTaskAssignee {
+  id: string;
+  task_id: string;
+  assignee_user_id: string;
+  member_id: string | null;
+  status: 'pending' | 'accepted' | 'completed' | 'declined';
+  assigned_at: string;
+  // joined from workspace_members via supabase
+  workspace_members?: { name: string; avatar: string | null } | null;
+}
 
 interface DbTask {
   id: string;
@@ -26,7 +37,24 @@ interface DbTask {
   assignee_user_id: string | null;
   context_note: string | null;
   source_meeting_id: string | null;
+  assignment_mode: 'shared' | 'delegated' | null;
+  parent_task_id: string | null;
   updated_at: string | null;
+  // hydrated after fetch
+  task_assignees?: DbTaskAssignee[];
+}
+
+function dbAssigneeToTaskAssignee(row: DbTaskAssignee): TaskAssignee {
+  return {
+    id: row.id,
+    taskId: row.task_id,
+    assigneeUserId: row.assignee_user_id,
+    memberId: row.member_id ?? undefined,
+    name: row.workspace_members?.name ?? row.assignee_user_id,
+    avatar: row.workspace_members?.avatar ?? undefined,
+    status: row.status,
+    assignedAt: row.assigned_at,
+  };
 }
 
 function dbRowToTask(row: DbTask): Task {
@@ -51,6 +79,9 @@ function dbRowToTask(row: DbTask): Task {
     meetingId: row.meeting_id ?? undefined,
     workspaceId: row.workspace_id,
     updatedAt: row.updated_at ?? undefined,
+    assignmentMode: row.assignment_mode ?? null,
+    parentTaskId: row.parent_task_id ?? undefined,
+    taskAssignees: (row.task_assignees ?? []).map(dbAssigneeToTaskAssignee),
     assignedToMemberId: row.assigned_to_member_id ?? undefined,
     assigneeUserId: row.assignee_user_id ?? undefined,
     contextNote: row.context_note ?? undefined,
@@ -82,6 +113,8 @@ function partialTaskToDbRow(updates: Partial<Task>): Record<string, unknown> {
   if (updates.assigneeUserId !== undefined) row.assignee_user_id = updates.assigneeUserId ?? null;
   if (updates.contextNote !== undefined) row.context_note = updates.contextNote ?? null;
   if (updates.sourceMeetingId !== undefined) row.source_meeting_id = updates.sourceMeetingId ?? null;
+  if (updates.assignmentMode !== undefined) row.assignment_mode = updates.assignmentMode ?? null;
+  if (updates.parentTaskId !== undefined) row.parent_task_id = updates.parentTaskId ?? null;
   return row;
 }
 
@@ -107,6 +140,8 @@ function taskToDbRow(task: Task, userId: string, workspaceId: string) {
     assignee_user_id: task.assigneeUserId ?? null,
     context_note: task.contextNote ?? null,
     source_meeting_id: task.sourceMeetingId ?? null,
+    assignment_mode: task.assignmentMode ?? null,
+    parent_task_id: task.parentTaskId ?? null,
     updated_at: new Date().toISOString(),
   };
 }
@@ -116,7 +151,7 @@ function taskToDbRow(task: Task, userId: string, workspaceId: string) {
 interface TaskStore {
   tasks: Task[];
   loadFromSupabase: (userId: string) => Promise<void>;
-  addTask: (task: Omit<Task, 'id'>, userId?: string, workspaceId?: string) => Promise<void>;
+  addTask: (task: Omit<Task, 'id'>, userId?: string, workspaceId?: string, taskId?: string) => Promise<void>;
   updateTask: (id: string, updates: Partial<Task>, userId?: string) => Promise<void>;
   toggleTaskStatus: (id: string, userId?: string) => Promise<void>;
   deleteTask: (id: string, userId?: string) => Promise<void>;
@@ -130,22 +165,45 @@ export const useTaskStore = create<TaskStore>()(
       tasks: [],
 
       loadFromSupabase: async (userId) => {
-        const { data, error } = await supabase
+        // Fetch tasks where user is creator OR legacy assignee
+        const { data: ownedData, error: ownedErr } = await supabase
           .from('tasks')
-          .select('*')
+          .select('*, task_assignees(id, task_id, assignee_user_id, member_id, status, assigned_at, workspace_members(name, avatar))')
           .or(`user_id.eq.${userId},assignee_user_id.eq.${userId}`)
           .order('created_at', { ascending: false });
 
-        if (error) {
-          console.error('[useTaskStore] loadFromSupabase error:', error);
+        if (ownedErr) {
+          console.error('[useTaskStore] loadFromSupabase owned error:', ownedErr);
           return;
         }
 
-        set({ tasks: (data as DbTask[]).map(dbRowToTask) });
+        // Also fetch tasks where user is in task_assignees (multi-assignee)
+        const { data: assignedData, error: assignedErr } = await supabase
+          .from('task_assignees')
+          .select('task_id')
+          .eq('assignee_user_id', userId)
+          .neq('status', 'declined');
+
+        let extraTasks: DbTask[] = [];
+        if (!assignedErr && assignedData && assignedData.length > 0) {
+          const assignedTaskIds = assignedData.map((r) => r.task_id as string);
+          const ownedIds = new Set((ownedData ?? []).map((t) => t.id as string));
+          const newIds = assignedTaskIds.filter((id) => !ownedIds.has(id));
+          if (newIds.length > 0) {
+            const { data: extraData } = await supabase
+              .from('tasks')
+              .select('*, task_assignees(id, task_id, assignee_user_id, member_id, status, assigned_at, workspace_members(name, avatar))')
+              .in('id', newIds);
+            extraTasks = (extraData ?? []) as DbTask[];
+          }
+        }
+
+        const allRows = [...(ownedData ?? []) as DbTask[], ...extraTasks];
+        set({ tasks: allRows.map(dbRowToTask) });
       },
 
-      addTask: async (task, userId, workspaceId = 'default') => {
-        const newTask: Task = { ...task, id: crypto.randomUUID(), workspaceId };
+      addTask: async (task, userId, workspaceId = 'default', taskId) => {
+        const newTask: Task = { ...task, id: taskId ?? crypto.randomUUID(), workspaceId };
         // Optimistic update
         set((state) => ({ tasks: [newTask, ...state.tasks] }));
 

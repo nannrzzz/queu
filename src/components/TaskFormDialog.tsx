@@ -5,6 +5,7 @@ import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Badge } from './ui/badge';
 import { HorizonPicker } from './HorizonPicker';
 import { supabase } from '@/lib/supabase';
 import { useUserStore } from '@/store/useUserStore';
@@ -13,6 +14,7 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useKanbanColumnsStore, useKanbanColumns } from '@/store/useKanbanColumnsStore';
 import { toast } from 'sonner';
+import { Users, Copy, X as XIcon } from 'lucide-react';
 import type { Task } from '@/store/types';
 
 interface Category { id: string; name: string; color: string; }
@@ -62,7 +64,8 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const [status, setStatus] = useState<Task['status']>(defaultStatus ?? 'not-started');
   const [category, setCategory] = useState('');
   const [projectId, setProjectId] = useState('');
-  const [assigneeId, setAssigneeId] = useState('');
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]); // multi-select
+  const [assignmentMode, setAssignmentMode] = useState<'shared' | 'delegated'>('shared');
   const [contextNote, setContextNote] = useState('');
   const [linkedMeetingId, setLinkedMeetingId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -92,11 +95,17 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
     void load();
   }, [open, wsId]);
 
+  const toggleAssignee = (memberId: string) => {
+    setAssigneeIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
+    );
+  };
+
   const reset = () => {
     setTitle(''); setDescription(''); setDueDate('');
     setPriority('medium'); setStatus(defaultStatus ?? 'not-started');
-    setCategory(''); setProjectId(''); setAssigneeId('');
-    setContextNote(''); setLinkedMeetingId('');
+    setCategory(''); setProjectId(''); setAssigneeIds([]);
+    setAssignmentMode('shared'); setContextNote(''); setLinkedMeetingId('');
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -104,40 +113,58 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const handleSave = async () => {
     if (!title.trim()) return;
     setSaving(true);
-    const selectedMember = members.find((m) => m.id === assigneeId);
     const selectedProject = projects.find((p) => p.id === projectId);
-    // If assigning to someone else, land it as 'requested' in their inbox
-    const effectiveStatus: Task['status'] =
-      assigneeId && assigneeId !== '_none' && selectedMember?.user_id !== user.id
-        ? 'requested'
-        : status;
+    const hasAssignees = assigneeIds.length > 0;
+    // Solo task or assigning to others — status logic
+    const effectiveStatus: Task['status'] = hasAssignees ? status : status;
     try {
+      // 1. Create the base task
+      const newTaskId = crypto.randomUUID();
       await addTask(
         {
           title: title.trim(),
           description,
           assignedBy: { name: user.name ?? 'You', avatar: user.avatar ?? '' },
-          assignee: selectedMember
-            ? { name: selectedMember.name, avatar: selectedMember.avatar ?? '' }
-            : undefined,
           dueDate,
           priority,
           status: effectiveStatus,
           category: category && category !== '_none' ? category : undefined,
-          project: selectedProject?.name,               // keep for backwards compat
+          project: selectedProject?.name,
           projectId: projectId && projectId !== '_none' ? projectId : undefined,
-          assignedToMemberId: assigneeId && assigneeId !== '_none' ? assigneeId : undefined,
-          assigneeUserId: assigneeId && assigneeId !== '_none'
-            ? (members.find((m) => m.id === assigneeId)?.user_id ?? undefined)
-            : undefined,
+          assignmentMode: hasAssignees ? assignmentMode : null,
           contextNote: contextNote.trim() || undefined,
           meetingId: linkedMeetingId && linkedMeetingId !== '_none' ? linkedMeetingId : undefined,
           workspaceId: wsId,
         },
         user.id,
-        wsId
+        wsId,
+        newTaskId
       );
-      toast.success('Task created');
+
+      // 2. If assignees selected, call server to fan out assignment
+      if (hasAssignees) {
+        const assigneePayload = assigneeIds.map((mid) => {
+          const m = members.find((x) => x.id === mid);
+          return { userId: m?.user_id ?? '', memberId: mid, name: m?.name ?? '', avatar: m?.avatar ?? undefined };
+        }).filter((a) => a.userId);
+
+        const resp = await fetch('/api/tasks/assign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            taskId: newTaskId,
+            mode: assignmentMode,
+            assignees: assigneePayload,
+            workspaceId: wsId,
+            creatorUserId: user.id,
+            creatorName: user.name ?? 'Someone',
+            creatorAvatar: user.avatar ?? undefined,
+          }),
+        });
+        if (!resp.ok) throw new Error('Assignment failed');
+      }
+
+      toast.success(hasAssignees ? `Task created & assigned to ${assigneeIds.length} ${assigneeIds.length === 1 ? 'person' : 'people'}` : 'Task created');
       handleClose();
     } catch {
       toast.error('Failed to create task');
@@ -245,34 +272,101 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
             </Select>
           </div>
 
-          {/* Assignee */}
+          {/* Assignees — multi-select */}
           {members.length > 0 && (
             <div>
               <label className="text-sm font-medium mb-1.5 block">Assign to</label>
-              <Select value={assigneeId} onValueChange={setAssigneeId}>
-                <SelectTrigger><SelectValue placeholder="Select member (optional)" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="_none">Just me</SelectItem>
-                  {members.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="w-5 h-5">
-                          <AvatarImage src={m.avatar ?? undefined} />
-                          <AvatarFallback>{m.name?.[0] ?? '?'}</AvatarFallback>
-                        </Avatar>
-                        {m.name}
+
+              {/* Member picker list */}
+              <div className="border border-border rounded-lg divide-y divide-border/50 max-h-36 overflow-y-auto">
+                {members.map((m) => {
+                  const selected = assigneeIds.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => toggleAssignee(m.id)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${
+                        selected ? 'bg-primary/8 dark:bg-primary/10' : 'hover:bg-muted/50'
+                      }`}
+                    >
+                      <Avatar className="w-6 h-6 flex-shrink-0">
+                        <AvatarImage src={m.avatar ?? undefined} />
+                        <AvatarFallback className="text-[10px]">{m.name?.[0] ?? '?'}</AvatarFallback>
+                      </Avatar>
+                      <span className="text-sm flex-1">{m.name}</span>
+                      {selected && (
+                        <div className="w-4 h-4 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
+                          <svg className="w-2.5 h-2.5 text-primary-foreground" fill="none" viewBox="0 0 10 10">
+                            <path d="M2 5l2.5 2.5L8 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Selected summary + mode toggle */}
+              {assigneeIds.length > 0 && (
+                <div className="mt-2 space-y-2">
+                  {/* Selected chips */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {assigneeIds.map((mid) => {
+                      const m = members.find((x) => x.id === mid);
+                      return m ? (
+                        <Badge key={mid} variant="secondary" className="flex items-center gap-1 pr-1">
+                          {m.name}
+                          <button onClick={() => toggleAssignee(mid)} className="hover:text-destructive">
+                            <XIcon className="w-3 h-3" />
+                          </button>
+                        </Badge>
+                      ) : null;
+                    })}
+                  </div>
+
+                  {/* Mode toggle */}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAssignmentMode('shared')}
+                      className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors ${
+                        assignmentMode === 'shared'
+                          ? 'border-primary bg-primary/8 text-primary'
+                          : 'border-border text-muted-foreground hover:border-primary/50'
+                      }`}
+                    >
+                      <Users className="w-4 h-4 flex-shrink-0" />
+                      <div className="text-left">
+                        <div className="font-medium text-xs">Shared</div>
+                        <div className="text-[10px] text-muted-foreground">Everyone does this</div>
                       </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAssignmentMode('delegated')}
+                      className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors ${
+                        assignmentMode === 'delegated'
+                          ? 'border-primary bg-primary/8 text-primary'
+                          : 'border-border text-muted-foreground hover:border-primary/50'
+                      }`}
+                    >
+                      <Copy className="w-4 h-4 flex-shrink-0" />
+                      <div className="text-left">
+                        <div className="font-medium text-xs">Delegated</div>
+                        <div className="text-[10px] text-muted-foreground">Someone does this</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {/* Context note — only show when assigning to someone */}
-          {assigneeId && assigneeId !== '_none' && (
+          {assigneeIds.length > 0 && (
             <div>
-              <label className="text-sm font-medium mb-1.5 block">Context for assignee <span className="text-muted-foreground font-normal">(optional)</span></label>
+              <label className="text-sm font-medium mb-1.5 block">Context for assignees <span className="text-muted-foreground font-normal">(optional)</span></label>
               <Textarea
                 placeholder="Why does this matter? What do they need to know?"
                 value={contextNote}

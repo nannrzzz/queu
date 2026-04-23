@@ -38,6 +38,7 @@ import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/st
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
+import { TaskProgressCard } from './TaskProgressCard';
 import type { Task } from '@/store/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -112,6 +113,7 @@ function KanbanCardContent({
   onTaskClick,
   onDelete,
   onPriorityChange,
+  currentUserId,
   // Bulk select
   bulkMode,
   selected,
@@ -126,6 +128,7 @@ function KanbanCardContent({
   onTaskClick?: (task: Task) => void;
   onDelete: (task: Task) => void;
   onPriorityChange: (taskId: string, priority: Task['priority']) => void;
+  currentUserId: string;
   bulkMode: boolean;
   selected: boolean;
   onToggleSelect: (id: string) => void;
@@ -218,19 +221,29 @@ function KanbanCardContent({
         </div>
       )}
 
+      {/* Multi-assignee progress card — creator view */}
+      {task.taskAssignees && task.taskAssignees.length > 0 && task.assignmentMode && (
+        <TaskProgressCard
+          assignees={task.taskAssignees}
+          mode={task.assignmentMode}
+          isCreator={task.user_id === currentUserId}
+        />
+      )}
+
       <div className="flex items-center justify-between mt-2">
         <div className="flex items-center gap-1">
-          {task.assignee ? (
-            <Avatar className="w-5 h-5">
-              <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
-              <AvatarFallback className="text-[9px]">{task.assignee.name?.[0] ?? '?'}</AvatarFallback>
-            </Avatar>
-          ) : (
+          {/* Legacy single assignee — show only if no multi-assignee data */}
+          {(!task.taskAssignees || task.taskAssignees.length === 0) && task.assignee ? (
+            <>
+              <Avatar className="w-5 h-5">
+                <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
+                <AvatarFallback className="text-[9px]">{task.assignee.name?.[0] ?? '?'}</AvatarFallback>
+              </Avatar>
+              <span className="text-xs text-muted-foreground/60">{task.assignee.name}</span>
+            </>
+          ) : (!task.taskAssignees || task.taskAssignees.length === 0) ? (
             <User className="w-3.5 h-3.5 text-muted-foreground/40" />
-          )}
-          {task.assignee && (
-            <span className="text-xs text-muted-foreground/60">{task.assignee.name}</span>
-          )}
+          ) : null}
         </div>
 
         {/* Arrow controls + delete — hide in bulk mode */}
@@ -376,6 +389,7 @@ function KanbanColumn({
                 onTaskClick={onTaskClick}
                 onDelete={onDeleteRequest}
                 onPriorityChange={onPriorityChange}
+                currentUserId={user.id}
                 bulkMode={bulkMode}
                 selected={selectedIds.has(task.id)}
                 onToggleSelect={onToggleSelect}
@@ -657,6 +671,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
                 onStatusChange={() => {}}
                 onDelete={() => {}}
                 onPriorityChange={() => {}}
+                currentUserId={user.id}
                 bulkMode={false}
                 selected={false}
                 onToggleSelect={() => {}}

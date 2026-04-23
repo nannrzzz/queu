@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { KanbanBoard } from './KanbanBoard';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
+import { TaskProgressCard } from './TaskProgressCard';
 import type { Task } from '@/store/types';
 
 interface WorkspaceMember {
@@ -418,7 +419,14 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                   </DropdownMenu>
                 </div>
                 <div className="flex items-center gap-4 mb-2 flex-wrap">
-                  {task.assignee && (
+                  {/* Assignee display — legacy single assignee OR multi-assignee stack */}
+                  {task.taskAssignees && task.taskAssignees.length > 0 ? (
+                    <TaskProgressCard
+                      assignees={task.taskAssignees}
+                      mode={task.assignmentMode ?? 'shared'}
+                      isCreator={task.user_id === user.id}
+                    />
+                  ) : task.assignee ? (
                     <div className="flex items-center gap-2">
                       <Avatar className="w-6 h-6">
                         <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
@@ -426,7 +434,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                       </Avatar>
                       <span className="text-sm text-muted-foreground">{task.assignee.name}</span>
                     </div>
-                  )}
+                  ) : null}
                   <div className={`flex items-center gap-1 text-sm ${overdue ? 'text-red-500' : 'text-muted-foreground'}`}>
                     {overdue ? <AlertCircle className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
                     <span>{displayDate || 'No due date'}</span>
