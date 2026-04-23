@@ -20,6 +20,8 @@ import type { Task } from '@/store/types';
 interface Category { id: string; name: string; color: string; }
 interface Project { id: string; name: string; }
 interface Member { id: string; user_id: string; name: string; avatar?: string | null; }
+interface Group { id: string; name: string; color: string; }
+interface MemberGroup { member_id: string; group_id: string; }
 
 interface TaskFormDialogProps {
   open: boolean;
@@ -73,6 +75,10 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const [categories, setCategories] = useState<Category[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [memberGroups, setMemberGroups] = useState<MemberGroup[]>([]);
+  const [assignTarget, setAssignTarget] = useState<'members' | 'group'>('members');
+  const [selectedGroupId, setSelectedGroupId] = useState<string>('');
 
   // Reset status when defaultStatus changes (e.g. different kanban column)
   useEffect(() => {
@@ -83,14 +89,18 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   useEffect(() => {
     if (!open || !wsId || wsId === 'default') return;
     async function load() {
-      const [catRes, projRes, memberRes] = await Promise.all([
+      const [catRes, projRes, memberRes, groupRes, mgRes] = await Promise.all([
         supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
         supabase.from('projects').select('id, name').eq('workspace_id', wsId).order('name'),
-        supabase.from('workspace_members').select('id, user_id, name, avatar').eq('workspace_id', wsId).order('name'),
+        supabase.from('workspace_members').select('id, user_id, name, avatar').eq('workspace_id', wsId).eq('status', 'active').order('name'),
+        supabase.from('workspace_groups').select('id, name, color').eq('workspace_id', wsId).order('name'),
+        supabase.from('workspace_member_groups').select('member_id, group_id'),
       ]);
       if (!catRes.error) setCategories((catRes.data ?? []) as Category[]);
       if (!projRes.error) setProjects((projRes.data ?? []) as Project[]);
       if (!memberRes.error) setMembers((memberRes.data ?? []) as Member[]);
+      if (!groupRes.error) setGroups((groupRes.data ?? []) as Group[]);
+      if (!mgRes.error) setMemberGroups((mgRes.data ?? []) as MemberGroup[]);
     }
     void load();
   }, [open, wsId]);
@@ -106,6 +116,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
     setPriority('medium'); setStatus(defaultStatus ?? 'not-started');
     setCategory(''); setProjectId(''); setAssigneeIds([]);
     setAssignmentMode('shared'); setContextNote(''); setLinkedMeetingId('');
+    setAssignTarget('members'); setSelectedGroupId('');
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -114,9 +125,17 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
     if (!title.trim()) return;
     setSaving(true);
     const selectedProject = projects.find((p) => p.id === projectId);
-    const hasAssignees = assigneeIds.length > 0;
-    // Solo task or assigning to others — status logic
-    const effectiveStatus: Task['status'] = hasAssignees ? status : status;
+
+    // Resolve final assignee list — from group or individual selection
+    let resolvedAssigneeIds = assigneeIds;
+    if (assignTarget === 'group' && selectedGroupId) {
+      const groupMemberIds = memberGroups
+        .filter((mg) => mg.group_id === selectedGroupId)
+        .map((mg) => mg.member_id);
+      resolvedAssigneeIds = groupMemberIds;
+    }
+    const hasAssignees = resolvedAssigneeIds.length > 0;
+
     try {
       // 1. Create the base task
       const newTaskId = crypto.randomUUID();
@@ -127,7 +146,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
           assignedBy: { name: user.name ?? 'You', avatar: user.avatar ?? '' },
           dueDate,
           priority,
-          status: effectiveStatus,
+          status,
           category: category && category !== '_none' ? category : undefined,
           project: selectedProject?.name,
           projectId: projectId && projectId !== '_none' ? projectId : undefined,
@@ -143,7 +162,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
 
       // 2. If assignees selected, call server to fan out assignment
       if (hasAssignees) {
-        const assigneePayload = assigneeIds.map((mid) => {
+        const assigneePayload = resolvedAssigneeIds.map((mid) => {
           const m = members.find((x) => x.id === mid);
           return { userId: m?.user_id ?? '', memberId: mid, name: m?.name ?? '', avatar: m?.avatar ?? undefined };
         }).filter((a) => a.userId);
@@ -164,7 +183,13 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
         if (!resp.ok) throw new Error('Assignment failed');
       }
 
-      toast.success(hasAssignees ? `Task created & assigned to ${assigneeIds.length} ${assigneeIds.length === 1 ? 'person' : 'people'}` : 'Task created');
+      const groupName = assignTarget === 'group' ? groups.find((g) => g.id === selectedGroupId)?.name : null;
+      const successMsg = hasAssignees
+        ? groupName
+          ? `Task assigned to ${groupName} (${resolvedAssigneeIds.length} ${resolvedAssigneeIds.length === 1 ? 'person' : 'people'})`
+          : `Task created & assigned to ${resolvedAssigneeIds.length} ${resolvedAssigneeIds.length === 1 ? 'person' : 'people'}`
+        : 'Task created';
+      toast.success(successMsg);
       handleClose();
     } catch {
       toast.error('Failed to create task');
@@ -272,12 +297,76 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
             </Select>
           </div>
 
-          {/* Assignees — multi-select */}
-          {members.length > 0 && (
+          {/* Assignees — multi-select or group */}
+          {(members.length > 0 || groups.length > 0) && (
             <div>
               <label className="text-sm font-medium mb-1.5 block">Assign to</label>
 
+              {/* Members vs Group toggle — only show if groups exist */}
+              {groups.length > 0 && (
+                <div className="flex gap-1 mb-2 p-1 bg-muted rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => { setAssignTarget('members'); setSelectedGroupId(''); }}
+                    className={`flex-1 text-xs py-1 rounded-md font-medium transition-colors ${
+                      assignTarget === 'members' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Members
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAssignTarget('group'); setAssigneeIds([]); }}
+                    className={`flex-1 text-xs py-1 rounded-md font-medium transition-colors ${
+                      assignTarget === 'group' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Group
+                  </button>
+                </div>
+              )}
+
+              {/* Group picker */}
+              {assignTarget === 'group' && (
+                <div className="space-y-2">
+                  <div className="border border-border rounded-lg divide-y divide-border/50">
+                    {groups.map((g) => {
+                      const count = memberGroups.filter((mg) => mg.group_id === g.id).length;
+                      const selected = selectedGroupId === g.id;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setSelectedGroupId(selected ? '' : g.id)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${
+                            selected ? 'bg-primary/8 dark:bg-primary/10' : 'hover:bg-muted/50'
+                          }`}
+                        >
+                          <div className={`w-5 h-5 ${g.color} rounded-md flex-shrink-0`} />
+                          <span className="text-sm flex-1">{g.name}</span>
+                          <span className="text-xs text-muted-foreground">{count} {count === 1 ? 'member' : 'members'}</span>
+                          {selected && (
+                            <div className="w-4 h-4 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
+                              <svg className="w-2.5 h-2.5 text-primary-foreground" fill="none" viewBox="0 0 10 10">
+                                <path d="M2 5l2.5 2.5L8 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selectedGroupId && (() => {
+                    const count = memberGroups.filter((mg) => mg.group_id === selectedGroupId).length;
+                    return count === 0 ? (
+                      <p className="text-xs text-amber-500">This group has no active members yet.</p>
+                    ) : null;
+                  })()}
+                </div>
+              )}
+
               {/* Member picker list */}
+              {assignTarget === 'members' && (
               <div className="border border-border rounded-lg divide-y divide-border/50 max-h-36 overflow-y-auto">
                 {members.map((m) => {
                   const selected = assigneeIds.includes(m.id);
@@ -306,9 +395,46 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
                   );
                 })}
               </div>
+              )} {/* end assignTarget === 'members' */}
 
-              {/* Selected summary + mode toggle */}
-              {assigneeIds.length > 0 && (
+              {/* Shared/Delegated mode toggle — group mode */}
+              {assignTarget === 'group' && selectedGroupId && (
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAssignmentMode('shared')}
+                    className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors ${
+                      assignmentMode === 'shared'
+                        ? 'border-primary bg-primary/8 text-primary'
+                        : 'border-border text-muted-foreground hover:border-primary/50'
+                    }`}
+                  >
+                    <Users className="w-4 h-4 flex-shrink-0" />
+                    <div className="text-left">
+                      <div className="font-medium text-xs">Shared</div>
+                      <div className="text-[10px] text-muted-foreground">Everyone does this</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAssignmentMode('delegated')}
+                    className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors ${
+                      assignmentMode === 'delegated'
+                        ? 'border-primary bg-primary/8 text-primary'
+                        : 'border-border text-muted-foreground hover:border-primary/50'
+                    }`}
+                  >
+                    <Copy className="w-4 h-4 flex-shrink-0" />
+                    <div className="text-left">
+                      <div className="font-medium text-xs">Delegated</div>
+                      <div className="text-[10px] text-muted-foreground">Someone does this</div>
+                    </div>
+                  </button>
+                </div>
+              )}
+
+              {/* Selected summary + mode toggle — members mode */}
+              {assignTarget === 'members' && assigneeIds.length > 0 && (
                 <div className="mt-2 space-y-2">
                   {/* Selected chips */}
                   <div className="flex flex-wrap gap-1.5">
@@ -364,7 +490,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
           )}
 
           {/* Context note — only show when assigning to someone */}
-          {assigneeIds.length > 0 && (
+          {(assigneeIds.length > 0 || (assignTarget === 'group' && selectedGroupId)) && (
             <div>
               <label className="text-sm font-medium mb-1.5 block">Context for assignees <span className="text-muted-foreground font-normal">(optional)</span></label>
               <Textarea

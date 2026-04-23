@@ -308,6 +308,58 @@ export function FriendsManager() {
     await loadAll();
   }
 
+  // ─── Member ↔ Group membership ─────────────────────────────────────────────
+
+  async function toggleMemberGroup(memberId: string, groupId: string, currentlyIn: boolean) {
+    if (currentlyIn) {
+      const { error } = await supabase
+        .from('workspace_member_groups')
+        .delete()
+        .eq('member_id', memberId)
+        .eq('group_id', groupId);
+      if (error) { toast.error('Failed to remove from group'); return; }
+    } else {
+      const { error } = await supabase
+        .from('workspace_member_groups')
+        .insert({ member_id: memberId, group_id: groupId });
+      if (error) { toast.error('Failed to add to group'); return; }
+    }
+    // Optimistic local update — no full reload needed
+    setMembers((prev) => prev.map((m) => {
+      if (m.id !== memberId) return m;
+      const newGroups = currentlyIn
+        ? m.groups.filter((g) => g !== groupId)
+        : [...m.groups, groupId];
+      return { ...m, groups: newGroups };
+    }));
+  }
+
+  async function addMemberToGroup(groupId: string, memberId: string) {
+    const { error } = await supabase
+      .from('workspace_member_groups')
+      .insert({ member_id: memberId, group_id: groupId });
+    if (error) { toast.error('Failed to add member to group'); return; }
+    setMembers((prev) => prev.map((m) => {
+      if (m.id !== memberId) return m;
+      return { ...m, groups: [...m.groups, groupId] };
+    }));
+    toast.success('Member added to group');
+  }
+
+  async function removeMemberFromGroup(groupId: string, memberId: string) {
+    const { error } = await supabase
+      .from('workspace_member_groups')
+      .delete()
+      .eq('member_id', memberId)
+      .eq('group_id', groupId);
+    if (error) { toast.error('Failed to remove member from group'); return; }
+    setMembers((prev) => prev.map((m) => {
+      if (m.id !== memberId) return m;
+      return { ...m, groups: m.groups.filter((g) => g !== groupId) };
+    }));
+    toast.success('Member removed from group');
+  }
+
   // ─── Filtered members ─────────────────────────────────────────────────────
 
   const filteredMembers = members.filter((member) => {
@@ -490,17 +542,36 @@ export function FriendsManager() {
 
                   <div className="space-y-2">
                     <span className="text-sm text-muted-foreground">Groups</span>
-                    <div className="flex flex-wrap gap-1">
-                      {member.groups.map((groupId) => {
-                        const group = groups.find((g) => g.id === groupId);
-                        return group ? (
-                          <Badge key={groupId} variant="outline" className="text-xs">
-                            <div className={`w-2 h-2 ${group.color} rounded-full mr-1`} />
-                            {group.name}
-                          </Badge>
-                        ) : null;
-                      })}
-                    </div>
+                    {groups.length === 0 ? (
+                      <p className="text-xs text-muted-foreground/50 italic">No groups yet — create one in the Groups tab.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {groups.map((group) => {
+                          const inGroup = member.groups.includes(group.id);
+                          return isOwner ? (
+                            <button
+                              key={group.id}
+                              onClick={() => void toggleMemberGroup(member.id, group.id, inGroup)}
+                              title={inGroup ? `Remove from ${group.name}` : `Add to ${group.name}`}
+                              className={`inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full border transition-colors ${
+                                inGroup
+                                  ? 'border-transparent bg-primary/10 text-primary font-medium'
+                                  : 'border-border text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                              }`}
+                            >
+                              <div className={`w-2 h-2 ${group.color} rounded-full flex-shrink-0`} />
+                              {group.name}
+                              {inGroup && <span className="text-primary/60 font-bold leading-none">✓</span>}
+                            </button>
+                          ) : inGroup ? (
+                            <Badge key={group.id} variant="outline" className="text-xs">
+                              <div className={`w-2 h-2 ${group.color} rounded-full mr-1`} />
+                              {group.name}
+                            </Badge>
+                          ) : null;
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div className="text-xs text-muted-foreground pt-2 border-t">
@@ -598,19 +669,52 @@ export function FriendsManager() {
                     <p className="text-sm text-muted-foreground mb-4">{group.description}</p>
                   )}
 
-                  <div className="flex -space-x-2">
-                    {groupMembers.slice(0, 4).map((member) => (
-                      <Avatar key={member.id} className="w-8 h-8 border-2 border-white">
-                        <AvatarImage src={member.avatar ?? undefined} alt={member.name} />
-                        <AvatarFallback>{member.name.split(' ').map((n) => n[0]).join('')}</AvatarFallback>
-                      </Avatar>
-                    ))}
-                    {groupMembers.length > 4 && (
-                      <div className="w-8 h-8 bg-muted/70 border-2 border-white rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">
-                        +{groupMembers.length - 4}
+                  {/* Member chips — click to remove (owners only) */}
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    {groupMembers.map((m) => (
+                      <div key={m.id} className="flex items-center gap-1.5 bg-muted/60 border border-border rounded-full pl-1 pr-2 py-1">
+                        <Avatar className="w-5 h-5 flex-shrink-0">
+                          <AvatarImage src={m.avatar ?? undefined} alt={m.name} />
+                          <AvatarFallback className="text-[9px]">{m.name?.[0] ?? '?'}</AvatarFallback>
+                        </Avatar>
+                        <span className="text-xs font-medium text-foreground">{m.name}</span>
+                        {isOwner && (
+                          <button
+                            onClick={() => void removeMemberFromGroup(group.id, m.id)}
+                            className="text-muted-foreground/50 hover:text-red-500 transition-colors ml-0.5"
+                            title={`Remove ${m.name} from group`}
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
+                    ))}
+                    {groupMembers.length === 0 && (
+                      <p className="text-xs text-muted-foreground/50 italic">No members yet.</p>
                     )}
                   </div>
+
+                  {/* Add member dropdown — owners only */}
+                  {isOwner && (() => {
+                    const notInGroup = members.filter((m) => !m.groups.includes(group.id) && m.status === 'active');
+                    return notInGroup.length > 0 ? (
+                      <select
+                        className="w-full text-xs border border-border rounded-lg px-2 py-1.5 bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        defaultValue=""
+                        onChange={(e) => {
+                          const mid = e.target.value;
+                          if (!mid) return;
+                          void addMemberToGroup(group.id, mid);
+                          e.target.value = '';
+                        }}
+                      >
+                        <option value="" disabled>Add a member…</option>
+                        {notInGroup.map((m) => (
+                          <option key={m.id} value={m.id}>{m.name}</option>
+                        ))}
+                      </select>
+                    ) : null;
+                  })()}
                 </Card>
               );
             })}
