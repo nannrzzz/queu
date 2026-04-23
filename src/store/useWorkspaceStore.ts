@@ -56,14 +56,29 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         }
 
         // Also fetch workspaces the user is a member of (invited)
-        const { data: membershipData, error: membershipError } = await supabase
+        // workspace_members.workspace_id is text, not a FK — must do two queries
+        const { data: memberRows, error: membershipError } = await supabase
           .from('workspace_members')
-          .select('workspace_id, workspaces(id, name, type, color, member_count, event_label)')
-          .eq('user_id', userId);
+          .select('workspace_id')
+          .eq('user_id', userId)
+          .eq('status', 'active');
 
         if (membershipError) {
           console.error('[workspaces] load error (memberships):', membershipError.message);
-          // Non-fatal — still show owned workspaces
+        }
+
+        // Fetch the actual workspace rows for each membership
+        const memberWorkspaceIds = (memberRows ?? [])
+          .map((r) => (r as { workspace_id: string }).workspace_id)
+          .filter(Boolean);
+
+        let memberWorkspaces: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null }> = [];
+        if (memberWorkspaceIds.length > 0) {
+          const { data: mwData } = await supabase
+            .from('workspaces')
+            .select('id, name, type, color, member_count, event_label')
+            .in('id', memberWorkspaceIds);
+          memberWorkspaces = (mwData ?? []) as typeof memberWorkspaces;
         }
 
         // Merge: owned first, then joined (deduplicate by id)
@@ -77,9 +92,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           }
         }
 
-        for (const m of membershipData ?? []) {
-          const ws = (m as unknown as { workspace_id: string; workspaces: typeof allRows[number] | null }).workspaces;
-          if (ws && !seen.has(ws.id)) {
+        for (const ws of memberWorkspaces) {
+          if (!seen.has(ws.id)) {
             seen.add(ws.id);
             allRows.push(ws);
           }
