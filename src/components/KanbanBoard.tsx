@@ -34,6 +34,7 @@ import { Button } from './ui/button';
 import { TaskFormDialog } from './TaskFormDialog';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { KANBAN_COLUMNS, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
+import { supabase } from '@/lib/supabase';
 import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -471,6 +472,10 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
 
   const [addingStatus, setAddingStatus] = useState<Task['status'] | null>(null);
   const [filterProject, setFilterProject] = useState('__all__');
+  const [filterGroup, setFilterGroup] = useState('__all__');
+  const [groups, setGroups] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [memberGroups, setMemberGroups] = useState<{ member_id: string; group_id: string }[]>([]);
+  const [wsMembers, setWsMembers] = useState<{ id: string; name: string }[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<Task | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
@@ -486,6 +491,22 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
     if (workspaceId) void loadColumns(workspaceId);
   }, [workspaceId]);
 
+  // Load groups + member-group mappings for group filter
+  useEffect(() => {
+    if (!workspaceId) return;
+    async function loadGroups() {
+      const [gRes, mgRes, mRes] = await Promise.all([
+        supabase.from('workspace_groups').select('id, name, color').eq('workspace_id', workspaceId).order('name'),
+        supabase.from('workspace_member_groups').select('member_id, group_id'),
+        supabase.from('workspace_members').select('id, name').eq('workspace_id', workspaceId).eq('status', 'active'),
+      ]);
+      if (!gRes.error) setGroups((gRes.data ?? []) as { id: string; name: string; color: string }[]);
+      if (!mgRes.error) setMemberGroups((mgRes.data ?? []) as { member_id: string; group_id: string }[]);
+      if (!mRes.error) setWsMembers((mRes.data ?? []) as { id: string; name: string }[]);
+    }
+    void loadGroups();
+  }, [workspaceId]);
+
   const rawColumns = useKanbanColumns(workspaceId);
   const columns: DisplayColumn[] = rawColumns.length > 0
     ? rawColumns.map(toDisplayColumn)
@@ -496,12 +517,26 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
     : Array.from(new Set(tasks.map((t) => t.project).filter(Boolean) as string[]))
         .map((name) => ({ id: name, name }));
 
-  const filteredTasks = filterProject === '__all__'
-    ? tasks
-    : tasks.filter((t) =>
-        t.project === filterProject ||
-        projects.find((p) => p.id === filterProject)?.name === t.project
-      );
+  // Resolve member IDs in selected group
+  const groupMemberIds = filterGroup === '__all__' ? null : new Set(
+    memberGroups.filter((mg) => mg.group_id === filterGroup).map((mg) => mg.member_id)
+  );
+
+  const filteredTasks = tasks.filter((t) => {
+    const matchesProject = filterProject === '__all__' ||
+      t.project === filterProject ||
+      projects.find((p) => p.id === filterProject)?.name === t.project;
+
+    const matchesGroup = !groupMemberIds || (() => {
+      if (t.taskAssignees && t.taskAssignees.length > 0) {
+        return t.taskAssignees.some((a) => a.memberId && groupMemberIds.has(a.memberId));
+      }
+      if (t.assignedToMemberId) return groupMemberIds.has(t.assignedToMemberId);
+      return false;
+    })();
+
+    return matchesProject && matchesGroup;
+  });
 
   // ── Bulk helpers ──
   const toggleSelect = useCallback((id: string) => {
@@ -593,6 +628,29 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
                 <SelectItem value="__all__">All Projects</SelectItem>
                 {projectOptions.map((p) => (
                   <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {/* Group filter — only show when workspace has groups */}
+        {groups.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground font-medium">Group:</span>
+            <Select value={filterGroup} onValueChange={setFilterGroup}>
+              <SelectTrigger className="h-7 text-xs w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Groups</SelectItem>
+                {groups.map((g) => (
+                  <SelectItem key={g.id} value={g.id}>
+                    <div className="flex items-center gap-2">
+                      <div className={`w-2.5 h-2.5 rounded-full ${g.color} flex-shrink-0`} />
+                      {g.name}
+                    </div>
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>

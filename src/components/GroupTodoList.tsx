@@ -71,6 +71,9 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | Task['status']>('all');
   const [filterPriority, setFilterPriority] = useState<'all' | Task['priority']>('all');
+  const [filterGroup, setFilterGroup] = useState<string>('all');
+  const [groups, setGroups] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [memberGroups, setMemberGroups] = useState<{ member_id: string; group_id: string }[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskAssigneeId, setNewTaskAssigneeId] = useState('');
   const [newTaskDueDate, setNewTaskDueDate] = useState('');
@@ -103,13 +106,30 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   // Requested tasks are shown in the widget, excluded from main list/kanban
   const nonRequestedTasks = workspaceTasks.filter((t) => t.status !== 'requested');
 
+  // Resolve member IDs in the selected group (for group filter)
+  const groupMemberIds = filterGroup === 'all' ? null : new Set(
+    memberGroups.filter((mg) => mg.group_id === filterGroup).map((mg) => mg.member_id)
+  );
+
   // Apply search + filters (excludes requested — those go to the widget)
   const filteredTasks = nonRequestedTasks
     .filter((t) => {
       const matchesSearch = !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
       const matchesPriority = filterPriority === 'all' || t.priority === filterPriority;
-      return matchesSearch && matchesStatus && matchesPriority;
+      const matchesGroup = !groupMemberIds || (() => {
+        // Match if any assignee (task_assignees) or legacy assignee is in the group
+        if (t.taskAssignees && t.taskAssignees.length > 0) {
+          return t.taskAssignees.some((a) => {
+            const wsMember = members.find((m) => m.id === a.memberId);
+            return wsMember && groupMemberIds.has(wsMember.id);
+          });
+        }
+        // Legacy: match via assignedToMemberId
+        if (t.assignedToMemberId) return groupMemberIds.has(t.assignedToMemberId);
+        return false;
+      })();
+      return matchesSearch && matchesStatus && matchesPriority && matchesGroup;
     })
     .sort((a, b) => {
       const aCompleted = a.status === 'completed' ? 1 : 0;
@@ -123,26 +143,18 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   // Load workspace members, categories, and projects
   useEffect(() => {
     async function load() {
-      const [membersRes, categoriesRes, projectsRes] = await Promise.all([
-        supabase
-          .from('workspace_members')
-          .select('id, name, avatar')
-          .eq('workspace_id', wsId)
-          .eq('status', 'active'),
-        supabase
-          .from('categories')
-          .select('id, name, color')
-          .eq('workspace_id', wsId)
-          .order('name'),
-        supabase
-          .from('projects')
-          .select('id, name')
-          .eq('workspace_id', wsId)
-          .order('name'),
+      const [membersRes, categoriesRes, projectsRes, groupsRes, mgRes] = await Promise.all([
+        supabase.from('workspace_members').select('id, name, avatar').eq('workspace_id', wsId).eq('status', 'active'),
+        supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
+        supabase.from('projects').select('id, name').eq('workspace_id', wsId).order('name'),
+        supabase.from('workspace_groups').select('id, name, color').eq('workspace_id', wsId).order('name'),
+        supabase.from('workspace_member_groups').select('member_id, group_id'),
       ]);
       if (!membersRes.error) setMembers((membersRes.data ?? []) as WorkspaceMember[]);
       if (!categoriesRes.error) setCategories((categoriesRes.data ?? []) as Category[]);
       if (!projectsRes.error) setProjects((projectsRes.data ?? []) as {id: string, name: string}[]);
+      if (!groupsRes.error) setGroups((groupsRes.data ?? []) as { id: string; name: string; color: string }[]);
+      if (!mgRes.error) setMemberGroups((mgRes.data ?? []) as { member_id: string; group_id: string }[]);
     }
     if (!wsId) return;
     void load();
@@ -332,6 +344,39 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
               {p === 'all' ? 'All Priority' : p.charAt(0).toUpperCase() + p.slice(1)}
             </button>
           ))}
+
+          {/* Group filter — only render if workspace has groups */}
+          {groups.length > 0 && (
+            <>
+              <span className="text-muted-foreground/40">|</span>
+              <button
+                onClick={() => setFilterGroup('all')}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                  filterGroup === 'all'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-muted-foreground hover:bg-muted/70'
+                }`}
+              >
+                All Groups
+              </button>
+              {groups.map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => setFilterGroup(filterGroup === g.id ? 'all' : g.id)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                    filterGroup === g.id
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted text-muted-foreground hover:bg-muted/70'
+                  }`}
+                >
+                  <div className={`w-2 h-2 rounded-full ${g.color} flex-shrink-0 ${
+                    filterGroup === g.id ? 'opacity-80' : ''
+                  }`} />
+                  {g.name}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       </div>
 
