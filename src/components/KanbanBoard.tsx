@@ -333,6 +333,7 @@ function KanbanColumn({
   onDeleteRequest,
   onPriorityChange,
   onAddTask,
+  currentUserId,
   bulkMode,
   selectedIds,
   onToggleSelect,
@@ -348,6 +349,7 @@ function KanbanColumn({
   onDeleteRequest: (task: Task) => void;
   onPriorityChange: (id: string, priority: Task['priority']) => void;
   onAddTask: (status: Task['status']) => void;
+  currentUserId: string;
   bulkMode: boolean;
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
@@ -390,7 +392,7 @@ function KanbanColumn({
                 onTaskClick={onTaskClick}
                 onDelete={onDeleteRequest}
                 onPriorityChange={onPriorityChange}
-                currentUserId={user.id}
+                currentUserId={currentUserId}
                 bulkMode={bulkMode}
                 selected={selectedIds.has(task.id)}
                 onToggleSelect={onToggleSelect}
@@ -708,6 +710,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
                 onDeleteRequest={(t) => setConfirmDelete(t)}
                 onPriorityChange={(id, priority) => void updateTask(id, { priority }, user.id)}
                 onAddTask={(status) => setAddingStatus(status)}
+                currentUserId={user.id}
                 bulkMode={bulkMode}
                 selectedIds={selectedIds}
                 onToggleSelect={toggleSelect}
