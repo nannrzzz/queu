@@ -2,6 +2,23 @@
   "version": "2026-04-20",
   "entries": [
     {
+      "date": "2026-04-23",
+      "title": "Note sharing, task detail drawer, multi-assignee overhaul, and workspace groups",
+      "items": [
+        "Note sharing — notes can now be Private (just you), Workspace (everyone in the workspace), or Specific (pick exact members and groups). Blue badge = workspace-visible, purple badge = X people.",
+        "Task Detail Drawer — click any task title in the list or Kanban board to open a slide-in drawer with all task info. Edit or delete on demand without opening the full modal.",
+        "Multi-assignee tasks — assign a task to multiple people at once. Each assignee gets their own status (pending / accepted / completed / declined). Progress shows as an avatar stack with an X/Y Complete pill.",
+        "Shared vs. Delegated task modes — Shared means everyone owns it together; Delegated creates a child task per assignee under your parent shell.",
+        "Assign tasks to a whole Group — pick a group in the assignee picker and the task fans out to all group members automatically.",
+        "Workspace Groups UI — manage group membership directly from the Members page. Add or remove members from multiple groups, or view your groups with member chips.",
+        "Group filter on Tasks list and Kanban — filter your task view by workspace group so you only see work relevant to a specific team.",
+        "Project Groups — add entire workspace groups to a project from the Team Access section. Group members get project access automatically.",
+        "Team Access on every project card — owners can now add or remove project members directly from the Projects view without going to Settings.",
+        "Duplicate member warning — if the same email appears more than once in your workspace, an amber badge flags it. Owners can remove the duplicate inline.",
+        "Fix: Kanban board crash when loading task cards with an assignee — missing prop now passed correctly throughout the column chain."
+      ]
+    },
+    {
       "date": "2026-04-22",
       "title": "Requested Tasks, Activity Ticker, smarter invite flow, and member access controls",
       "items": [
