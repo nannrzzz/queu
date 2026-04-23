@@ -3,6 +3,7 @@ import {
   ChevronDown, ChevronRight, FolderOpen, Plus, Calendar,
   CheckSquare, Clock, ChevronRight as NavArrow, Repeat, Trash2, LayoutGrid, LayoutList,
 } from 'lucide-react';
+import { ProjectMembersPanel } from './ProjectMembersPanel';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -56,9 +57,11 @@ interface ProjectsPanelProps {
   project: DbProject;
   onMeetingSelect: (id: string) => void;
   defaultOpen?: boolean;
+  workspaceId: string;
+  isOwner: boolean;
 }
 
-function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: ProjectsPanelProps) {
+function ProjectPanel({ project, onMeetingSelect, defaultOpen = false, workspaceId, isOwner }: ProjectsPanelProps) {
   const [open, setOpen] = useState(defaultOpen);
   const [taskView, setTaskView] = useState<'list' | 'kanban'>('list');
   const { meetings } = useMeetingStore();
@@ -290,6 +293,15 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false }: Project
           </div>
         </div>
       )}
+
+      {/* Team access — always rendered in card footer, not inside the open toggle */}
+      <div className="px-5 pb-4">
+        <ProjectMembersPanel
+          projectId={project.id}
+          workspaceId={workspaceId}
+          isOwner={isOwner}
+        />
+      </div>
     </Card>
   );
 }
@@ -614,6 +626,7 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
   const [projects, setProjects] = useState<DbProject[]>([]);
   const [rules, setRules] = useState<MeetingRule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isOwner, setIsOwner] = useState(false);
   const [confirmDeleteRuleId, setConfirmDeleteRuleId] = useState<string | null>(null);
 
   // Derive display name for header
@@ -640,9 +653,10 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
       .select('owner_id')
       .eq('id', wsId)
       .maybeSingle();
-    const isOwner = (wsRow as { owner_id: string } | null)?.owner_id === user.id;
+    const ownerCheck = (wsRow as { owner_id: string } | null)?.owner_id === user.id;
+    setIsOwner(ownerCheck);
 
-    if (isOwner || canSeeAll) {
+    if (ownerCheck || canSeeAll) {
       setProjects(allProjects);
     } else {
       // Members only see projects they are explicitly added to via project_members
@@ -763,6 +777,8 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
               project={project}
               onMeetingSelect={onMeetingSelect}
               defaultOpen={i === 0}
+              workspaceId={wsId}
+              isOwner={isOwner}
             />
           ))}
           <UnassignedPanel projects={projects} onMeetingSelect={onMeetingSelect} />
