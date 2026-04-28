@@ -484,6 +484,24 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
     return () => { void supabase.removeChannel(ch); };
   }, [meetingId, loadActivity]);
 
+  const handleGenerateAgenda = useCallback(async () => {
+    if (!meeting) return;
+    setIsGeneratingAgenda(true); setShowAgenda(true); setAgenda('');
+    try {
+      const { agenda: r } = await ai.agenda(meeting.title, meeting.attendees.map((a) => a.name), getTasksByMeeting(meetingId).map((t) => t.title), activity.filter((a) => a.type === 'note').map((a) => a.content), undefined);
+      setAgenda(r);
+    } catch { setAgenda('⚠️ AI unavailable — if this keeps happening, use error code: AI-AGENDA in your bug report. Try again in a moment.'); } finally { setIsGeneratingAgenda(false); }
+  }, [meeting, meetingId, activity, getTasksByMeeting]);
+
+  const handleSummarize = useCallback(async () => {
+    if (!activity.length) { toast.error('No activity yet'); return; }
+    setIsSummarizing(true); setShowSummary(true); setSummary('');
+    try {
+      const { summary: r } = await ai.summarize(meeting?.title ?? 'Meeting', activity.map((a) => `[${a.type}] ${a.user.name}: ${a.content}`));
+      setSummary(r);
+    } catch { setSummary('⚠️ AI unavailable — if this keeps happening, use error code: AI-SUMMARY in your bug report. Try again in a moment.'); } finally { setIsSummarizing(false); }
+  }, [meeting, activity]);
+
   // Listen for AI trigger events dispatched from HeroAITools
   useEffect(() => {
     const handler = (e: Event) => {
@@ -551,24 +569,6 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
     await addTask({ title, assignedBy: { name: user.name, avatar: user.avatar }, dueDate: '', priority: 'medium', status: 'not-started', meetingId, workspaceId: wsId }, user.id, wsId);
     toast.success('Action item added');
   };
-
-  const handleGenerateAgenda = useCallback(async () => {
-    if (!meeting) return;
-    setIsGeneratingAgenda(true); setShowAgenda(true); setAgenda('');
-    try {
-      const { agenda: r } = await ai.agenda(meeting.title, meeting.attendees.map((a) => a.name), getTasksByMeeting(meetingId).map((t) => t.title), activity.filter((a) => a.type === 'note').map((a) => a.content), undefined);
-      setAgenda(r);
-    } catch { setAgenda('⚠️ AI unavailable — if this keeps happening, use error code: AI-AGENDA in your bug report. Try again in a moment.'); } finally { setIsGeneratingAgenda(false); }
-  }, [meeting, meetingId, activity, getTasksByMeeting]);
-
-  const handleSummarize = useCallback(async () => {
-    if (!activity.length) { toast.error('No activity yet'); return; }
-    setIsSummarizing(true); setShowSummary(true); setSummary('');
-    try {
-      const { summary: r } = await ai.summarize(meeting?.title ?? 'Meeting', activity.map((a) => `[${a.type}] ${a.user.name}: ${a.content}`));
-      setSummary(r);
-    } catch { setSummary('⚠️ AI unavailable — if this keeps happening, use error code: AI-SUMMARY in your bug report. Try again in a moment.'); } finally { setIsSummarizing(false); }
-  }, [meeting, activity]);
 
   const questions = activity.filter((a) => a.type === 'question');
   const notes = activity.filter((a) => a.type === 'note');
