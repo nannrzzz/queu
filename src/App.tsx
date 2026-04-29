@@ -57,8 +57,29 @@ interface AppShellProps {
 }
 
 export function AppShell({ getGoogleToken }: AppShellProps = {}) {
-  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
-  const [selectedMeetingId, setSelectedMeetingId] = useState('');
+  // Persist current screen + meeting across page refreshes
+  const [currentScreen, setCurrentScreenRaw] = useState<Screen>(() => {
+    const saved = sessionStorage.getItem('queu-screen') as Screen | null;
+    const validScreens: Screen[] = [
+      'home', 'friends', 'tasks', 'projects', 'notes', 'calendar',
+      'ai-chat', 'settings', 'pre-meeting', 'todo-list', 'ai-chatbot',
+      'debrief', 'brain-dump', 'admin', 'weekly-digest',
+    ];
+    return saved && validScreens.includes(saved) ? saved : 'home';
+  });
+  const [selectedMeetingId, setSelectedMeetingIdRaw] = useState<string>(
+    () => sessionStorage.getItem('queu-meeting-id') ?? ''
+  );
+
+  const setCurrentScreen = (screen: Screen) => {
+    setCurrentScreenRaw(screen);
+    sessionStorage.setItem('queu-screen', screen);
+  };
+  const setSelectedMeetingId = (id: string) => {
+    setSelectedMeetingIdRaw(id);
+    if (id) sessionStorage.setItem('queu-meeting-id', id);
+    else sessionStorage.removeItem('queu-meeting-id');
+  };
   const [showBrainDumpCapture, setShowBrainDumpCapture] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
