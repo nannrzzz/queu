@@ -15,6 +15,7 @@ import { Badge } from "./ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
+import { NoteDrawer, renderNoteContent } from "./ui/NoteDrawer";
 import { toast } from "sonner";
 import type {
   MeetingDebrief, DebriefTopic, DebriefLoop, DebriefActionItem,
@@ -599,7 +600,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
               </div>
             </div>
             {debrief.entryType === "notes" ? (
-              <pre className="text-sm text-foreground/80 whitespace-pre-wrap font-sans">{debrief.rawInput}</pre>
+              <div className="text-sm text-foreground/80">{renderNoteContent(debrief.rawInput ?? "")}</div>
             ) : editingSummary ? (
               <Textarea
                 value={summaryDraft}
@@ -762,23 +763,16 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
 
       {/* ─── Modals ─────────────────────────────────────────────────────────────── */}
 
-      {/* Notes modal */}
-      <Dialog open={showNotesModal} onOpenChange={setShowNotesModal}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader><DialogTitle>Debrief Notes</DialogTitle></DialogHeader>
-          <Textarea
-            placeholder="Write your debrief notes here…"
-            value={notesInput}
-            onChange={(e) => setNotesInput(e.target.value)}
-            rows={8}
-            className="resize-none"
-          />
-          <div className="flex gap-2 pt-2">
-            <Button onClick={handleSaveNotes} className="flex-1" disabled={!notesInput.trim()}>Save</Button>
-            <Button variant="outline" onClick={() => setShowNotesModal(false)}>Cancel</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Notes drawer */}
+      <NoteDrawer
+        open={showNotesModal}
+        onOpenChange={setShowNotesModal}
+        title="Debrief Notes"
+        placeholder="Write your debrief notes here…"
+        value={notesInput}
+        onChange={setNotesInput}
+        onSave={handleSaveNotes}
+      />
 
       {/* Topics modal */}
       <Dialog open={showTopicsModal} onOpenChange={setShowTopicsModal}>

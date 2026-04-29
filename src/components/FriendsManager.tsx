@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical, NotebookPen, Calendar, ChevronDown, ChevronUp, ShieldCheck, User } from 'lucide-react';
+import { Plus, Search, Users, Edit, Trash2, UserPlus, Mail, MoreVertical, NotebookPen, Calendar, ChevronDown, ChevronUp, ShieldCheck, User, Pencil } from 'lucide-react';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { Textarea } from './ui/textarea';
 import { Button } from './ui/button';
@@ -541,16 +541,16 @@ export function FriendsManager() {
                     ) : isOwner ? (
                       <button
                         onClick={() => void updateMemberRole(member.id, member.role === 'admin' ? 'member' : 'admin')}
-                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border transition-colors ${
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border shadow-sm cursor-pointer transition-all hover:scale-105 active:scale-95 ${
                           member.role === 'admin'
-                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-500 hover:bg-amber-500/20'
-                            : 'bg-muted border-border text-muted-foreground hover:bg-muted/80 hover:border-border/70'
+                            ? 'bg-amber-500/10 border-amber-500/50 text-amber-500 hover:bg-amber-500/25 hover:border-amber-500'
+                            : 'bg-muted border-border/70 text-muted-foreground hover:bg-muted/60 hover:border-primary/40 hover:text-foreground'
                         }`}
                         title={member.role === 'admin' ? 'Click to make Member' : 'Click to make Admin'}
                       >
                         {member.role === 'admin'
-                          ? <><ShieldCheck className="w-3 h-3" />Admin</>
-                          : <><User className="w-3 h-3" />Member</>}
+                          ? <><ShieldCheck className="w-3 h-3" />Admin<Pencil className="w-2.5 h-2.5 opacity-50" /></>
+                          : <><User className="w-3 h-3" />Member<Pencil className="w-2.5 h-2.5 opacity-50" /></>}
                       </button>
                     ) : (
                       <Badge variant="secondary" className={member.role === 'admin' ? 'bg-amber-500/10 text-amber-500' : 'bg-muted text-muted-foreground'}>

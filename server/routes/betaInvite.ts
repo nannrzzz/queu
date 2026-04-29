@@ -55,11 +55,17 @@ function betaInviteEmail({
 
           <!-- CTA -->
           <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
-            <tr><td align="center">
-              <a href="${appUrl}" style="display:inline-block;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 36px;border-radius:10px;">
-                Open Queu →
-              </a>
-            </td></tr>
+            <tr>
+              <td align="center" style="padding:4px 0;">
+                <table cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td align="center" bgcolor="#6366f1" style="border-radius:10px;">
+                      <a href="${appUrl}" target="_blank" style="display:inline-block;background:#6366f1;color:#fff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 36px;border-radius:10px;mso-padding-alt:0;border:none;">Open Queu &rarr;</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
           </table>
           <p style="margin:0 0 28px;font-size:12px;color:#666;text-align:center;">Sign in or create an account using <strong style="color:#a0a0a0;">${toEmail}</strong> to get access.</p>
 

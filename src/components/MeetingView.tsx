@@ -26,6 +26,7 @@ import { supabase } from '@/lib/supabase';
 import { ai } from '@/lib/api';
 import { DebriefView } from './DebriefView';
 import { EditMeetingModal } from './EditMeetingModal';
+import { NoteDrawer } from './ui/NoteDrawer';
 import { toast } from 'sonner';
 
 interface MeetingViewProps {
@@ -457,6 +458,8 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summary, setSummary] = useState('');
   const [showSummary, setShowSummary] = useState(false);
+  const [showNoteDrawer, setShowNoteDrawer] = useState(false);
+  const [noteInput, setNoteInput] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -619,13 +622,29 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
       <Card className="p-5">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold text-foreground">Notes</h2>
-          <InlineAddModal placeholder="Add a note or reminder…" onSubmit={(t) => insertActivity('note', t)} multiline />
+          <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={() => setShowNoteDrawer(true)}>
+            <Plus className="w-3.5 h-3.5 mr-1" />Add
+          </Button>
         </div>
         {notes.length === 0
           ? <p className="text-sm text-muted-foreground/60 italic">No notes yet.</p>
           : <div className="space-y-3">{notes.map((item) => <ActivityRow key={item.id} item={item} onReact={handleReaction} />)}</div>
         }
       </Card>
+      <NoteDrawer
+        open={showNoteDrawer}
+        onOpenChange={setShowNoteDrawer}
+        title="Add Note"
+        placeholder="Add a note or reminder…"
+        value={noteInput}
+        onChange={setNoteInput}
+        onSave={async () => {
+          if (!noteInput.trim()) return;
+          await insertActivity('note', noteInput.trim());
+          setNoteInput('');
+          setShowNoteDrawer(false);
+        }}
+      />
 
       {/* Files */}
       <Card className="p-5">
