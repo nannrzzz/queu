@@ -25,6 +25,119 @@ interface ChatRequestBody {
   };
 }
 
+interface BriefRequestBody {
+  meetingTitle: string;
+  meetingDate: string;
+  attendees: Array<{ name: string; email?: string }>;
+  pastMeetings: Array<{
+    title: string;
+    date: string;
+    notes?: string;
+    debrief?: string;
+  }>;
+  openTasks: Array<{
+    title: string;
+    assignee?: string;
+    dueDate?: string;
+  }>;
+  projectContext?: string;
+}
+
+interface BriefResult {
+  brief: {
+    keyContext: string[];
+    openLoops: string[];
+    attendeeFocus: Array<{ name: string; focus: string }>;
+    suggestedAgenda: string[];
+  };
+}
+
+interface DailyBriefRequestBody {
+  userName: string;
+  todayDate: string;
+  meetingsToday: Array<{
+    title: string;
+    time: string;
+    attendees?: string[];
+  }>;
+  overdueTasks: Array<{ title: string; dueDate: string }>;
+  dueTodayTasks: Array<{ title: string; assignee?: string }>;
+  inProgressTasks: Array<{ title: string }>;
+}
+
+interface DailyBriefResult {
+  brief: {
+    headline: string;
+    spokenBrief: string;
+    focusBlock: string;
+    bullets: string[];
+  };
+}
+
+function emptyBrief(): BriefResult['brief'] {
+  return {
+    keyContext: [],
+    openLoops: [],
+    attendeeFocus: [],
+    suggestedAgenda: [],
+  };
+}
+
+function sanitizeStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter((item) => item.length > 0);
+}
+
+function sanitizeAttendeeFocus(value: unknown): Array<{ name: string; focus: string }> {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const obj = item as { name?: unknown; focus?: unknown };
+      const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+      const focus = typeof obj.focus === 'string' ? obj.focus.trim() : '';
+      return name && focus ? { name, focus } : null;
+    })
+    .filter((item): item is { name: string; focus: string } => Boolean(item));
+}
+
+function normalizeBrief(raw: unknown): BriefResult['brief'] {
+  if (!raw || typeof raw !== 'object') return emptyBrief();
+  const obj = raw as { keyContext?: unknown; openLoops?: unknown; attendeeFocus?: unknown; suggestedAgenda?: unknown };
+  return {
+    keyContext: sanitizeStringArray(obj.keyContext),
+    openLoops: sanitizeStringArray(obj.openLoops),
+    attendeeFocus: sanitizeAttendeeFocus(obj.attendeeFocus),
+    suggestedAgenda: sanitizeStringArray(obj.suggestedAgenda),
+  };
+}
+
+function emptyDailyBrief(): DailyBriefResult['brief'] {
+  return {
+    headline: '',
+    spokenBrief: '',
+    focusBlock: '',
+    bullets: [],
+  };
+}
+
+function sanitizeDailyBrief(raw: unknown): DailyBriefResult['brief'] {
+  if (!raw || typeof raw !== 'object') return emptyDailyBrief();
+  const source = (raw as { brief?: unknown }).brief && typeof (raw as { brief?: unknown }).brief === 'object'
+    ? (raw as { brief: unknown }).brief
+    : raw;
+  if (!source || typeof source !== 'object') return emptyDailyBrief();
+  const obj = source as { headline?: unknown; spokenBrief?: unknown; focusBlock?: unknown; bullets?: unknown };
+  return {
+    headline: typeof obj.headline === 'string' ? obj.headline.trim() : '',
+    spokenBrief: typeof obj.spokenBrief === 'string' ? obj.spokenBrief.trim() : '',
+    focusBlock: typeof obj.focusBlock === 'string' ? obj.focusBlock.trim() : '',
+    bullets: sanitizeStringArray(obj.bullets).slice(0, 5),
+  };
+}
+
 aiRouter.post('/chat', async (req: Request<object, object, ChatRequestBody>, res: Response) => {
   const { messages, context } = req.body;
   if (!messages?.length) { res.status(400).json({ error: 'messages array required' }); return; }
@@ -91,6 +204,138 @@ aiRouter.post('/extract-actions', async (req: Request<object, object, { text: st
   }
 });
 
+aiRouter.post('/brief', async (req: Request<object, object, BriefRequestBody>, res: Response) => {
+  const {
+    meetingTitle,
+    meetingDate,
+    attendees = [],
+    pastMeetings = [],
+    openTasks = [],
+    projectContext,
+  } = req.body;
+
+  if (!meetingTitle || !meetingDate) {
+    res.status(400).json({ error: 'meetingTitle and meetingDate required' });
+    return;
+  }
+
+  const prompt = [
+    'You are Queu\'s Smart Brief generator.',
+    'Return ONLY a valid JSON object with this exact structure:',
+    '{"brief":{"keyContext":["string"],"openLoops":["string"],"attendeeFocus":[{"name":"string","focus":"string"}],"suggestedAgenda":["string"]}}',
+    'Keep it concise, practical, and meeting-ready. Do not include markdown, code fences, or commentary.',
+    '',
+    `Meeting title: ${meetingTitle}`,
+    `Meeting date: ${meetingDate}`,
+    `Attendees: ${JSON.stringify(attendees)}`,
+    `Past meetings: ${JSON.stringify(pastMeetings)}`,
+    `Open tasks: ${JSON.stringify(openTasks)}`,
+    `Project context: ${projectContext ?? ''}`,
+  ].join('\n');
+
+  try {
+    const completion = await getOpenAI().chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: 'Return only valid JSON that matches the requested schema.' },
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.4,
+      max_tokens: 1024,
+      response_format: { type: 'json_object' },
+    });
+
+    const raw = completion.choices[0]?.message?.content ?? '{}';
+    let parsed: unknown = {};
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = {};
+    }
+
+    const brief = normalizeBrief((parsed as { brief?: unknown })?.brief ?? parsed);
+    res.json({ brief });
+  } catch (err) {
+    console.error('[AI /brief]', err);
+    res.status(500).json({ error: 'Brief generation failed' });
+  }
+});
+
+aiRouter.post('/daily-brief', async (req: Request<object, object, DailyBriefRequestBody>, res: Response) => {
+  const {
+    userName,
+    todayDate,
+    meetingsToday = [],
+    overdueTasks = [],
+    dueTodayTasks = [],
+    inProgressTasks = [],
+  } = req.body;
+
+  if (!userName || !todayDate) {
+    res.status(400).json({ error: 'userName and todayDate required' });
+    return;
+  }
+
+  const briefInput = {
+    userName,
+    todayDate,
+    meetingsToday,
+    overdueTasks,
+    dueTodayTasks,
+    inProgressTasks,
+  };
+
+  const prompt = [
+    `Date: ${todayDate}`,
+    'Orientation: Create a concise morning brief for this user. Prioritize overdue work first, then today\'s meetings, then due-today tasks, then in-progress work.',
+    JSON.stringify(briefInput),
+  ].join('\n');
+
+  try {
+    const completion = await getOpenAI().chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'system',
+          content: `You are Queu's morning briefing assistant. Generate a concise daily brief for the user.
+
+Return ONLY a valid JSON object with this exact structure:
+{
+  "headline": "string (max 12 words)",
+  "spokenBrief": "string (~30 second natural read-aloud, conversational tone, no bullet points or markdown, addresses user by first name once)",
+  "focusBlock": "string (1-2 sentences calling out the single most important thing today)",
+  "bullets": ["string (max 5)", "string", ...]
+}
+
+Style:
+- spokenBrief sounds like a human assistant, not a robot. Natural pauses via commas. No "okay let's see" or filler.
+- Lead with what matters most: an overdue task is more urgent than an upcoming meeting.
+- If nothing is on the calendar, acknowledge it briefly and move on. Don't pad.
+- bullets are punchy: meeting times in 12h format, task titles, no leading icons.`,
+        },
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.5,
+      max_tokens: 600,
+      response_format: { type: 'json_object' },
+    });
+
+    const raw = completion.choices[0]?.message?.content ?? '{}';
+    let parsed: unknown = {};
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = {};
+    }
+
+    const brief = sanitizeDailyBrief(parsed);
+    res.json({ brief });
+  } catch (err) {
+    console.error('[AI /daily-brief]', err);
+    res.status(500).json({ error: 'Daily brief generation failed' });
+  }
+});
+
 // POST /api/ai/debrief — processes meeting notes/transcript into structured debrief
 aiRouter.post('/debrief', async (req: Request<object, object, { meetingTitle: string; meetingDate: string; input: string }>, res: Response) => {
   const { meetingTitle, meetingDate, input } = req.body;
@@ -114,14 +359,16 @@ Return ONLY valid JSON with this exact structure:
   "topics": [{"id": "uuid", "title": "string", "summary": "string", "outcome": "string"}],
   "broadSummary": "string",
   "openLoops": [{"id": "uuid", "text": "string", "status": "open"}],
-  "actionItems": [{"id": "uuid", "text": "string", "status": "open"}]
+  "actionItems": [{"id": "uuid", "text": "string", "status": "open", "assigneeHint": "string|null", "dueDateHint": "string|null"}]
 }
 
 Guidelines:
 - topics: each distinct subject discussed, with what was said and what was decided/concluded
 - broadSummary: 2-3 sentence high-level summary suitable for sharing with people not in the meeting
 - openLoops: questions raised or issues discussed where NO clear decision or resolution was reached
-- actionItems: clear next steps or tasks that were explicitly or implicitly assigned
+- actionItems: clear next steps or tasks that were explicitly or implicitly assigned. The text field should be cleaned of assignee/date phrases (move those to the hint fields).
+- assigneeHint: extract the person responsible if explicitly mentioned ("Sara to send doc" → "Sara"). Use the bare first name if possible. null if unclear.
+- dueDateHint: extract the date phrase if mentioned in natural language ("by Friday", "tomorrow", "next week", "in 3 days"). Pass through the raw phrase — do NOT convert to ISO. null if no date mentioned.
 - Use short readable UUIDs like "t1", "t2", "l1", "l2", "a1", "a2" for ids
 - No commentary, no markdown, only the JSON object`,
         },

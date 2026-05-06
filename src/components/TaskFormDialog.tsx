@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -7,7 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Badge } from './ui/badge';
 import { HorizonPicker } from './HorizonPicker';
+import { SmartTaskChips } from './SmartTaskChips';
 import { supabase } from '@/lib/supabase';
+import { parseSmartTaskInput, resolveTaskInput } from '@/lib/parseSmartTaskInput';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -60,6 +62,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
       ];
 
   const [title, setTitle] = useState('');
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [priority, setPriority] = useState<Task['priority']>('medium');
@@ -79,6 +82,25 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const [memberGroups, setMemberGroups] = useState<MemberGroup[]>([]);
   const [assignTarget, setAssignTarget] = useState<'members' | 'group'>('members');
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
+
+  const parsed = useMemo(() => parseSmartTaskInput(title), [title]);
+  const resolved = useMemo(() => resolveTaskInput(parsed, {
+    members: members.map((m) => ({ id: m.id, name: m.name })),
+    projects: projects.map((p) => ({ id: p.id, name: p.name })),
+  }), [parsed, members, projects]);
+
+  // Auto-apply parsed values when user hasn't manually set them yet
+  useEffect(() => {
+    if (resolved.dueDate && !dueDate) {
+      setDueDate(resolved.dueDate);
+    }
+    if (resolved.projectId && !projectId) {
+      setProjectId(resolved.projectId);
+    }
+    if (resolved.assigneeId && assigneeIds.length === 0) {
+      setAssigneeIds([resolved.assigneeId]);
+    }
+  }, [resolved.dueDate, resolved.projectId, resolved.assigneeId]);
 
   // Reset status when defaultStatus changes (e.g. different kanban column)
   useEffect(() => {
@@ -134,22 +156,35 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
         .map((mg) => mg.member_id);
       resolvedAssigneeIds = groupMemberIds;
     }
+    if (resolvedAssigneeIds.length === 0 && !(assignTarget === 'group' && selectedGroupId) && resolved.assigneeId) {
+      resolvedAssigneeIds = [resolved.assigneeId];
+    }
     const hasAssignees = resolvedAssigneeIds.length > 0;
+    const finalDueDate = dueDate || resolved.dueDate || '';
+    const finalProjectId = projectId
+      ? (projectId === '_none' ? undefined : projectId)
+      : resolved.projectId ?? undefined;
+    const resolvedAssignee = resolvedAssigneeIds.length === 1
+      ? members.find((m) => m.id === resolvedAssigneeIds[0])
+      : undefined;
 
     try {
       // 1. Create the base task
       const newTaskId = crypto.randomUUID();
       await addTask(
         {
-          title: title.trim(),
+          title: resolved.cleanTitle || title.trim(),
           description,
           assignedBy: { name: user.name ?? 'You', avatar: user.avatar ?? '' },
-          dueDate,
+          dueDate: finalDueDate,
           priority,
           status,
           category: category && category !== '_none' ? category : undefined,
-          project: selectedProject?.name,
-          projectId: projectId && projectId !== '_none' ? projectId : undefined,
+          project: projectId ? selectedProject?.name : resolved.projectName ?? undefined,
+          projectId: finalProjectId,
+          assignee: resolvedAssignee
+            ? { name: resolvedAssignee.name, avatar: resolvedAssignee.avatar ?? '' }
+            : undefined,
           assignmentMode: hasAssignees ? assignmentMode : null,
           contextNote: contextNote.trim() || undefined,
           meetingId: linkedMeetingId && linkedMeetingId !== '_none' ? linkedMeetingId : undefined,
@@ -211,10 +246,47 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
             <Input
               placeholder="What needs to be done?"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                const v = e.target.value;
+                const cursor = e.target.selectionStart ?? v.length;
+                const before = v.slice(0, cursor);
+                const m = before.match(/@([\w-]*)$/);
+                setMentionQuery(m ? m[1].toLowerCase() : null);
+              }}
               onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && void handleSave()}
               autoFocus
             />
+            {mentionQuery !== null && (() => {
+              const matches = members.filter((m) => {
+                if (mentionQuery === '') return true;
+                const n = m.name.toLowerCase();
+                return n.includes(mentionQuery) || n.split(' ')[0].startsWith(mentionQuery);
+              }).slice(0, 6);
+              if (matches.length === 0) return null;
+              return (
+                <div className="mt-1 border border-border rounded-lg bg-popover shadow-md max-h-48 overflow-y-auto">
+                  {matches.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent flex items-center gap-2"
+                      onClick={() => {
+                        const firstName = m.name.split(' ')[0];
+                        const replaced = title.replace(/@([\w-]*)$/, `@${firstName} `);
+                        setTitle(replaced);
+                        setMentionQuery(null);
+                        if (!assigneeIds.includes(m.id)) setAssigneeIds([m.id]);
+                      }}
+                    >
+                      {m.avatar && <img src={m.avatar} alt="" className="w-5 h-5 rounded-full" />}
+                      <span>{m.name}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+            <SmartTaskChips resolved={resolved} />
           </div>
 
           {/* Description */}

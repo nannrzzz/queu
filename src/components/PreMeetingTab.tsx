@@ -8,6 +8,7 @@ import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
 import { Textarea } from './ui/textarea';
+import { MeetingBriefPanel } from './MeetingBriefPanel';
 import { supabase } from '@/lib/supabase';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -550,6 +551,15 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
             <p className="text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed">{summary}</p>
           )}
         </div>
+      )}
+
+      {meeting && (
+        <MeetingBriefPanel
+          meetingId={meetingId}
+          meeting={meeting}
+          workspaceId={activeWorkspace?.id ?? 'default'}
+          userId={user.id}
+        />
       )}
 
       {/* Activity Feed */}

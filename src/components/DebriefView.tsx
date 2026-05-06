@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   ArrowLeft, Copy, Check, CheckSquare, Edit2, Plus, X, Sparkles, FileText, LayoutList, Send, Loader2,
 } from "lucide-react";
@@ -17,6 +17,7 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { NoteDrawer, renderNoteContent } from "./ui/NoteDrawer";
 import { toast } from "sonner";
+import { parseSmartTaskInput, resolveTaskInput } from "@/lib/parseSmartTaskInput";
 import type {
   MeetingDebrief, DebriefTopic, DebriefLoop, DebriefActionItem,
 } from "../store/types";
@@ -73,6 +74,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
   const [showTaskModal, setShowTaskModal] = useState(false);
 
   // Form state
+  const [members, setMembers] = useState<Array<{ id: string; user_id: string; name: string }>>([]);
   const [notesInput, setNotesInput] = useState("");
   const [topicsInput, setTopicsInput] = useState<DebriefTopic[]>([
     { id: "t1", title: "", summary: "", outcome: "" },
@@ -84,6 +86,8 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
   const [newLoopText, setNewLoopText] = useState("");
   const [newActionText, setNewActionText] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
+  const [taskAssigneeUserId, setTaskAssigneeUserId] = useState<string | null>(null);
+  const [taskDueDate, setTaskDueDate] = useState<string>("");
   const [taskCallback, setTaskCallback] = useState<(() => void) | null>(null);
 
   // ─── Load existing debrief on mount ─────────────────────────────────────────
@@ -116,6 +120,39 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
     }
     void load();
   }, [meetingId, user.id]);
+
+  useEffect(() => {
+    if (!workspaceId || workspaceId === "default") return;
+    void supabase
+      .from("workspace_members")
+      .select("id, user_id, name")
+      .eq("workspace_id", workspaceId)
+      .eq("status", "active")
+      .order("name")
+      .then(({ data }) => setMembers((data ?? []) as typeof members));
+  }, [workspaceId]);
+
+  const workspaceMembersResolved = useMemo(
+    () => members.map((m) => ({ id: m.id, name: m.name })),
+    [members]
+  );
+
+  function getMemberUserId(memberId: string, list: Array<{ id: string; user_id: string }>): string | null {
+    return list.find((m) => m.id === memberId)?.user_id ?? null;
+  }
+
+  function resolveActionItem(item: DebriefActionItem) {
+    const synthetic = [
+      item.text,
+      item.assigneeHint ? `@${item.assigneeHint}` : "",
+      item.dueDateHint ? item.dueDateHint : "",
+    ].filter(Boolean).join(" ");
+    const parsed = parseSmartTaskInput(synthetic);
+    return resolveTaskInput(parsed, {
+      members: workspaceMembersResolved,
+      projects: [],
+    });
+  }
 
   // ─── Persist helper ──────────────────────────────────────────────────────────
 
@@ -288,12 +325,23 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
     if (!debrief) return;
     const pending = debrief.actionItems.filter((a) => a.status !== 'task');
     if (!pending.length) { toast('All action items already sent to tasks'); return; }
-    await Promise.all(pending.map((a) =>
-      addTask(
-        { title: a.text, assignedBy: { name: user.name, avatar: user.avatar }, dueDate: '', priority: 'medium', status: 'not-started', meetingId, workspaceId },
+    await Promise.all(pending.map((a) => {
+      const resolved = resolveActionItem(a);
+      const userId = resolved.assigneeId ? getMemberUserId(resolved.assigneeId, members) : null;
+      return addTask(
+        {
+          title: resolved.cleanTitle || a.text,
+          assignedBy: { name: user.name, avatar: user.avatar },
+          dueDate: resolved.dueDate ?? '',
+          priority: 'medium',
+          status: 'not-started',
+          meetingId,
+          workspaceId,
+          ...(userId ? { assigneeUserId: userId } : {}),
+        },
         user.id, workspaceId
-      )
-    ));
+      );
+    }));
     const updated = { ...debrief, actionItems: debrief.actionItems.map((a) => ({ ...a, status: 'task' as const })) };
     await saveDebrief(updated);
     toast.success(`${pending.length} action item${pending.length !== 1 ? 's' : ''} sent to Tasks`);
@@ -301,8 +349,10 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
 
   // ─── Task creation dialog ────────────────────────────────────────────────────
 
-  function openTaskModal(text: string, onCreated: () => void) {
+  function openTaskModal(text: string, onCreated: () => void, prefill?: { assigneeUserId?: string | null; dueDate?: string }) {
     setTaskTitle(text);
+    setTaskAssigneeUserId(prefill?.assigneeUserId ?? null);
+    setTaskDueDate(prefill?.dueDate ?? '');
     setTaskCallback(() => onCreated);
     setShowTaskModal(true);
   }
@@ -313,11 +363,12 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
       {
         title: taskTitle.trim(),
         assignedBy: { name: user.name, avatar: user.avatar },
-        dueDate: "",
+        dueDate: taskDueDate,
         priority: "medium",
         status: "not-started",
         meetingId,
         workspaceId,
+        ...(taskAssigneeUserId ? { assigneeUserId: taskAssigneeUserId } : {}),
       },
       user.id,
       workspaceId
@@ -326,6 +377,8 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
     if (taskCallback) taskCallback();
     setShowTaskModal(false);
     setTaskTitle("");
+    setTaskAssigneeUserId(null);
+    setTaskDueDate('');
     setTaskCallback(null);
   }
 
@@ -724,7 +777,33 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
             <div className="space-y-2">
               {debrief.actionItems.map((item) => (
                 <div key={item.id} className="flex items-start justify-between gap-2 py-1.5">
-                  <span className="text-sm flex-1 text-foreground/80">{item.text}</span>
+                  <div className="flex-1 min-w-0">
+                    <span className="text-sm text-foreground/80">{item.text}</span>
+                    {(() => {
+                      if (item.status === 'task') return null;
+                      const resolved = resolveActionItem(item);
+                      if (!resolved.dueDate && !resolved.assigneeId && !resolved.assigneeMatch) return null;
+                      return (
+                        <div className="flex flex-wrap gap-1 mt-1 text-[11px]">
+                          {resolved.assigneeId && (
+                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
+                              → {resolved.assigneeName}
+                            </span>
+                          )}
+                          {resolved.assigneeMatch && !resolved.assigneeId && (
+                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400">
+                              → @{resolved.assigneeMatch} (no match)
+                            </span>
+                          )}
+                          {resolved.dueDateLabel && (
+                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400">
+                              {resolved.dueDateLabel}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
                     {item.status === "task" ? (
                       <span className="text-xs text-green-600 flex items-center gap-1">
@@ -736,11 +815,15 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                           variant="ghost"
                           size="sm"
                           className="h-7 text-xs text-blue-400 hover:text-blue-300"
-                          onClick={() =>
-                            openTaskModal(item.text, () => {
-                              void markActionAsTask(item.id);
-                            })
-                          }
+                          onClick={() => {
+                            const resolved = resolveActionItem(item);
+                            const userId = resolved.assigneeId ? getMemberUserId(resolved.assigneeId, members) : null;
+                            openTaskModal(
+                              resolved.cleanTitle || item.text,
+                              () => { void markActionAsTask(item.id); },
+                              { assigneeUserId: userId, dueDate: resolved.dueDate ?? '' }
+                            );
+                          }}
                         >
                           Add Task
                         </Button>

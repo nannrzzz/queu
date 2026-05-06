@@ -12,6 +12,7 @@ import { HorizonPicker } from './HorizonPicker';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { supabase } from '@/lib/supabase';
+import { getTaskStatusStripe } from '@/lib/cardClassNames';
 import { toast } from 'sonner';
 import { isoToDisplayLabel } from '@/lib/horizons';
 import type { Task } from '@/store/types';
@@ -228,12 +229,6 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
     window.dispatchEvent(new CustomEvent('queu:task-completed', { detail: { taskId: task.id } }));
   };
 
-  const getPriorityColor = (p: Task['priority']) => {
-    if (p === 'high') return 'border-l-red-500';
-    if (p === 'medium') return 'border-l-yellow-500';
-    return 'border-l-green-500';
-  };
-
   return (
     <>
       <div className="mb-4">
@@ -265,7 +260,7 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
             {requested.map((task) => (
               <Card
                 key={task.id}
-                className={`p-3 border-l-4 border border-yellow-500/30 bg-yellow-500/5 ${getPriorityColor(task.priority)}`}
+                className={`p-3 border-l-4 border border-yellow-500/30 bg-yellow-500/5 ${getTaskStatusStripe(task)}`}
               >
                 <div className="flex items-start gap-3">
                   {/* Assigner avatar */}

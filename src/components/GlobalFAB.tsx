@@ -39,6 +39,12 @@ export function GlobalFAB({ onBrainDump, onNavigate, onMeetingCreated, onTaskBur
     return () => window.removeEventListener('open-create-meeting', handler);
   }, []);
 
+  useEffect(() => {
+    const handler = () => setTaskFormOpen(true);
+    window.addEventListener('queu:open-quick-task', handler);
+    return () => window.removeEventListener('queu:open-quick-task', handler);
+  }, []);
+
   const actions = [
     {
       label: 'New Meeting',

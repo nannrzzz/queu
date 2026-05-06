@@ -4,6 +4,13 @@ export interface Attendee {
   avatar: string;
 }
 
+export interface MeetingBrief {
+  keyContext: string[];
+  openLoops: string[];
+  attendeeFocus: Array<{ name: string; focus: string }>;
+  suggestedAgenda: string[];
+}
+
 export interface Meeting {
   id: string;
   title: string;
@@ -24,6 +31,8 @@ export interface Meeting {
   googleEventId?: string; // Google Calendar event ID for updates
   location?: string | null;
   description?: string | null;
+  briefData?: MeetingBrief | null;
+  briefGeneratedAt?: string | null;
 }
 
 export interface TaskAssignee {
@@ -115,6 +124,8 @@ export interface DebriefActionItem {
   id: string;
   text: string;
   status: "open" | "task";
+  assigneeHint?: string | null;
+  dueDateHint?: string | null;
 }
 
 export interface MeetingDebrief {

@@ -19,6 +19,7 @@ import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
 import { toast } from 'sonner';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { KanbanBoard } from './KanbanBoard';
+import { getTaskStatusStripe, getTaskPriorityBorder } from '@/lib/cardClassNames';
 import { isoToDisplayLabel } from '@/lib/horizons';
 
 interface DbProject {
@@ -90,14 +91,6 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false, workspace
   const lastPastMeeting = past
     .filter((m) => m.rawStart)
     .sort((a, b) => (b.rawStart ?? '').localeCompare(a.rawStart ?? ''))[0];
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high': return 'border-l-red-500';
-      case 'medium': return 'border-l-yellow-500';
-      default: return 'border-l-green-500';
-    }
-  };
 
   return (
     <Card className="overflow-hidden">
@@ -262,7 +255,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false, workspace
                   {projectTasks.slice(0, 6).map((task) => (
                     <div
                       key={task.id}
-                      className={`flex items-start gap-3 p-3 bg-card rounded-lg border-l-4 ${getPriorityColor(task.priority)}`}
+                      className={`flex items-start gap-3 p-3 bg-card rounded-lg border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)}`}
                     >
                       <Checkbox
                         checked={task.status === 'completed'}

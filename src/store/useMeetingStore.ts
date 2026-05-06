@@ -24,6 +24,8 @@ interface DbMeeting {
   google_event_id: string | null;
   location: string | null;
   description: string | null;
+  brief_data: Meeting['briefData'] | null;
+  brief_generated_at: string | null;
 }
 
 interface MeetingStore {
@@ -35,6 +37,7 @@ interface MeetingStore {
   setMeetings: (meetings: Meeting[], userId?: string) => void;
   assignProject: (meetingId: string, projectId: string | null, userId: string) => Promise<void>;
   updateMeeting: (meetingId: string, patch: Partial<Meeting>, userId: string) => Promise<void>;
+  updateMeetingLocal: (id: string, patch: Partial<Meeting>) => void;
   loadFromSupabase: (userId: string) => Promise<void>;
 }
 
@@ -85,6 +88,11 @@ export const useMeetingStore = create<MeetingStore>()(
           .eq('user_id', userId);
         if (error) console.error('[useMeetingStore] updateMeeting error:', error);
       },
+
+      updateMeetingLocal: (id, patch) =>
+        set((state) => ({
+          meetings: state.meetings.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+        })),
 
       assignProject: async (meetingId, projectId, userId) => {
         set((state) => ({
@@ -141,6 +149,8 @@ export const useMeetingStore = create<MeetingStore>()(
           googleEventId: row.google_event_id ?? undefined,
           location: row.location ?? undefined,
           description: row.description ?? undefined,
+          briefData: row.brief_data ?? null,
+          briefGeneratedAt: row.brief_generated_at ?? null,
         }));
 
         set({ meetings });
@@ -168,6 +178,7 @@ async function upsertMeetingsToSupabase(meetings: Meeting[], userId: string) {
     project_id: m.projectId ?? null,
     zoom_meeting_id: m.zoomMeetingId ?? null,
     zoom_join_url: m.zoomJoinUrl ?? null,
+    // brief_data and brief_generated_at are managed by MeetingBriefPanel directly
     updated_at: new Date().toISOString(),
   }));
 

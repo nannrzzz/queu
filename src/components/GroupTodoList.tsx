@@ -28,6 +28,7 @@ import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { KanbanBoard } from './KanbanBoard';
 import { HorizonPicker } from './HorizonPicker';
+import { getTaskStatusStripe, getTaskPriorityBorder } from '@/lib/cardClassNames';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { TaskProgressCard } from './TaskProgressCard';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
@@ -172,14 +173,6 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
     }
   };
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high': return 'border-l-red-500';
-      case 'medium': return 'border-l-yellow-500';
-      default: return 'border-l-green-500';
-    }
-  };
-
   const handleSaveEdit = () => {
     if (!editingTask || !editingTask.title.trim()) return;
     void updateTask(editingTask.id, {
@@ -235,7 +228,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
     <div className="min-h-screen bg-muted/30">
       {/* Header */}
       <div className="bg-card shadow-sm sticky top-0 z-10">
-        <div className="px-4 py-4 max-w-screen-xl mx-auto">
+        <div className="px-3 py-3 md:px-5 md:py-5 max-w-screen-xl mx-auto">
           <div className="flex items-center gap-3 mb-4">
             <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
               <ArrowLeft className="w-5 h-5" />
@@ -423,7 +416,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
           return (
           <Card
             key={task.id}
-            className={`bg-card rounded-xl p-4 shadow-sm border-l-4 ${getPriorityColor(task.priority)} transition-all duration-200 hover:shadow-md`}
+            className={`bg-card rounded-xl p-4 shadow-sm border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} transition-all duration-200 hover:shadow-md`}
           >
             <div className="flex items-start gap-3">
               <Checkbox

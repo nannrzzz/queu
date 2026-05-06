@@ -17,6 +17,8 @@ import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { useEventLabel } from '@/hooks/useEventLabel';
 import { supabase } from '@/lib/supabase';
+import { getTaskStatusStripe, getTaskPriorityBorder, getMeetingStripe } from '@/lib/cardClassNames';
+import { DailyBriefCard } from './DailyBriefCard';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import type { Task } from '@/store/types';
@@ -89,7 +91,6 @@ interface TaskColumnProps {
   expandedTaskId: string | null;
   inlineDateTaskId: string | null;
   inlineDateDraft: string;
-  getPriorityColor: (p: string) => string;
   onToggle: (id: string) => void;
   onExpand: (id: string) => void;
   onInlineDate: (id: string, date: string) => void;
@@ -104,7 +105,7 @@ interface TaskColumnProps {
 
 function TaskColumn({
   title, tasks, bucket, todayStr, pinnedTaskIds, completedPulse,
-  expandedTaskId, inlineDateTaskId, inlineDateDraft, getPriorityColor,
+  expandedTaskId, inlineDateTaskId, inlineDateDraft,
   onToggle, onExpand, onInlineDate, onInlineSave, onInlineCancel,
   onPin, onMeetingSelect, getMeeting, onAddTask, onViewAll,
 }: TaskColumnProps) {
@@ -150,7 +151,7 @@ function TaskColumn({
       {/* Task list */}
       <div className="space-y-2 flex-1">
         {shown.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-6 rounded-xl border border-dashed border-border/50 text-center gap-2">
+          <div className="flex flex-col items-center justify-center py-4 rounded-xl border border-dashed border-border/50 text-center gap-2">
             <p className="text-xs text-muted-foreground/50">
               {bucket === 'today' ? 'Nothing due today 🎉' : 'Nothing due this week'}
             </p>
@@ -162,7 +163,7 @@ function TaskColumn({
             return (
               <Card
                 key={task.id}
-                className={`p-3 border-l-4 ${getPriorityColor(task.priority)} hover:shadow-sm transition-all group ${
+                className={`p-3 border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} hover:shadow-sm transition-all group ${
                   isPinned ? 'ring-1 ring-primary/20' : ''
                 }`}
               >
@@ -454,14 +455,6 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     }
   };
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high': return 'border-l-red-500';
-      case 'medium': return 'border-l-yellow-500';
-      default: return 'border-l-green-500';
-    }
-  };
-
   const createTask = () => {
     if (!newTaskTitle.trim()) return;
     void addTask(
@@ -489,15 +482,16 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-screen-2xl mx-auto">
+    <div className="p-3 md:p-5 max-w-screen-2xl mx-auto">
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-xl md:text-3xl font-bold text-foreground mb-1">{getGreeting(user.name)}</h1>
         <p className="text-sm md:text-base font-semibold text-primary/80 tracking-wide mb-3 md:mb-4">{getProminentDate()}</p>
+        <DailyBriefCard userName={user.name} />
 
         {/* Google Calendar connect nudge — shown when calendar not connected */}
         {!hasGoogleToken && (
-          <div className="flex items-center justify-between gap-3 mb-4 px-4 py-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
+          <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="text-base flex-shrink-0">📅</span>
               <div className="min-w-0">
@@ -516,7 +510,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
         {/* Calendar error nudge */}
         {hasGoogleToken && calendarError && (
-          <div className="flex items-center justify-between gap-3 mb-4 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+          <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="text-base flex-shrink-0">⚠️</span>
               <div className="min-w-0">
@@ -535,7 +529,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
         {/* Pre-meeting nudge */}
         {nudgeMeeting && (
-          <div className="flex items-center justify-between gap-3 mb-4 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
+          <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
             <span className="text-sm font-medium">
               ⏰ <span className="font-semibold">{nudgeMeeting.title}</span> starts in ~{nudgeMinutes} min
             </span>
@@ -567,7 +561,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
               <button
                 key={mode}
                 onClick={() => setFilterMode(mode)}
-                className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors flex-shrink-0 ${
+                className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap transition-colors flex-shrink-0 ${
                   filterMode === mode
                     ? 'bg-primary text-primary-foreground'
                     : 'bg-muted text-muted-foreground hover:bg-muted/70'
@@ -614,11 +608,11 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
         {/* Meetings */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-foreground">
+            <h2 className="text-lg font-semibold text-foreground">
               {viewMode === 'upcoming' ? `Upcoming ${eventPlural}` : `Past ${eventPlural}`}
             </h2>
             <div className="flex gap-2">
@@ -659,7 +653,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
             {meetings.map((meeting) => (
               <Card
                 key={meeting.id}
-                className="p-4 md:p-6 cursor-pointer hover:shadow-md transition-shadow active:opacity-80"
+                className={`p-3 md:p-4 cursor-pointer hover:shadow-md transition-shadow active:opacity-80 border-l-4 ${getMeetingStripe(meeting)}`}
                 onClick={() => onMeetingSelect(meeting.id)}
               >
                 <div className="flex items-start justify-between">
@@ -677,7 +671,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
                         </Badge>
                       )}
                     </div>
-                    <div className="flex items-center gap-4 text-sm text-muted-foreground mb-3">
+                    <div className="flex items-center gap-4 text-sm text-muted-foreground mb-2">
                       <div className="flex items-center gap-1">
                         <Calendar className="w-4 h-4" />
                         <span>{meeting.date} • {meeting.time}</span>
@@ -742,7 +736,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         {/* Tasks — two columns: Due Today + Due This Week */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-foreground">Tasks</h2>
+            <h2 className="text-lg font-semibold text-foreground">Tasks</h2>
             <div className="flex items-center gap-2">
               {overdueTasks.length > 0 && (
                 <button
@@ -787,7 +781,6 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
               expandedTaskId={expandedTaskId}
               inlineDateTaskId={inlineDateTaskId}
               inlineDateDraft={inlineDateDraft}
-              getPriorityColor={getPriorityColor}
               onToggle={handleToggleTask}
               onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
               onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
@@ -810,7 +803,6 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
               expandedTaskId={expandedTaskId}
               inlineDateTaskId={inlineDateTaskId}
               inlineDateDraft={inlineDateDraft}
-              getPriorityColor={getPriorityColor}
               onToggle={handleToggleTask}
               onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
               onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
@@ -840,7 +832,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
                   {showCompletedSection && (
                     <div className="space-y-2 mt-2">
                       {completedTasks.slice(0, 5).map((task) => (
-                        <Card key={task.id} className="p-3 border-l-4 border-l-muted opacity-60">
+                        <Card key={task.id} className={`p-3 border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} opacity-60`}>
                           <div className="flex items-center gap-2">
                             <Checkbox checked disabled className="mt-0" />
                             <span className="text-sm line-through text-muted-foreground truncate">{task.title}</span>

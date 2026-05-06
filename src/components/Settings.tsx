@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, Users } from 'lucide-react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, Users, HelpCircle, Sparkles } from 'lucide-react';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
 import { ColorWheelPicker } from './ui/color-wheel-picker';
 import { Button } from './ui/button';
@@ -43,6 +43,36 @@ interface Project {
   category_id: string | null;
   color: string;
   status: 'active' | 'completed' | 'on-hold';
+}
+
+function SectionHeader({ title, description, tooltip }: { title: string; description: string; tooltip?: string }) {
+  return (
+    <div className="mb-4">
+      <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide inline-flex items-center gap-1.5">
+        <span>{title}</span>
+        {tooltip && (
+          <span
+            tabIndex={0}
+            aria-label={tooltip}
+            className="group relative inline-flex items-center cursor-help text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus:text-foreground"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-64 -translate-x-1/2 rounded-md border border-border bg-popover px-3 py-2 text-xs font-normal normal-case tracking-normal text-popover-foreground shadow-lg opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus:opacity-100"
+            >
+              {tooltip}
+            </span>
+          </span>
+        )}
+      </h3>
+      <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
+    </div>
+  );
+}
+
+function SectionDivider() {
+  return <div className="border-t border-border" />;
 }
 
 // ─── Profile Tab ──────────────────────────────────────────────────────────────
@@ -141,6 +171,9 @@ function ProfileTab() {
           </div>
           <div>
             <label className="text-sm font-medium mb-1.5 block">Work style / How I communicate</label>
+            <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[10px] font-medium text-purple-600 dark:text-purple-400 mb-1.5">
+              <Sparkles className="w-3 h-3" /> AI Context
+            </span>
             <p className="text-xs text-muted-foreground mb-2">
               The AI uses this to match your tone and give better answers. Be direct — describe how you think and communicate.
             </p>
@@ -776,16 +809,11 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       <Tabs defaultValue="profile" className="space-y-4 md:space-y-6">
         {/* Scrollable tab strip on mobile */}
         <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <TabsList className="grid w-max md:w-full grid-cols-10 max-w-4xl min-w-full">
+        <TabsList className="grid w-max md:w-full grid-cols-5 max-w-4xl min-w-full">
           <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="categories">Categories</TabsTrigger>
-          <TabsTrigger value="projects">Projects</TabsTrigger>
-          <TabsTrigger value="templates">Templates</TabsTrigger>
-          <TabsTrigger value="calendar">Calendar</TabsTrigger>
-          <TabsTrigger value="integrations">Integrations</TabsTrigger>
-          <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
-          <TabsTrigger value="customize">Customize</TabsTrigger>
+          <TabsTrigger value="connections">Connections</TabsTrigger>
+          <TabsTrigger value="personalize">Personalize</TabsTrigger>
           <TabsTrigger value="automations">Automations</TabsTrigger>
         </TabsList>
         </div>
@@ -795,172 +823,178 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <ProfileTab />
         </TabsContent>
 
-        {/* ─── Categories Tab ─────────────────────────────────────────────── */}
-        <TabsContent value="categories" className="space-y-6">
-          {!activeWorkspace?.id && (
-            <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-              <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0" />
-              <p className="text-sm text-amber-700">Create a workspace first to add categories.</p>
-            </div>
-          )}
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-foreground">Categories</h2>
-              <p className="text-sm text-muted-foreground">
-                Organize tasks in <strong>{activeWorkspace?.name ?? 'this workspace'}</strong>
-              </p>
-            </div>
-            <Dialog open={showCreateCategoryDialog} onOpenChange={setShowCreateCategoryDialog}>
-              <DialogTrigger asChild>
-                <Button disabled={!activeWorkspace?.id}><Plus className="w-4 h-4 mr-2" />Add Category</Button>
-              </DialogTrigger>
-            </Dialog>
-          </div>
+        {/* ─── Workspace Tab ─────────────────────────────────────────────── */}
+        <TabsContent value="workspace" className="space-y-6">
+          <section>
+            <WorkspaceSettingsTab workspaceId={workspaceId} workspaceName={activeWorkspace?.name} />
+          </section>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {categories.map((category) => (
-              <Card key={category.id} className="p-6">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className={`w-12 h-12 ${category.color} rounded-lg flex items-center justify-center`}>
-                      <Tag className="w-6 h-6 text-white" />
-                    </div>
-                    <div>
-                      <h3 className="font-medium text-foreground">{category.name}</h3>
-                      {category.description && (
-                        <p className="text-sm text-muted-foreground mt-0.5">{category.description}</p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex gap-1">
-                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => setEditingCategory(category)}>
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => setConfirmDeleteCategory(category)}>
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            ))}
-            {categories.length === 0 && (
-              <div className="col-span-3 text-center py-10">
-                <Tag className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
-                <p className="text-sm text-muted-foreground">No categories yet for this workspace.</p>
-                <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateCategoryDialog(true)}>
-                  <Plus className="w-4 h-4 mr-2" />Add your first category
-                </Button>
+          <SectionDivider />
+
+          <section>
+            <SectionHeader title="Categories" description={`Organize tasks in ${activeWorkspace?.name ?? 'this workspace'}`} tooltip="Tag tasks by type. Example: Sales, Ops, R&D, Personal." />
+            {!activeWorkspace?.id && (
+              <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0" />
+                <p className="text-sm text-amber-700">Create a workspace first to add categories.</p>
               </div>
             )}
-          </div>
-        </TabsContent>
-
-        {/* ─── Projects Tab ───────────────────────────────────────────────── */}
-        <TabsContent value="projects" className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-foreground">Projects</h2>
-              <p className="text-sm text-muted-foreground">
-                Projects in <strong>{activeWorkspace?.name ?? 'this workspace'}</strong>
-              </p>
+            <div className="flex items-center justify-end mb-4">
+              <Dialog open={showCreateCategoryDialog} onOpenChange={setShowCreateCategoryDialog}>
+                <DialogTrigger asChild>
+                  <Button disabled={!activeWorkspace?.id}><Plus className="w-4 h-4 mr-2" />Add Category</Button>
+                </DialogTrigger>
+              </Dialog>
             </div>
-            <Dialog open={showCreateProjectDialog} onOpenChange={setShowCreateProjectDialog}>
-              <DialogTrigger asChild>
-                <Button><Plus className="w-4 h-4 mr-2" />Add Project</Button>
-              </DialogTrigger>
-            </Dialog>
-          </div>
 
-          <div className="space-y-4">
-            {projects.map((project) => {
-              const category = categories.find((c) => c.id === project.category_id);
-              return (
-                <Card key={project.id} className="p-6">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-4 flex-1">
-                      <div className={`w-12 h-12 ${project.color} rounded-lg flex items-center justify-center flex-shrink-0`}>
-                        <FolderOpen className="w-6 h-6 text-white" />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {categories.map((category) => (
+                <Card key={category.id} className="p-6">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-12 h-12 ${category.color} rounded-lg flex items-center justify-center`}>
+                        <Tag className="w-6 h-6 text-white" />
                       </div>
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2 flex-wrap">
-                          <h3 className="font-medium text-foreground">{project.name}</h3>
-                          <Badge variant="secondary" className={getStatusColor(project.status)}>
-                            {project.status.replace('-', ' ')}
-                          </Badge>
-                          {category && (
-                            <Badge variant="outline">
-                              <div className={`w-2 h-2 ${category.color} rounded-full mr-1`} />
-                              {category.name}
-                            </Badge>
-                          )}
-                        </div>
-                        {project.description && (
-                          <p className="text-sm text-muted-foreground">{project.description}</p>
+                      <div>
+                        <h3 className="font-medium text-foreground">{category.name}</h3>
+                        {category.description && (
+                          <p className="text-sm text-muted-foreground mt-0.5">{category.description}</p>
                         )}
                       </div>
                     </div>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => setEditingProject(project)}>
+                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => setEditingCategory(category)}>
                         <Edit className="w-4 h-4" />
                       </Button>
-                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => setConfirmDeleteProject(project)}>
+                      <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => setConfirmDeleteCategory(category)}>
                         <Trash2 className="w-4 h-4" />
                       </Button>
                     </div>
                   </div>
-                  <ProjectMembersPanel
-                    projectId={project.id}
-                    workspaceId={workspaceId}
-                    isOwner={isOwner}
-                  />
                 </Card>
-              );
-            })}
-            {projects.length === 0 && (
-              <div className="text-center py-10">
-                <FolderOpen className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
-                <p className="text-sm text-muted-foreground">No projects yet for this workspace.</p>
-                <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateProjectDialog(true)}>
-                  <Plus className="w-4 h-4 mr-2" />Add your first project
-                </Button>
-              </div>
-            )}
-          </div>
+              ))}
+              {categories.length === 0 && (
+                <div className="col-span-3 text-center py-10">
+                  <Tag className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">No categories yet for this workspace.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateCategoryDialog(true)}>
+                    <Plus className="w-4 h-4 mr-2" />Add your first category
+                  </Button>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <SectionDivider />
+
+          <section>
+            <SectionHeader title="Projects" description={`Projects in ${activeWorkspace?.name ?? 'this workspace'}`} tooltip="Group meetings + tasks under a single initiative. Example: Q3 Launch, Website Redesign." />
+            <div className="flex items-center justify-end mb-4">
+              <Dialog open={showCreateProjectDialog} onOpenChange={setShowCreateProjectDialog}>
+                <DialogTrigger asChild>
+                  <Button><Plus className="w-4 h-4 mr-2" />Add Project</Button>
+                </DialogTrigger>
+              </Dialog>
+            </div>
+
+            <div className="space-y-4">
+              {projects.map((project) => {
+                const category = categories.find((c) => c.id === project.category_id);
+                return (
+                  <Card key={project.id} className="p-6">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-start gap-4 flex-1">
+                        <div className={`w-12 h-12 ${project.color} rounded-lg flex items-center justify-center flex-shrink-0`}>
+                          <FolderOpen className="w-6 h-6 text-white" />
+                        </div>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2 flex-wrap">
+                            <h3 className="font-medium text-foreground">{project.name}</h3>
+                            <Badge variant="secondary" className={getStatusColor(project.status)}>
+                              {project.status.replace('-', ' ')}
+                            </Badge>
+                            {category && (
+                              <Badge variant="outline">
+                                <div className={`w-2 h-2 ${category.color} rounded-full mr-1`} />
+                                {category.name}
+                              </Badge>
+                            )}
+                          </div>
+                          {project.description && (
+                            <p className="text-sm text-muted-foreground">{project.description}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex gap-1">
+                        <Button variant="ghost" size="sm" className="w-8 h-8 p-0" onClick={() => setEditingProject(project)}>
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-red-600 hover:text-red-700" onClick={() => setConfirmDeleteProject(project)}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                    <ProjectMembersPanel
+                      projectId={project.id}
+                      workspaceId={workspaceId}
+                      isOwner={isOwner}
+                    />
+                  </Card>
+                );
+              })}
+              {projects.length === 0 && (
+                <div className="text-center py-10">
+                  <FolderOpen className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">No projects yet for this workspace.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateProjectDialog(true)}>
+                    <Plus className="w-4 h-4 mr-2" />Add your first project
+                  </Button>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <SectionDivider />
+
+          <section>
+            <SectionHeader title="Templates" description="Custom meeting templates for this workspace." tooltip="Reusable meeting agendas. Example: 1-on-1 Check-In, Sales Discovery Call." />
+            <TemplatesTab />
+          </section>
         </TabsContent>
 
-        {/* ─── Calendar Tab ───────────────────────────────────────────────── */}
+        {/* ─── Connections Tab ───────────────────────────────────────────── */}
+        <TabsContent value="connections" className="space-y-6">
+          <section>
+            <SectionHeader title="Calendar" description="Google Calendar sync and selection." />
+            <CalendarTab getGoogleToken={getGoogleToken} />
+          </section>
 
-        {/* ─── Templates Tab ─────────────────────────────────────────────── */}
-        <TabsContent value="templates" className="space-y-6">
-          <TemplatesTab />
+          <SectionDivider />
+
+          <section>
+            <SectionHeader title="Integrations" description="Zoom and other connected services." />
+            <IntegrationsTab />
+          </section>
         </TabsContent>
 
-        <TabsContent value="calendar" className="space-y-6">
-          <CalendarTab getGoogleToken={getGoogleToken} />
+        {/* ─── Personalize Tab ───────────────────────────────────────────── */}
+        <TabsContent value="personalize" className="space-y-6">
+          <section>
+            <SectionHeader title="Board" description="Kanban columns moved" />
+            <p className="text-sm text-muted-foreground">Kanban columns are now managed directly on the Kanban board — click the gear icon on the board header to customize columns.</p>
+          </section>
+
+          <SectionDivider />
+
+          <section>
+            <SectionHeader title="Customize" description="Theme, density, and visual preferences." />
+            <CustomizeTab />
+          </section>
         </TabsContent>
 
-        {/* ─── Integrations Tab ───────────────────────────────────────────── */}
-        <TabsContent value="integrations" className="space-y-6">
-          <IntegrationsTab />
-        </TabsContent>
-
-        {/* ─── Board Tab ─────────────────────────────────────────────────── */}
-        <TabsContent value="board" className="space-y-6">
-          <BoardTab workspaceId={workspaceId} userId={user.id} />
-        </TabsContent>
-
-        {/* ─── Workspace Tab ─────────────────────────────────────────────── */}
-        <TabsContent value="workspace" className="space-y-6">
-          <WorkspaceSettingsTab workspaceId={workspaceId} workspaceName={activeWorkspace?.name} />
-        </TabsContent>
-
-        {/* ─── Customize Tab ─────────────────────────────────────────────── */}
+        {/* ─── Automations Tab ───────────────────────────────────────────── */}
         <TabsContent value="automations" className="space-y-6">
           <AutomationsTab workspaceId={workspaceId} />
-        </TabsContent>
-
-        <TabsContent value="customize" className="space-y-6">
-          <CustomizeTab />
         </TabsContent>
       </Tabs>
 
@@ -1676,11 +1710,7 @@ function TemplatesTab() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Meeting Templates</h2>
-          <p className="text-sm text-muted-foreground">Create your own templates for quickly booking recurring meetings</p>
-        </div>
+      <div className="flex items-center justify-end">
         <Button onClick={openCreate}>
           <Plus className="w-4 h-4 mr-2" />Add Template
         </Button>

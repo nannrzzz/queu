@@ -33,6 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Button } from './ui/button';
 import { TaskFormDialog } from './TaskFormDialog';
 import { ConfirmDialog } from './ui/confirm-dialog';
+import { getTaskStatusStripe, getTaskPriorityBorder } from '@/lib/cardClassNames';
 import { KANBAN_COLUMNS, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { supabase } from '@/lib/supabase';
 import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
@@ -171,7 +172,7 @@ function KanbanCardContent({
 
   return (
     <Card
-      className={`p-3 bg-card shadow-sm transition-all cursor-pointer group ${
+      className={`p-3 bg-card shadow-sm transition-all cursor-pointer group border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} ${
         isDragging ? 'opacity-50 rotate-1 shadow-xl' : 'hover:shadow-md'
       } ${selected ? 'ring-2 ring-primary' : ''}`}
       onClick={handleCardClick}
@@ -422,7 +423,7 @@ function BulkActionBar({
   onClear: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2 px-4 py-2.5 bg-primary/10 border border-primary/20 rounded-lg mb-3">
+    <div className="flex items-center gap-2 px-3 py-2 bg-primary/10 border border-primary/20 rounded-lg mb-3">
       {/* Left: count */}
       <span className="text-sm font-medium text-primary whitespace-nowrap w-24 flex-shrink-0">
         {count} selected
@@ -696,7 +697,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
         onDragEnd={handleDragEnd}
       >
         {/* Full-width: flex row, each column takes equal space */}
-        <div className="flex gap-3 overflow-x-auto pb-4 min-h-64 snap-x snap-mandatory md:snap-none px-1 md:gap-4">
+        <div className="flex gap-2 overflow-x-auto pb-4 min-h-64 snap-x snap-mandatory md:snap-none px-1 md:gap-3">
           {columns.map((col, colIndex) => {
             const colTasks = filteredTasks.filter((t) => t.status === col.id);
             return (

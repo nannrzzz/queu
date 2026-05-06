@@ -34,6 +34,9 @@ import { TaskBurn } from './components/TaskBurn';
 import { PersonalWorkspaceNudge } from './components/PersonalWorkspaceNudge';
 import { PersonalWorkspaceSetup } from './components/PersonalWorkspaceSetup';
 import { ActivityTicker } from './components/ActivityTicker';
+import { CommandPalette } from './components/CommandPalette';
+import { ShortcutHelpOverlay } from './components/ShortcutHelpOverlay';
+import { useGlobalShortcuts } from './lib/useGlobalShortcuts';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
@@ -83,6 +86,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [showBrainDumpCapture, setShowBrainDumpCapture] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [showTaskBurn, setShowTaskBurn] = useState(false);
   const [showPersonalSetup, setShowPersonalSetup] = useState(false);
   const [personalSetupWsId, setPersonalSetupWsId] = useState('');
@@ -117,6 +122,17 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
     useCalendarSync({ getGoogleToken });
+
+  useGlobalShortcuts({
+    onOpenShortcutHelp: () => setShowShortcutHelp(true),
+    onNewTask: () => window.dispatchEvent(new CustomEvent('queu:open-quick-task')),
+    onNewMeeting: () => window.dispatchEvent(new CustomEvent('open-create-meeting')),
+    onFocusSearch: () => {
+      // Open the palette as the canonical search surface.
+      setShowCommandPalette(true);
+    },
+    onNavigate: (screen) => setCurrentScreen(screen as Screen),
+  });
 
   // Trigger personal workspace nudge after first task is completed.
   // Only fires if there's a pending personal workspace (invited user flow).
@@ -159,6 +175,17 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     const handler = () => setShowBrainDumpCapture(true);
     window.addEventListener('open-brain-dump', handler);
     return () => window.removeEventListener('open-brain-dump', handler);
+  }, []);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
   }, []);
 
   const handleMeetingSelect = (id: string) => {
@@ -348,6 +375,27 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       <HelpDrawer open={showHelp} onClose={() => setShowHelp(false)} />
       <WhatsNewPopup />
       <TaskBurn open={showTaskBurn} onClose={() => setShowTaskBurn(false)} />
+      <CommandPalette
+        open={showCommandPalette}
+        onOpenChange={setShowCommandPalette}
+        onNavigate={(screen) => setCurrentScreen(screen as any)}
+        onMeetingSelect={handleMeetingSelect}
+        onSyncCalendar={() => sync()}
+        onNewTask={() => {
+          window.dispatchEvent(new CustomEvent('queu:open-quick-task'));
+        }}
+        onNewMeeting={() => {
+          window.dispatchEvent(new CustomEvent('open-create-meeting'));
+        }}
+        onOpenFeedback={() => setShowFeedback(true)}
+        onOpenHelp={() => setShowHelp(true)}
+        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        isAdmin={isAdmin}
+      />
+      <ShortcutHelpOverlay
+        open={showShortcutHelp}
+        onOpenChange={setShowShortcutHelp}
+      />
 
       {/* Personal workspace nudge — fires after first task complete (invited users) */}
       {showPersonalNudge && (

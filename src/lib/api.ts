@@ -118,6 +118,40 @@ export const ai = {
   summarize: (meetingTitle: string, activities: string[]) =>
     post<{ summary: string }>('/ai/summarize', { meetingTitle, activities }),
 
+  brief: (input: {
+    meetingTitle: string;
+    meetingDate: string;
+    attendees: Array<{ name: string; email?: string }>;
+    pastMeetings: Array<{ title: string; date: string; notes?: string; debrief?: string }>;
+    openTasks: Array<{ title: string; assignee?: string; dueDate?: string }>;
+    projectContext?: string;
+  }) =>
+    post<{
+      brief: {
+        keyContext: string[];
+        openLoops: string[];
+        attendeeFocus: Array<{ name: string; focus: string }>;
+        suggestedAgenda: string[];
+      };
+    }>('/ai/brief', input),
+
+  dailyBrief: (input: {
+    userName: string;
+    todayDate: string;
+    meetingsToday: Array<{ title: string; time: string; attendees?: string[] }>;
+    overdueTasks: Array<{ title: string; dueDate: string }>;
+    dueTodayTasks: Array<{ title: string; assignee?: string }>;
+    inProgressTasks: Array<{ title: string }>;
+  }) =>
+    post<{
+      brief: {
+        headline: string;
+        spokenBrief: string;
+        focusBlock: string;
+        bullets: string[];
+      };
+    }>('/ai/daily-brief', input),
+
   agenda: (meetingTitle: string, attendees: string[], tasks: string[], notes: string[], durationMinutes?: number) =>
     post<{ agenda: string }>('/ai/agenda', { meetingTitle, attendees, tasks, notes, durationMinutes }),
 
@@ -256,7 +290,7 @@ export interface DebriefAIResult {
   topics: Array<{ id: string; title: string; summary: string; outcome: string }>;
   broadSummary: string;
   openLoops: Array<{ id: string; text: string; status: string }>;
-  actionItems: Array<{ id: string; text: string; status: string }>;
+  actionItems: Array<{ id: string; text: string; status: string; assigneeHint?: string | null; dueDateHint?: string | null }>;
 }
 
 export async function aiDebrief(meetingTitle: string, meetingDate: string, input: string): Promise<DebriefAIResult> {

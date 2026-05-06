@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useEventLabel } from '@/hooks/useEventLabel';
+import { getTaskStatusStripe, getTaskPriorityBorder } from '@/lib/cardClassNames';
 import { isOverdue } from '@/lib/horizons';
 
 interface CalendarViewProps {
@@ -401,7 +402,7 @@ export function CalendarView({ onMeetingSelect }: CalendarViewProps) {
               {selectedTasks.map((t) => {
                 const overdue = isOverdue(t.dueDate) && t.status !== 'completed';
                 return (
-                  <Card key={t.id} className={`p-3 border-l-4 ${t.priority === 'high' ? 'border-l-red-500' : t.priority === 'medium' ? 'border-l-yellow-500' : 'border-l-green-500'}`}>
+                  <Card key={t.id} className={`p-3 border-l-4 ${getTaskStatusStripe(t)} ${getTaskPriorityBorder(t.priority)}`}>
                     <div className="flex items-center gap-2">
                       {overdue ? <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0" /> : <CheckSquare className={`w-4 h-4 flex-shrink-0 ${t.status === 'completed' ? 'text-emerald-500' : 'text-muted-foreground/40'}`} />}
                       <div className="flex-1 min-w-0">
