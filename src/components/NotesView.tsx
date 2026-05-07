@@ -7,6 +7,7 @@ import { Textarea } from './ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { supabase } from '@/lib/supabase';
 import { ConfirmDialog } from './ui/confirm-dialog';
+import { EmptyState } from './ui/EmptyState';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
 import { toast } from 'sonner';
@@ -464,6 +465,7 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
   const { currentWorkspace } = useWorkspaceStore();
   const { user } = useUserStore();
   const activeWorkspace = currentWorkspace();
+  const isPersonal = activeWorkspace?.type === 'personal';
   const workspaceId = activeWorkspace?.id ?? 'default';
 
   const [notes, setNotes] = useState<Note[]>([]);
@@ -625,21 +627,17 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
         </div>
       )}
       {!isLoading && notes.length === 0 && (
-        <div className="text-center py-16">
-          <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-          <h3 className="font-semibold text-muted-foreground mb-2">No notes yet</h3>
-          <p className="text-sm text-muted-foreground/60 mb-6 max-w-sm mx-auto">
-            Notes keep your long-form context here. Quick Copies are your reusable Slack messages, templates, and scripts — one click to copy.
-          </p>
-          <div className="flex items-center gap-3 justify-center">
-            <Button variant="outline" onClick={() => openCreate('quick-copy')}>
-              <Zap className="w-4 h-4 mr-2 text-yellow-500" />New Quick Copy
-            </Button>
-            <Button onClick={() => openCreate('note')}>
-              <Plus className="w-4 h-4 mr-2" />New Note
-            </Button>
-          </div>
-        </div>
+        <EmptyState
+          icon={FileText}
+          title="No notes yet"
+          description={
+            isPersonal
+              ? 'Capture recipes, lists, journal entries, or anything you want to remember. Quick Copies are reusable templates — one tap to copy.'
+              : 'Notes keep your long-form context here. Quick Copies are reusable templates — Slack messages, status updates, scripts.'
+          }
+          primaryAction={{ label: 'New Note', onClick: () => openCreate('note'), icon: Plus }}
+          secondaryAction={{ label: 'New Quick Copy', onClick: () => openCreate('quick-copy'), icon: Zap }}
+        />
       )}
 
       {/* Pinned Quick Copies */}

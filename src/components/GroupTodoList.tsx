@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Plus, Calendar, MoreVertical, Bot, Trash2, Edit, Search, Filter, List, LayoutGrid, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowLeft, Plus, Calendar, MoreVertical, Bot, Trash2, Edit, Search, Filter, List, LayoutGrid, AlertCircle, ChevronDown, ChevronUp, CheckSquare } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -19,6 +19,7 @@ import {
 import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { ConfirmDialog } from './ui/confirm-dialog';
+import { EmptyState } from './ui/EmptyState';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
@@ -59,6 +60,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+  const isPersonal = activeWorkspace?.type === 'personal';
   const wsId = useWorkspaceStore((s) => {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
     return ws?.id ?? '';
@@ -384,7 +386,17 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
       {viewMode === 'kanban' && (
         <div className="px-2 py-4 md:px-6 md:py-5">
           {nonRequestedTasks.length === 0 ? (
-            <p className="text-muted-foreground/60 text-sm text-center py-10">No tasks yet - tap + to add one.</p>
+            <EmptyState
+              icon={CheckSquare}
+              title="No tasks yet"
+              description={
+                isPersonal
+                  ? 'Keep your personal backlog moving. Try the / command palette and type "new task" to create one fast.'
+                  : 'Keep the team moving. Try the / command palette and type "new task" to create one fast.'
+              }
+              primaryAction={{ label: 'New Task', onClick: () => setShowAddTask(true), icon: Plus }}
+              className="py-10"
+            />
           ) : (
             <KanbanBoard
               tasks={nonRequestedTasks.filter((t) =>
@@ -401,9 +413,17 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
       {viewMode === 'list' && (
       <div className="px-4 py-4 space-y-3">
         {nonRequestedTasks.length === 0 && (
-          <p className="text-muted-foreground/60 text-sm text-center py-10">
-            No tasks yet - tap + to add one.
-          </p>
+          <EmptyState
+            icon={CheckSquare}
+            title="No tasks yet"
+            description={
+              isPersonal
+                ? 'Keep your personal backlog moving. Try the / command palette and type "new task" to create one fast.'
+                : 'Keep the team moving. Try the / command palette and type "new task" to create one fast.'
+            }
+            primaryAction={{ label: 'New Task', onClick: () => setShowAddTask(true), icon: Plus }}
+            className="py-10"
+          />
         )}
         {nonRequestedTasks.length > 0 && filteredTasks.length === 0 && (
           <p className="text-muted-foreground/60 text-sm text-center py-10">

@@ -320,8 +320,11 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
       if (error) throw new Error(error.message);
     }
 
-    // Mark committed
-    await supabase.from('brain_dump_items').update({ committed: true }).eq('id', itemId);
+    // Mark committed + reviewed
+    await supabase
+      .from('brain_dump_items')
+      .update({ committed: true, reviewed_at: new Date().toISOString(), review_action: 'accepted' })
+      .eq('id', itemId);
 
     // If all items in session are committed, mark session committed
     const { data: remaining } = await supabase
@@ -355,11 +358,47 @@ brainDumpRouter.delete('/item/:id', async (req: Request, res: Response) => {
 
   try {
     const supabase = getSupabase();
+
     // Scope delete to owner — prevents one user from deleting another's items
     await supabase.from('brain_dump_items').delete().eq('id', id).eq('user_id', userId);
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     res.status(500).json({ error: message });
+  }
+});
+
+// ─── POST /api/brain-dump/audit ────────────────────────────────────────────
+// Body: { userId, workspaceId, source, sourceId?, suggestion, action }
+
+brainDumpRouter.post('/audit', async (req: Request, res: Response) => {
+  const { userId, workspaceId, source, sourceId, suggestion, action } = req.body as {
+    userId: string;
+    workspaceId: string;
+    source: 'brain_dump' | 'debrief' | 'pre_meeting';
+    sourceId?: string;
+    suggestion: string;
+    action: 'accepted' | 'rejected' | 'edited';
+  };
+
+  if (!userId || !workspaceId || !source || !suggestion || !action) {
+    res.status(400).json({ error: 'missing required fields' });
+    return;
+  }
+
+  try {
+    const supabaseAdmin = getSupabase();
+    await supabaseAdmin.from('ai_suggestion_audit').insert({
+      user_id: userId,
+      workspace_id: workspaceId,
+      source,
+      source_id: sourceId ?? null,
+      suggestion,
+      action,
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[brain-dump/audit]', err);
+    res.json({ ok: false });
   }
 });

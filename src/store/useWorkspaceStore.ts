@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
 import type { Workspace } from './types';
+import type { HomeWidgetConfig } from '@/lib/homeWidgets';
 
 // Version bump clears stale localStorage (old mock workspaces)
 const STORE_VERSION = 4;
@@ -16,6 +17,7 @@ interface WorkspaceStore {
   loadFromSupabase: (userId: string) => Promise<void>;
   addWorkspace: (workspace: Omit<Workspace, 'id'>, userId: string) => Promise<Workspace>;
   updateWorkspace: (id: string, updates: Partial<Omit<Workspace, 'id'>>, userId: string) => Promise<void>;
+  updateHomeLayout: (workspaceId: string, layout: HomeWidgetConfig[]) => Promise<void>;
   deleteWorkspace: (id: string, userId: string) => Promise<void>;
 }
 
@@ -46,7 +48,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         // Fetch workspaces the user owns
         const { data: ownedData, error: ownedError } = await supabase
           .from('workspaces')
-          .select('id, name, type, color, member_count, event_label')
+          .select('id, name, type, color, member_count, event_label, home_widget_layout')
           .eq('owner_id', userId)
           .order('created_at', { ascending: true });
 
@@ -72,18 +74,18 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           .map((r) => (r as { workspace_id: string }).workspace_id)
           .filter(Boolean);
 
-        let memberWorkspaces: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null }> = [];
+        let memberWorkspaces: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null; home_widget_layout: HomeWidgetConfig[] | null }> = [];
         if (memberWorkspaceIds.length > 0) {
           const { data: mwData } = await supabase
             .from('workspaces')
-            .select('id, name, type, color, member_count, event_label')
+            .select('id, name, type, color, member_count, event_label, home_widget_layout')
             .in('id', memberWorkspaceIds);
           memberWorkspaces = (mwData ?? []) as typeof memberWorkspaces;
         }
 
         // Merge: owned first, then joined (deduplicate by id)
         const seen = new Set<string>();
-        const allRows: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null }> = [];
+        const allRows: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null; home_widget_layout: HomeWidgetConfig[] | null }> = [];
 
         for (const row of ownedData ?? []) {
           if (!seen.has(row.id as string)) {
@@ -106,6 +108,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           color: (row.color as string) ?? 'bg-blue-500',
           memberCount: (row.member_count as number) ?? 1,
           eventLabel: (row.event_label as string | null) ?? undefined,
+          homeWidgetLayout: row.home_widget_layout ?? null,
         }));
 
         set((state) => ({
@@ -130,7 +133,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             member_count: workspace.memberCount ?? 1,
             event_label: workspace.eventLabel ?? null,
           })
-          .select('id, name, type, color, member_count, event_label')
+          .select('id, name, type, color, member_count, event_label, home_widget_layout')
           .single();
 
         if (error || !data) {
@@ -145,6 +148,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           color: (data.color as string) ?? 'bg-blue-500',
           memberCount: (data.member_count as number) ?? 1,
           eventLabel: (data.event_label as string | null) ?? undefined,
+          homeWidgetLayout: data.home_widget_layout ?? null,
         };
 
         set((state) => ({
@@ -162,6 +166,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         if (updates.color !== undefined) dbUpdates.color = updates.color;
         if (updates.memberCount !== undefined) dbUpdates.member_count = updates.memberCount;
         if (updates.eventLabel !== undefined) dbUpdates.event_label = updates.eventLabel ?? null;
+        if (updates.homeWidgetLayout !== undefined) dbUpdates.home_widget_layout = updates.homeWidgetLayout;
 
         const { error } = await supabase
           .from('workspaces')
@@ -179,6 +184,31 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             w.id === id ? { ...w, ...updates } : w
           ),
         }));
+      },
+
+      updateHomeLayout: async (workspaceId, layout) => {
+        const previousLayout = get().workspaces.find((w) => w.id === workspaceId)?.homeWidgetLayout ?? null;
+
+        set((state) => ({
+          workspaces: state.workspaces.map((workspace) =>
+            workspace.id === workspaceId ? { ...workspace, homeWidgetLayout: layout } : workspace
+          ),
+        }));
+
+        const { error } = await supabase
+          .from('workspaces')
+          .update({ home_widget_layout: layout })
+          .eq('id', workspaceId);
+
+        if (error) {
+          set((state) => ({
+            workspaces: state.workspaces.map((workspace) =>
+              workspace.id === workspaceId ? { ...workspace, homeWidgetLayout: previousLayout } : workspace
+            ),
+          }));
+          console.error('[workspaces] home layout update error:', error.message);
+          throw new Error(error.message);
+        }
       },
 
       deleteWorkspace: async (id, userId) => {

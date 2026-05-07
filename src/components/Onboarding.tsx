@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Building, Home, Users, Sparkles } from 'lucide-react';
+import { Building, Home, Sparkles } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
@@ -21,8 +20,6 @@ const colorOptions = [
 const typeIcons = {
   work: Building,
   personal: Home,
-  hobby: Users,
-  other: Users,
 };
 
 export function Onboarding() {
@@ -33,7 +30,6 @@ export function Onboarding() {
   const [type, setType] = useState<Workspace['type']>('work');
   const [color, setColor] = useState('bg-blue-500');
   const [description, setDescription] = useState('');
-  const [customTerminology, setCustomTerminology] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -51,13 +47,12 @@ export function Onboarding() {
           color,
           memberCount: 1,
           description: description.trim() || undefined,
-          eventLabel: type === 'other' && customTerminology.trim() ? customTerminology.trim() : undefined,
         },
         user.id
       );
       setCurrentWorkspace(ws.id);
       // Best-effort sample data — doesn't block onboarding
-      void injectSampleData(user.id, ws.id);
+      void injectSampleData(user.id, ws.id, ws.type);
     } catch (err) {
       setError('Failed to create workspace. Please try again.');
       console.error('[Onboarding]', err);
@@ -98,7 +93,7 @@ export function Onboarding() {
               Workspace name <span className="text-red-500">*</span>
             </label>
             <Input
-              placeholder="e.g., Work, Personal, Football Team…"
+              placeholder={type === 'work' ? 'e.g., REPP, Acme Co.' : 'e.g., My Life'}
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void handleCreate()}
@@ -108,26 +103,35 @@ export function Onboarding() {
 
           {/* Type */}
           <div>
-            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Type</label>
-            <Select value={type} onValueChange={(v: Workspace['type']) => setType(v)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="work">
-                  <div className="flex items-center gap-2"><Building className="w-4 h-4" />Work</div>
-                </SelectItem>
-                <SelectItem value="personal">
-                  <div className="flex items-center gap-2"><Home className="w-4 h-4" />Personal</div>
-                </SelectItem>
-                <SelectItem value="hobby">
-                  <div className="flex items-center gap-2"><Users className="w-4 h-4" />Hobby / Club</div>
-                </SelectItem>
-                <SelectItem value="other">
-                  <div className="flex items-center gap-2"><Users className="w-4 h-4" />Other</div>
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">What's this workspace for?</label>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setType('work')}
+                className={`p-4 rounded-xl border-2 text-left transition-all ${
+                  type === 'work'
+                    ? 'border-primary bg-primary/5'
+                    : 'border-border hover:border-primary/40'
+                }`}
+              >
+                <Building className="w-5 h-5 mb-2 text-foreground" />
+                <div className="font-medium text-sm text-foreground">Work</div>
+                <div className="text-xs text-muted-foreground mt-0.5">Meetings, projects, team tasks</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setType('personal')}
+                className={`p-4 rounded-xl border-2 text-left transition-all ${
+                  type === 'personal'
+                    ? 'border-primary bg-primary/5'
+                    : 'border-border hover:border-primary/40'
+                }`}
+              >
+                <Home className="w-5 h-5 mb-2 text-foreground" />
+                <div className="font-medium text-sm text-foreground">Personal</div>
+                <div className="text-xs text-muted-foreground mt-0.5">Errands, habits, life admin</div>
+              </button>
+            </div>
           </div>
 
           {/* Color */}
@@ -146,21 +150,6 @@ export function Onboarding() {
               ))}
             </div>
           </div>
-
-          {/* Custom terminology for Other workspaces */}
-          {type === 'other' && (
-            <div>
-              <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
-                What do you call your gatherings?
-              </label>
-              <Input
-                placeholder="e.g., Session, Practice, Rehearsal…"
-                value={customTerminology}
-                onChange={(e) => setCustomTerminology(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground/60 mt-1">Used instead of "Meeting" throughout the app</p>
-            </div>
-          )}
 
           {/* Description — feeds AI context */}
           <div>

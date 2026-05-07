@@ -203,6 +203,8 @@ export interface BrainDumpItem {
   committed: boolean;
   status: string;
   category: string | null;
+  reviewed_at?: string | null;
+  review_action?: 'accepted' | 'rejected' | 'edited' | null;
 }
 
 export interface BrainDumpSession {
@@ -282,6 +284,70 @@ export const brainDump = {
     }
     return res.json();
   },
+
+  audit: (params: {
+    userId: string;
+    workspaceId: string;
+    source: 'brain_dump' | 'debrief' | 'pre_meeting';
+    sourceId?: string;
+    suggestion: string;
+    action: 'accepted' | 'rejected' | 'edited';
+  }) => post('/brain-dump/audit', params),
+};
+
+export const tokens = {
+  list: (userId: string) =>
+    fetch(`/api/tokens?userId=${encodeURIComponent(userId)}`).then((r) => r.json()) as Promise<{
+      tokens: Array<{
+        id: string;
+        name: string;
+        workspace_id: string;
+        token_prefix: string;
+        last_used_at: string | null;
+        created_at: string;
+        revoked_at: string | null;
+      }>;
+    }>,
+
+  audit: (userId: string, limit?: number) =>
+    fetch(`/api/tokens/audit?userId=${encodeURIComponent(userId)}${limit ? `&limit=${limit}` : ''}`).then((r) => r.json()) as Promise<{
+      entries: Array<{
+        id: string;
+        token_id: string | null;
+        tool_name: string;
+        result_status: 'success' | 'error' | 'rate_limited';
+        error_message: string | null;
+        duration_ms: number | null;
+        created_at: string;
+      }>;
+    }>,
+
+  stats: (userId: string) =>
+    fetch(`/api/tokens/audit/stats?userId=${encodeURIComponent(userId)}`).then((r) => r.json()) as Promise<{
+      total: number;
+      success: number;
+      errors: number;
+      rateLimited: number;
+      byTool: Record<string, number>;
+      windowDays: number;
+    }>,
+
+  create: (params: { userId: string; workspaceId: string; name: string }) =>
+    fetch('/api/tokens', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    }).then((r) => r.json()) as Promise<{
+      token: { id: string; name: string; workspace_id: string; token_prefix: string; created_at: string };
+      raw: string;
+    }>,
+
+  revoke: (tokenId: string, userId: string) =>
+    fetch(`/api/tokens/${tokenId}/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    }).then((r) => r.json()),
 };
 
 // ─── AI Debrief ───────────────────────────────────────────────────────────────

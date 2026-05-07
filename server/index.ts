@@ -16,6 +16,9 @@ import { adminRouter } from './routes/admin.ts';
 import { betaInviteRouter } from './routes/betaInvite.ts';
 import { taskRulesRouter } from './routes/taskRules.ts';
 import { tasksRouter } from './routes/tasks.ts';
+import { tokensRouter } from './routes/tokens.ts';
+import { mcpHandler } from './lib/mcp.ts';
+import './lib/mcpTools.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
@@ -40,6 +43,8 @@ app.use('/api/admin', adminRouter);
 app.use('/api/beta-invite', betaInviteRouter);
 app.use('/api/task-rules', taskRulesRouter);
 app.use('/api/tasks', tasksRouter);
+app.use('/api/tokens', tokensRouter);
+app.post('/api/mcp', mcpHandler);
 
 app.get('/api/health', (_req, res) => {
   res.json({

@@ -1,0 +1,228 @@
+import type { Request, Response } from 'express';
+import crypto from 'crypto';
+import { supabaseAdmin } from './supabase.ts';
+
+export interface JsonRpcRequest {
+  jsonrpc: '2.0';
+  id?: string | number | null;
+  method: string;
+  params?: unknown;
+}
+
+export interface JsonRpcResponse {
+  jsonrpc: '2.0';
+  id: string | number | null;
+  result?: unknown;
+  error?: { code: number; message: string; data?: unknown };
+}
+
+export interface McpToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
+}
+
+export interface McpContext {
+  userId: string;
+  workspaceId: string;
+  tokenId: string;
+}
+
+export type McpToolHandler = (args: unknown, ctx: McpContext) => Promise<unknown>;
+
+const tools = new Map<string, { def: McpToolDefinition; handler: McpToolHandler }>();
+const rateLimitWindow = new Map<string, number[]>();
+const RATE_LIMIT = 60;
+const RATE_WINDOW_MS = 60_000;
+
+function checkRateLimit(tokenId: string): { allowed: boolean; retryAfter: number } {
+  const now = Date.now();
+  const times = rateLimitWindow.get(tokenId) ?? [];
+  const recent = times.filter((t) => now - t < RATE_WINDOW_MS);
+  if (recent.length >= RATE_LIMIT) {
+    const oldest = recent[0];
+    const retryAfter = Math.ceil((RATE_WINDOW_MS - (now - oldest)) / 1000);
+    rateLimitWindow.set(tokenId, recent);
+    return { allowed: false, retryAfter };
+  }
+  recent.push(now);
+  rateLimitWindow.set(tokenId, recent);
+  return { allowed: true, retryAfter: 0 };
+}
+
+export function registerTool(def: McpToolDefinition, handler: McpToolHandler) {
+  tools.set(def.name, { def, handler });
+}
+
+export function getRegisteredTools(): McpToolDefinition[] {
+  return Array.from(tools.values()).map((t) => t.def);
+}
+
+export function hashToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+export function generateRawToken(): { raw: string; hash: string; prefix: string } {
+  const random = crypto.randomBytes(24).toString('hex');
+  const raw = `queu_pat_${random}`;
+  const hash = hashToken(raw);
+  const prefix = raw.slice(0, 16);
+  return { raw, hash, prefix };
+}
+
+interface TokenRow {
+  id: string;
+  user_id: string;
+  workspace_id: string;
+  revoked_at: string | null;
+}
+
+async function validateToken(authHeader: string | undefined): Promise<TokenRow | null> {
+  if (!authHeader) return null;
+  const match = authHeader.match(/^Bearer\s+(queu_pat_[a-f0-9]+)$/);
+  if (!match) return null;
+  const raw = match[1];
+  const hash = hashToken(raw);
+  const { data, error } = await supabaseAdmin
+    .from('personal_access_tokens')
+    .select('id, user_id, workspace_id, revoked_at')
+    .eq('token_hash', hash)
+    .is('revoked_at', null)
+    .maybeSingle();
+  if (error || !data) return null;
+  void supabaseAdmin
+    .from('personal_access_tokens')
+    .update({ last_used_at: new Date().toISOString() })
+    .eq('id', data.id);
+  return data as TokenRow;
+}
+
+async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcResponse> {
+  const id = req.id ?? null;
+
+  try {
+    if (req.method === 'initialize') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion: '2025-03-26',
+          capabilities: { tools: {} },
+          serverInfo: { name: 'queu-mcp', version: '0.1.0' },
+        },
+      };
+    }
+
+    if (req.method === 'tools/list') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: { tools: getRegisteredTools() },
+      };
+    }
+
+    if (req.method === 'tools/call') {
+      const params = req.params as { name?: string; arguments?: unknown };
+      if (!params?.name) {
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: 'tool name required' } };
+      }
+      const tool = tools.get(params.name);
+      if (!tool) {
+        return { jsonrpc: '2.0', id, error: { code: -32601, message: `unknown tool: ${params.name}` } };
+      }
+      const limit = checkRateLimit(ctx.tokenId);
+      if (!limit.allowed) {
+        void supabaseAdmin.from('mcp_audit_log').insert({
+          token_id: ctx.tokenId,
+          user_id: ctx.userId,
+          workspace_id: ctx.workspaceId,
+          tool_name: params.name,
+          args: params.arguments ?? null,
+          result_status: 'rate_limited',
+          error_message: `retry after ${limit.retryAfter}s`,
+        });
+        return {
+          jsonrpc: '2.0',
+          id,
+          error: {
+            code: -32000,
+            message: `Rate limit exceeded. Retry in ${limit.retryAfter} seconds.`,
+            data: { retryAfter: limit.retryAfter },
+          },
+        };
+      }
+      const startedAt = Date.now();
+      try {
+        const result = await tool.handler(params.arguments ?? {}, ctx);
+        const durationMs = Date.now() - startedAt;
+        void supabaseAdmin.from('mcp_audit_log').insert({
+          token_id: ctx.tokenId,
+          user_id: ctx.userId,
+          workspace_id: ctx.workspaceId,
+          tool_name: params.name,
+          args: params.arguments ?? null,
+          result_status: 'success',
+          duration_ms: durationMs,
+        });
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            content: [{ type: 'text', text: JSON.stringify(result) }],
+          },
+        };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        void supabaseAdmin.from('mcp_audit_log').insert({
+          token_id: ctx.tokenId,
+          user_id: ctx.userId,
+          workspace_id: ctx.workspaceId,
+          tool_name: params.name,
+          args: params.arguments ?? null,
+          result_status: 'error',
+          error_message: message,
+          duration_ms: Date.now() - startedAt,
+        });
+        return { jsonrpc: '2.0', id, error: { code: -32000, message } };
+      }
+    }
+
+    return { jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${req.method}` } };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { jsonrpc: '2.0', id, error: { code: -32603, message } };
+  }
+}
+
+export async function mcpHandler(req: Request, res: Response): Promise<void> {
+  const tokenRow = await validateToken(req.headers.authorization);
+  if (!tokenRow) {
+    res.status(401).json({
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32001, message: 'invalid or missing token' },
+    });
+    return;
+  }
+
+  const ctx: McpContext = {
+    userId: tokenRow.user_id,
+    workspaceId: tokenRow.workspace_id,
+    tokenId: tokenRow.id,
+  };
+
+  const body = req.body;
+
+  if (Array.isArray(body)) {
+    const responses = await Promise.all(body.map((r) => handleRpc(r as JsonRpcRequest, ctx)));
+    res.json(responses);
+    return;
+  }
+
+  const response = await handleRpc(body as JsonRpcRequest, ctx);
+  res.json(response);
+}

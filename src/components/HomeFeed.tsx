@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
-import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat, X, Star, ArrowRight, Flame } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo, Fragment, type ReactNode } from 'react';
+import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat, X, Star, ArrowRight, Flame, Brain, LayoutGrid } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Badge } from './ui/badge';
+import { EmptyState } from './ui/EmptyState';
 import { Checkbox } from './ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
@@ -11,6 +12,7 @@ import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
+import { useBrainDumpStore } from '@/store/useBrainDumpStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
@@ -22,6 +24,7 @@ import { DailyBriefCard } from './DailyBriefCard';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import type { Task } from '@/store/types';
+import { mergeLayout, type HomeWidgetId } from '@/lib/homeWidgets';
 
 // ─── Attendee Avatar with popover ─────────────────────────────────────────────
 function AttendeeAvatar({ attendee, allTasks }: { attendee: { id: string; name: string; avatar: string }; allTasks: Task[] }) {
@@ -63,6 +66,7 @@ interface HomeFeedProps {
   hasGoogleToken?: boolean;
   onGoToSettings?: () => void;
   onTaskBurn?: () => void;
+  onNavigate?: (screen: string) => void;
 }
 
 interface Category {
@@ -271,7 +275,7 @@ function getProminentDate(): string {
   return now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoToSettings, onTaskBurn }: HomeFeedProps) {
+export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoToSettings, onTaskBurn, onNavigate }: HomeFeedProps) {
   type FilterMode = 'today' | 'project' | 'all' | 'custom';
   const [viewMode, setViewMode] = useState<'upcoming' | 'past'>('upcoming');
   const [filterMode, setFilterMode] = useState<FilterMode>('today');
@@ -291,6 +295,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
   const { meetings: allStoreMeetings, getUpcoming, getPast, getMeeting } = useMeetingStore();
   const { tasks, addTask, toggleTaskStatus, updateTask } = useTaskStore();
+  const { pendingCount, loadPending } = useBrainDumpStore();
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
@@ -298,6 +303,10 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
     return ws?.id ?? '';
   });
+  const layout = useMemo(
+    () => mergeLayout(activeWorkspace?.homeWidgetLayout, activeWorkspace?.type ?? 'work'),
+    [activeWorkspace?.homeWidgetLayout, activeWorkspace?.type]
+  );
   const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
   const { confettiOnComplete, pinnedTaskIds, pinTask, unpinTask } = usePreferencesStore();
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
@@ -352,6 +361,10 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     }
     void loadCategoriesAndProjects();
   }, [wsId]);
+
+  useEffect(() => {
+    if (user.id) void loadPending(user.id);
+  }, [user.id, loadPending]);
 
   const todayStr = new Date().toISOString().slice(0, 10);
   // For members (not admin/owner): only show meetings they attend, tasks assigned to them
@@ -481,370 +494,512 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     setShowCreateTaskDialog(false);
   };
 
-  return (
-    <div className="p-3 md:p-5 max-w-screen-2xl mx-auto">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-xl md:text-3xl font-bold text-foreground mb-1">{getGreeting(user.name)}</h1>
-        <p className="text-sm md:text-base font-semibold text-primary/80 tracking-wide mb-3 md:mb-4">{getProminentDate()}</p>
-        <DailyBriefCard userName={user.name} />
+  const enabledWidgetIds = layout.filter((w) => w.enabled).map((w) => w.id);
+  const CONTENT_WIDGET_IDS: HomeWidgetId[] = ['meetings-list', 'tasks-due-today', 'tasks-due-this-week', 'completed-tasks'];
+  const hasContentWidget = enabledWidgetIds.some((id) => (CONTENT_WIDGET_IDS as string[]).includes(id));
+  const firstTasksWidgetId = enabledWidgetIds.find(
+    (id) => id === 'tasks-due-today' || id === 'tasks-due-this-week' || id === 'completed-tasks'
+  );
 
-        {/* Google Calendar connect nudge — shown when calendar not connected */}
-        {!hasGoogleToken && (
-          <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="text-base flex-shrink-0">📅</span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">Connect Google Calendar</p>
-                <p className="text-xs text-muted-foreground">Sync your meetings automatically — takes 10 seconds.</p>
-              </div>
-            </div>
-            <button
-              onClick={() => onGoToSettings?.()}
-              className="flex-shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/15 hover:bg-blue-500/25 px-3 py-1.5 rounded-lg transition-colors"
-            >
-              Connect →
-            </button>
-          </div>
+  const tasksSectionHeader: ReactNode = firstTasksWidgetId ? (
+    <div className="flex items-center justify-between">
+      <h2 className="text-lg font-semibold text-foreground">Tasks</h2>
+      <div className="flex items-center gap-2">
+        {overdueTasks.length > 0 && (
+          <button
+            onClick={snoozeAllOverdue}
+            title="Push all overdue tasks to tomorrow"
+            className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline"
+          >
+            Snooze overdue +1d
+          </button>
         )}
+        <button
+          onClick={onTaskBurn}
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 hover:border-orange-500/40 transition-all"
+        >
+          <Flame className="w-3.5 h-3.5 text-orange-500" />
+          <span className="text-xs font-semibold text-orange-500">Task Burn</span>
+        </button>
+        <Button size="sm" variant="outline" onClick={() => setShowCreateTaskDialog(true)}>
+          <Plus className="w-4 h-4 mr-1" />Add
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-xs text-muted-foreground gap-1"
+          onClick={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
+        >
+          All Tasks <ArrowRight className="w-3.5 h-3.5" />
+        </Button>
+      </div>
+    </div>
+  ) : null;
 
-        {/* Calendar error nudge */}
-        {hasGoogleToken && calendarError && (
-          <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="text-base flex-shrink-0">⚠️</span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">Calendar sync issue</p>
-                <p className="text-xs text-muted-foreground truncate">{calendarError}</p>
-              </div>
-            </div>
-            <button
-              onClick={() => onGoToSettings?.()}
-              className="flex-shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 rounded-lg transition-colors"
-            >
-              Fix →
-            </button>
+  const dailyBriefWidget: ReactNode = <DailyBriefCard userName={user.name} />;
+
+  const unreconciledInboxWidget: ReactNode = pendingCount > 0 ? (
+    <Card
+      className="mt-3 p-4 border-l-[6px] border-l-violet-500 hover:bg-muted/40 transition-colors cursor-pointer"
+      onClick={() => onNavigate?.('brain-dump')}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center">
+            <Brain className="w-5 h-5 text-violet-500" />
           </div>
-        )}
-
-        {/* Pre-meeting nudge */}
-        {nudgeMeeting && (
-          <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
-            <span className="text-sm font-medium">
-              ⏰ <span className="font-semibold">{nudgeMeeting.title}</span> starts in ~{nudgeMinutes} min
-            </span>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <button
-                className="text-xs font-semibold underline underline-offset-2 hover:opacity-80"
-                onClick={() => onMeetingSelect(nudgeMeeting.id)}
-              >
-                Prep →
-              </button>
-              <button
-                aria-label="Dismiss"
-                onClick={() => {
-                  dismissedRef.current.add(nudgeMeeting.id);
-                  setNudgeMeetingId(null);
-                }}
-                className="hover:opacity-80"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Filter bar */}
-        <div className="overflow-x-auto -mx-6 px-6">
-          <div className="flex gap-2 pb-1">
-            {(['today', 'project', 'all', 'custom'] as const).map((mode) => (
-              <button
-                key={mode}
-                onClick={() => setFilterMode(mode)}
-                className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap transition-colors flex-shrink-0 ${
-                  filterMode === mode
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-muted-foreground hover:bg-muted/70'
-                }`}
-              >
-                {mode === 'today' ? 'Today' : mode === 'project' ? 'Project' : mode === 'all' ? 'All' : 'Custom'}
-              </button>
-            ))}
+          <div>
+            <p className="text-sm font-semibold text-foreground">
+              {pendingCount} unreconciled brain {pendingCount === 1 ? 'dump' : 'dumps'}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Review and turn them into tasks or notes
+            </p>
           </div>
         </div>
-        {filterMode === 'project' && (
-          <div className="mt-3">
-            <Select value={filterProjectId} onValueChange={setFilterProjectId}>
-              <SelectTrigger className="w-56">
-                <SelectValue placeholder="Pick a project…" />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.length === 0 && (
-                  <SelectItem value="_none" disabled>No projects yet</SelectItem>
-                )}
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-        {filterMode === 'custom' && (
-          <div className="mt-3 flex items-center gap-2 flex-wrap">
-            <input
-              type="date"
-              value={customFrom}
-              onChange={(e) => setCustomFrom(e.target.value)}
-              className="border border-border rounded-lg px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-            <span className="text-muted-foreground text-sm">to</span>
-            <input
-              type="date"
-              value={customTo}
-              onChange={(e) => setCustomTo(e.target.value)}
-              className="border border-border rounded-lg px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-        )}
+        <ChevronRight className="w-4 h-4 text-muted-foreground" />
       </div>
+    </Card>
+  ) : null;
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
-        {/* Meetings */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-foreground">
-              {viewMode === 'upcoming' ? `Upcoming ${eventPlural}` : `Past ${eventPlural}`}
-            </h2>
-            <div className="flex gap-2">
-              <Button
-                variant={viewMode === 'upcoming' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setViewMode('upcoming')}
-              >
-                Upcoming
-              </Button>
-              <Button
-                variant={viewMode === 'past' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setViewMode('past')}
-              >
-                Past
-              </Button>
+  const calendarNudgesWidget: ReactNode = (!hasGoogleToken || calendarError) ? (
+    <>
+      {/* Google Calendar connect nudge — shown when calendar not connected */}
+      {!hasGoogleToken && (
+        <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-base flex-shrink-0">📅</span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">Connect Google Calendar</p>
+              <p className="text-xs text-muted-foreground">Sync your meetings automatically — takes 10 seconds.</p>
             </div>
           </div>
+          <button
+            onClick={() => onGoToSettings?.()}
+            className="flex-shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/15 hover:bg-blue-500/25 px-3 py-1.5 rounded-lg transition-colors"
+          >
+            Connect →
+          </button>
+        </div>
+      )}
 
-          <div className="space-y-3">
-            {meetings.length === 0 && (
-              <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-muted/40 border border-border/50">
-                <p className="text-sm text-muted-foreground">
-                  {filterMode === 'today' ? `No ${eventPlural.toLowerCase()} today` :
-                   filterMode === 'project' ? `No ${eventPlural.toLowerCase()} for this project` :
-                   filterMode === 'custom' ? `No ${eventPlural.toLowerCase()} in range` :
-                   `No ${viewMode} ${eventPlural.toLowerCase()}`}
-                </p>
-                <button
-                  onClick={() => window.dispatchEvent(new CustomEvent('open-create-meeting'))}
-                  className="text-xs font-semibold text-primary hover:underline flex-shrink-0"
-                >
-                  + Add {eventSingular}
-                </button>
-              </div>
-            )}
-            {meetings.map((meeting) => (
-              <Card
-                key={meeting.id}
-                className={`p-3 md:p-4 cursor-pointer hover:shadow-md transition-shadow active:opacity-80 border-l-4 ${getMeetingStripe(meeting)}`}
-                onClick={() => onMeetingSelect(meeting.id)}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      <h3 className="font-medium text-foreground">{meeting.title}</h3>
-                      {meeting.isPast
-                        ? <Badge className="text-xs bg-purple-100 text-purple-700 border-0">Debrief</Badge>
-                        : <Badge className="text-xs bg-blue-100 text-blue-700 border-0">Prep</Badge>
-                      }
-                      {meeting.recurrence && meeting.recurrence !== 'none' && (
-                        <Badge className="text-xs bg-muted text-muted-foreground border-0 flex items-center gap-1">
-                          <Repeat className="w-3 h-3" />
-                          {meeting.recurrence.charAt(0).toUpperCase() + meeting.recurrence.slice(1)}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-4 text-sm text-muted-foreground mb-2">
-                      <div className="flex items-center gap-1">
-                        <Calendar className="w-4 h-4" />
-                        <span>{meeting.date} • {meeting.time}</span>
-                        {getRelativeTime(meeting.rawStart) && (
-                          <span className="ml-1 text-xs font-semibold text-primary/70">({getRelativeTime(meeting.rawStart)})</span>
-                        )}
-                      </div>
-                      <Badge
-                        variant="secondary"
-                        className={`${meeting.projectColor} text-white border-0`}
-                      >
-                        {meeting.project}
-                      </Badge>
-                      {meeting.durationMinutes && (
-                        <Badge variant="outline" className="text-xs text-muted-foreground border-muted-foreground/30">
-                          {meeting.durationMinutes < 60
-                            ? `${meeting.durationMinutes} min`
-                            : meeting.durationMinutes % 60 === 0
-                            ? `${meeting.durationMinutes / 60} hr`
-                            : `${Math.floor(meeting.durationMinutes / 60)}h ${meeting.durationMinutes % 60}m`}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-muted-foreground" />
-                      <div className="flex -space-x-2">
-                        {meeting.attendees.map((a) => (
-                          <AttendeeAvatar
-                            key={a.id}
-                            attendee={a}
-                            allTasks={tasks}
-                          />
-                        ))}
-                        {meeting.additionalAttendees && (
-                          <div className="w-6 h-6 bg-muted/70 border-2 border-card rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">
-                            +{meeting.additionalAttendees}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    {meeting.zoomJoinUrl && !meeting.isPast && (
-                      <a
-                        href={meeting.zoomJoinUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition-colors border border-blue-500/20"
-                      >
-                        Join
-                      </a>
+      {/* Calendar error nudge */}
+      {hasGoogleToken && calendarError && (
+        <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-base flex-shrink-0">⚠️</span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">Calendar sync issue</p>
+              <p className="text-xs text-muted-foreground truncate">{calendarError}</p>
+            </div>
+          </div>
+          <button
+            onClick={() => onGoToSettings?.()}
+            className="flex-shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 rounded-lg transition-colors"
+          >
+            Fix →
+          </button>
+        </div>
+      )}
+    </>
+  ) : null;
+
+  const preMeetingNudgeWidget: ReactNode = nudgeMeeting ? (
+    <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
+      <span className="text-sm font-medium">
+        ⏰ <span className="font-semibold">{nudgeMeeting.title}</span> starts in ~{nudgeMinutes} min
+      </span>
+      <div className="flex items-center gap-2 flex-shrink-0">
+        <button
+          className="text-xs font-semibold underline underline-offset-2 hover:opacity-80"
+          onClick={() => onMeetingSelect(nudgeMeeting.id)}
+        >
+          Prep →
+        </button>
+        <button
+          aria-label="Dismiss"
+          onClick={() => {
+            dismissedRef.current.add(nudgeMeeting.id);
+            setNudgeMeetingId(null);
+          }}
+          className="hover:opacity-80"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const filterBarWidget: ReactNode = (
+    <>
+      {/* Filter bar */}
+      <div className="overflow-x-auto -mx-6 px-6">
+        <div className="flex gap-2 pb-1">
+          {(['today', 'project', 'all', 'custom'] as const).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setFilterMode(mode)}
+              className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap transition-colors flex-shrink-0 ${
+                filterMode === mode
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground hover:bg-muted/70'
+              }`}
+            >
+              {mode === 'today' ? 'Today' : mode === 'project' ? 'Project' : mode === 'all' ? 'All' : 'Custom'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {filterMode === 'project' && (
+        <div className="mt-3">
+          <Select value={filterProjectId} onValueChange={setFilterProjectId}>
+            <SelectTrigger className="w-56">
+              <SelectValue placeholder="Pick a project…" />
+            </SelectTrigger>
+            <SelectContent>
+              {projects.length === 0 && (
+                <SelectItem value="_none" disabled>No projects yet</SelectItem>
+              )}
+              {projects.map((p) => (
+                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {filterMode === 'custom' && (
+        <div className="mt-3 flex items-center gap-2 flex-wrap">
+          <input
+            type="date"
+            value={customFrom}
+            onChange={(e) => setCustomFrom(e.target.value)}
+            className="border border-border rounded-lg px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+          <span className="text-muted-foreground text-sm">to</span>
+          <input
+            type="date"
+            value={customTo}
+            onChange={(e) => setCustomTo(e.target.value)}
+            className="border border-border rounded-lg px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+        </div>
+      )}
+    </>
+  );
+
+  const meetingsListWidget: ReactNode = (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">
+          {viewMode === 'upcoming' ? `Upcoming ${eventPlural}` : `Past ${eventPlural}`}
+        </h2>
+        <div className="flex gap-2">
+          <Button
+            variant={viewMode === 'upcoming' ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setViewMode('upcoming')}
+          >
+            Upcoming
+          </Button>
+          <Button
+            variant={viewMode === 'past' ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setViewMode('past')}
+          >
+            Past
+          </Button>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {meetings.length === 0 && (
+          <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-muted/40 border border-border/50">
+            <p className="text-sm text-muted-foreground">
+              {filterMode === 'today' ? `No ${eventPlural.toLowerCase()} today` :
+               filterMode === 'project' ? `No ${eventPlural.toLowerCase()} for this project` :
+               filterMode === 'custom' ? `No ${eventPlural.toLowerCase()} in range` :
+               `No ${viewMode} ${eventPlural.toLowerCase()}`}
+            </p>
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent('open-create-meeting'))}
+              className="text-xs font-semibold text-primary hover:underline flex-shrink-0"
+            >
+              + Add {eventSingular}
+            </button>
+          </div>
+        )}
+        {meetings.map((meeting) => (
+          <Card
+            key={meeting.id}
+            className={`p-3 md:p-4 cursor-pointer hover:shadow-md transition-shadow active:opacity-80 border-l-4 ${getMeetingStripe(meeting)}`}
+            onClick={() => onMeetingSelect(meeting.id)}
+          >
+            <div className="flex items-start justify-between">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-2 flex-wrap">
+                  <h3 className="font-medium text-foreground">{meeting.title}</h3>
+                  {meeting.isPast
+                    ? <Badge className="text-xs bg-purple-100 text-purple-700 border-0">Debrief</Badge>
+                    : <Badge className="text-xs bg-blue-100 text-blue-700 border-0">Prep</Badge>
+                  }
+                  {meeting.recurrence && meeting.recurrence !== 'none' && (
+                    <Badge className="text-xs bg-muted text-muted-foreground border-0 flex items-center gap-1">
+                      <Repeat className="w-3 h-3" />
+                      {meeting.recurrence.charAt(0).toUpperCase() + meeting.recurrence.slice(1)}
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex items-center gap-4 text-sm text-muted-foreground mb-2">
+                  <div className="flex items-center gap-1">
+                    <Calendar className="w-4 h-4" />
+                    <span>{meeting.date} • {meeting.time}</span>
+                    {getRelativeTime(meeting.rawStart) && (
+                      <span className="ml-1 text-xs font-semibold text-primary/70">({getRelativeTime(meeting.rawStart)})</span>
                     )}
-                    <ChevronRight className="w-5 h-5 text-muted-foreground/60" />
                   </div>
+                  <Badge
+                    variant="secondary"
+                    className={`${meeting.projectColor} text-white border-0`}
+                  >
+                    {meeting.project}
+                  </Badge>
+                  {meeting.durationMinutes && (
+                    <Badge variant="outline" className="text-xs text-muted-foreground border-muted-foreground/30">
+                      {meeting.durationMinutes < 60
+                        ? `${meeting.durationMinutes} min`
+                        : meeting.durationMinutes % 60 === 0
+                        ? `${meeting.durationMinutes / 60} hr`
+                        : `${Math.floor(meeting.durationMinutes / 60)}h ${meeting.durationMinutes % 60}m`}
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-muted-foreground" />
+                  <div className="flex -space-x-2">
+                    {meeting.attendees.map((a) => (
+                      <AttendeeAvatar
+                        key={a.id}
+                        attendee={a}
+                        allTasks={tasks}
+                      />
+                    ))}
+                    {meeting.additionalAttendees && (
+                      <div className="w-6 h-6 bg-muted/70 border-2 border-card rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">
+                        +{meeting.additionalAttendees}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {meeting.zoomJoinUrl && !meeting.isPast && (
+                  <a
+                    href={meeting.zoomJoinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition-colors border border-blue-500/20"
+                  >
+                    Join
+                  </a>
+                )}
+                <ChevronRight className="w-5 h-5 text-muted-foreground/60" />
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+
+  const tasksDueTodayWidget: ReactNode = firstTasksWidgetId === 'tasks-due-today' ? (
+    <>
+      {tasksSectionHeader}
+      <TaskColumn
+        title="Due Today"
+        tasks={memberVisibleTasks}
+        bucket="today"
+        todayStr={todayStr}
+        pinnedTaskIds={pinnedTaskIds}
+        completedPulse={completedPulse}
+        expandedTaskId={expandedTaskId}
+        inlineDateTaskId={inlineDateTaskId}
+        inlineDateDraft={inlineDateDraft}
+        onToggle={handleToggleTask}
+        onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
+        onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
+        onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
+        onInlineCancel={() => setInlineDateTaskId(null)}
+        onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
+        onMeetingSelect={onMeetingSelect}
+        getMeeting={getMeeting}
+        onAddTask={() => setShowCreateTaskDialog(true)}
+        onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
+      />
+    </>
+  ) : (
+    <TaskColumn
+      title="Due Today"
+      tasks={memberVisibleTasks}
+      bucket="today"
+      todayStr={todayStr}
+      pinnedTaskIds={pinnedTaskIds}
+      completedPulse={completedPulse}
+      expandedTaskId={expandedTaskId}
+      inlineDateTaskId={inlineDateTaskId}
+      inlineDateDraft={inlineDateDraft}
+      onToggle={handleToggleTask}
+      onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
+      onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
+      onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
+      onInlineCancel={() => setInlineDateTaskId(null)}
+      onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
+      onMeetingSelect={onMeetingSelect}
+      getMeeting={getMeeting}
+      onAddTask={() => setShowCreateTaskDialog(true)}
+      onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
+    />
+  );
+
+  const tasksDueThisWeekWidget: ReactNode = firstTasksWidgetId === 'tasks-due-this-week' ? (
+    <>
+      {tasksSectionHeader}
+      <TaskColumn
+        title="Due This Week"
+        tasks={memberVisibleTasks}
+        bucket="week"
+        todayStr={todayStr}
+        pinnedTaskIds={pinnedTaskIds}
+        completedPulse={completedPulse}
+        expandedTaskId={expandedTaskId}
+        inlineDateTaskId={inlineDateTaskId}
+        inlineDateDraft={inlineDateDraft}
+        onToggle={handleToggleTask}
+        onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
+        onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
+        onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
+        onInlineCancel={() => setInlineDateTaskId(null)}
+        onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
+        onMeetingSelect={onMeetingSelect}
+        getMeeting={getMeeting}
+        onAddTask={() => setShowCreateTaskDialog(true)}
+        onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
+      />
+    </>
+  ) : (
+    <TaskColumn
+      title="Due This Week"
+      tasks={memberVisibleTasks}
+      bucket="week"
+      todayStr={todayStr}
+      pinnedTaskIds={pinnedTaskIds}
+      completedPulse={completedPulse}
+      expandedTaskId={expandedTaskId}
+      inlineDateTaskId={inlineDateTaskId}
+      inlineDateDraft={inlineDateDraft}
+      onToggle={handleToggleTask}
+      onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
+      onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
+      onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
+      onInlineCancel={() => setInlineDateTaskId(null)}
+      onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
+      onMeetingSelect={onMeetingSelect}
+      getMeeting={getMeeting}
+      onAddTask={() => setShowCreateTaskDialog(true)}
+      onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
+    />
+  );
+
+  const completedTasksWidget: ReactNode = (() => {
+    const completedTasks = memberVisibleTasks.filter((t) => t.status === 'completed');
+    if (completedTasks.length === 0) return null;
+    return (
+      <div className="pt-1">
+        {firstTasksWidgetId === 'completed-tasks' && tasksSectionHeader}
+        <button
+          onClick={() => setShowCompletedSection((v) => !v)}
+          className="flex items-center gap-2 text-xs font-medium text-muted-foreground/60 hover:text-muted-foreground transition-colors w-full py-1"
+        >
+          <ChevronDown className={`w-3 h-3 transition-transform ${showCompletedSection ? 'rotate-180' : ''}`} />
+          Completed ({completedTasks.length})
+        </button>
+        {showCompletedSection && (
+          <div className="space-y-2 mt-2">
+            {completedTasks.slice(0, 5).map((task) => (
+              <Card key={task.id} className={`p-3 border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} opacity-60`}>
+                <div className="flex items-center gap-2">
+                  <Checkbox checked disabled className="mt-0" />
+                  <span className="text-sm line-through text-muted-foreground truncate">{task.title}</span>
                 </div>
               </Card>
             ))}
           </div>
-        </div>
+        )}
+      </div>
+    );
+  })();
 
-        {/* Tasks — two columns: Due Today + Due This Week */}
+  const widgetMap: Record<HomeWidgetId, ReactNode> = {
+    'daily-brief': dailyBriefWidget,
+    'unreconciled-inbox': unreconciledInboxWidget,
+    'calendar-nudges': calendarNudgesWidget,
+    'pre-meeting-nudge': preMeetingNudgeWidget,
+    'filter-bar': filterBarWidget,
+    'meetings-list': meetingsListWidget,
+    'tasks-due-today': tasksDueTodayWidget,
+    'tasks-due-this-week': tasksDueThisWeekWidget,
+    'completed-tasks': completedTasksWidget,
+  };
+
+  return (
+    <div className="p-3 md:p-5 max-w-screen-2xl mx-auto">
+      {/* Header always renders — greeting + date */}
+      <div className="mb-6">
+        <h1 className="text-xl md:text-3xl font-bold text-foreground mb-1">{getGreeting(user.name)}</h1>
+        <p className="text-sm md:text-base font-semibold text-primary/80 tracking-wide mb-3 md:mb-4">{getProminentDate()}</p>
+
+        {/* Widgets render in user-configured order. When tasks-due-today and tasks-due-this-week
+             are both enabled and adjacent, pair them into a 2-column grid. */}
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-foreground">Tasks</h2>
-            <div className="flex items-center gap-2">
-              {overdueTasks.length > 0 && (
-                <button
-                  onClick={snoozeAllOverdue}
-                  title="Push all overdue tasks to tomorrow"
-                  className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline"
-                >
-                  Snooze overdue +1d
-                </button>
-              )}
-              <button
-                onClick={onTaskBurn}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 hover:border-orange-500/40 transition-all"
-              >
-                <Flame className="w-3.5 h-3.5 text-orange-500" />
-                <span className="text-xs font-semibold text-orange-500">Task Burn</span>
-              </button>
-              <Button size="sm" variant="outline" onClick={() => setShowCreateTaskDialog(true)}>
-                <Plus className="w-4 h-4 mr-1" />Add
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-xs text-muted-foreground gap-1"
-                onClick={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
-              >
-                All Tasks <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-          </div>
-
-          {/* Due Today + Due This Week side by side */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* ── Due Today ── */}
-            <TaskColumn
-              title="Due Today"
-              tasks={memberVisibleTasks}
-              bucket="today"
-              todayStr={todayStr}
-              pinnedTaskIds={pinnedTaskIds}
-              completedPulse={completedPulse}
-              expandedTaskId={expandedTaskId}
-              inlineDateTaskId={inlineDateTaskId}
-              inlineDateDraft={inlineDateDraft}
-              onToggle={handleToggleTask}
-              onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
-              onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
-              onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
-              onInlineCancel={() => setInlineDateTaskId(null)}
-              onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
-              onMeetingSelect={onMeetingSelect}
-              getMeeting={getMeeting}
-              onAddTask={() => setShowCreateTaskDialog(true)}
-              onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
-            />
-            {/* ── Due This Week ── */}
-            <TaskColumn
-              title="Due This Week"
-              tasks={memberVisibleTasks}
-              bucket="week"
-              todayStr={todayStr}
-              pinnedTaskIds={pinnedTaskIds}
-              completedPulse={completedPulse}
-              expandedTaskId={expandedTaskId}
-              inlineDateTaskId={inlineDateTaskId}
-              inlineDateDraft={inlineDateDraft}
-              onToggle={handleToggleTask}
-              onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
-              onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
-              onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
-              onInlineCancel={() => setInlineDateTaskId(null)}
-              onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
-              onMeetingSelect={onMeetingSelect}
-              getMeeting={getMeeting}
-              onAddTask={() => setShowCreateTaskDialog(true)}
-              onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
-            />
-          </div>
-
-          {/* Completed tasks — collapsed by default */}
           {(() => {
-              const completedTasks = memberVisibleTasks.filter((t) => t.status === 'completed');
-              if (completedTasks.length === 0) return null;
-              return (
-                <div className="pt-1">
-                  <button
-                    onClick={() => setShowCompletedSection((v) => !v)}
-                    className="flex items-center gap-2 text-xs font-medium text-muted-foreground/60 hover:text-muted-foreground transition-colors w-full py-1"
-                  >
-                    <ChevronDown className={`w-3 h-3 transition-transform ${showCompletedSection ? 'rotate-180' : ''}`} />
-                    Completed ({completedTasks.length})
-                  </button>
-                  {showCompletedSection && (
-                    <div className="space-y-2 mt-2">
-                      {completedTasks.slice(0, 5).map((task) => (
-                        <Card key={task.id} className={`p-3 border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} opacity-60`}>
-                          <div className="flex items-center gap-2">
-                            <Checkbox checked disabled className="mt-0" />
-                            <span className="text-sm line-through text-muted-foreground truncate">{task.title}</span>
-                          </div>
-                        </Card>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+            const enabled = layout.filter((w) => w.enabled);
+            const out: ReactNode[] = [];
+            for (let i = 0; i < enabled.length; i++) {
+              const w = enabled[i];
+              const next = enabled[i + 1];
+              const isPair =
+                (w.id === 'tasks-due-today' && next?.id === 'tasks-due-this-week') ||
+                (w.id === 'tasks-due-this-week' && next?.id === 'tasks-due-today');
+              if (isPair) {
+                out.push(
+                  <div key={`${w.id}+${next!.id}`} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>{widgetMap[w.id]}</div>
+                    <div>{widgetMap[next!.id]}</div>
+                  </div>
+                );
+                i++; // skip the next, we just consumed it
+              } else {
+                out.push(<Fragment key={w.id}>{widgetMap[w.id]}</Fragment>);
+              }
+            }
+            return out;
+          })()}
         </div>
+
+        {!hasContentWidget && (
+          <EmptyState
+            icon={LayoutGrid}
+            title="Your home page is empty"
+            description="Add at least one list widget (Meetings, Tasks Due Today, etc.) in Settings → Personalize → Home Layout to see your content."
+            primaryAction={{
+              label: 'Open Home Layout settings',
+              onClick: () => {
+                if (onGoToSettings) onGoToSettings();
+                else window.dispatchEvent(new CustomEvent('navigate', { detail: 'settings' }));
+              },
+            }}
+          />
+        )}
       </div>
 
       {/* Create Task Dialog */}

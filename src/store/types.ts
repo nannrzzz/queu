@@ -1,3 +1,5 @@
+import type { HomeWidgetConfig } from '@/lib/homeWidgets';
+
 export interface Attendee {
   id: string;
   name: string;
@@ -85,13 +87,14 @@ export interface Task {
 export interface Workspace {
   id: string;
   name: string;
-  type: 'work' | 'personal' | 'hobby' | 'other';
+  type: 'work' | 'personal';
   color: string;
   memberCount: number;
   description?: string;
   /** Custom label for meetings/events. Derived automatically for personal ("Event"),
    *  manually set for other types via the custom terminology field. */
   eventLabel?: string;
+  homeWidgetLayout?: HomeWidgetConfig[] | null;
   /** If true, this workspace is selected automatically on login */
   isDefault?: boolean;
 }

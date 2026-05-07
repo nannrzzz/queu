@@ -223,7 +223,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     const wrap = (node: React.ReactNode) => <ErrorBoundary key={currentScreen}>{node}</ErrorBoundary>;
     switch (currentScreen) {
       case 'home':
-        return <HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} onTaskBurn={() => setShowTaskBurn(true)} />;
+        return <HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} onTaskBurn={() => setShowTaskBurn(true)} onNavigate={handleNavigate} />;
       case 'friends':
         return <FriendsManager />;
       case 'tasks':
@@ -270,7 +270,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'ai-chatbot':
         return wrap(<ProjectAIChatbot onBack={() => setCurrentScreen('todo-list')} />);
       default:
-        return wrap(<HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} onTaskBurn={() => setShowTaskBurn(true)} />);
+        return wrap(<HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} onTaskBurn={() => setShowTaskBurn(true)} onNavigate={handleNavigate} />);
     }
   };
 

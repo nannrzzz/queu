@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Sparkles, Building, Home, Users, ChevronRight } from 'lucide-react';
+import { Sparkles, Building, Home, ChevronRight } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
@@ -20,7 +20,6 @@ const colorOptions = [
 const typeOptions: { value: Workspace['type']; label: string; icon: typeof Building; hint: string }[] = [
   { value: 'personal', label: 'Personal',  icon: Home,     hint: 'Personal goals, side projects, life admin' },
   { value: 'work',     label: 'Work',      icon: Building, hint: 'Your own projects outside of shared workspaces' },
-  { value: 'hobby',    label: 'Hobby',     icon: Users,    hint: 'A team, club, or passion project' },
 ];
 
 // ─── Step components ──────────────────────────────────────────────────────────

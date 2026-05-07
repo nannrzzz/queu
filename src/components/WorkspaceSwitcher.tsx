@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Plus, Building, Home, Users, Star } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Plus, Building, Home, Star } from 'lucide-react';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { ColorWheelPicker } from './ui/color-wheel-picker';
 import { Button } from './ui/button';
@@ -23,8 +23,6 @@ import type { Workspace } from '@/store/types';
 const workspaceIcons = {
   work: Building,
   personal: Home,
-  hobby: Users,
-  other: Users,
 };
 
 export const colorOptions = [
@@ -59,7 +57,7 @@ export const colorOptions = [
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getIcon(type: Workspace['type']) {
-  const Icon = workspaceIcons[type] ?? Users;
+  const Icon = workspaceIcons[type] ?? Building;
   return <Icon className="w-4 h-4" />;
 }
 
@@ -91,7 +89,6 @@ function CreateWorkspaceDialog({ open, onOpenChange }: CreateDialogProps) {
     if (!name.trim() || !user.id) return;
     const ws = await addWorkspace({
       name: name.trim(), type, color, memberCount: 1,
-      eventLabel: type === 'other' && eventLabel.trim() ? eventLabel.trim() : undefined,
     }, user.id);
     setCurrentWorkspace(ws.id);
     reset();
@@ -119,22 +116,9 @@ function CreateWorkspaceDialog({ open, onOpenChange }: CreateDialogProps) {
               <SelectContent>
                 <SelectItem value="work"><div className="flex items-center gap-2"><Building className="w-4 h-4" />Work</div></SelectItem>
                 <SelectItem value="personal"><div className="flex items-center gap-2"><Home className="w-4 h-4" />Personal</div></SelectItem>
-                <SelectItem value="hobby"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Hobby / Club</div></SelectItem>
-                <SelectItem value="other"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Other</div></SelectItem>
               </SelectContent>
             </Select>
           </div>
-          {type === 'other' && (
-            <div>
-              <label className="text-sm font-medium mb-1.5 block">What do you call your gatherings?</label>
-              <Input
-                placeholder="e.g., Session, Practice, Rehearsal…"
-                value={eventLabel}
-                onChange={(e) => setEventLabel(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground/60 mt-1">Used instead of "Meeting" throughout the app</p>
-            </div>
-          )}
           <div>
             <label className="text-sm font-medium mb-2 block">Color</label>
             <ColorWheelPicker value={color} onChange={setColor} />

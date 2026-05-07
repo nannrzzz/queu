@@ -8,7 +8,7 @@ import { useUserStore } from "../store/useUserStore";
 import { useWorkspaceStore } from "../store/useWorkspaceStore";
 import { useFeature } from "../hooks/useFeature";
 import { supabase } from "../lib/supabase";
-import { emailApi, aiDebrief, zoom } from "../lib/api";
+import { emailApi, aiDebrief, zoom, brainDump } from "../lib/api";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Badge } from "./ui/badge";
@@ -280,6 +280,17 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
 
   async function deleteAction(id: string) {
     if (!debrief) return;
+    const action = debrief.actionItems.find((a) => a.id === id);
+    if (action) {
+      void brainDump.audit({
+        userId: user.id,
+        workspaceId,
+        source: 'debrief',
+        sourceId: id,
+        suggestion: action.text,
+        action: 'rejected',
+      }).catch(() => {});
+    }
     const updated = { ...debrief, actionItems: debrief.actionItems.filter((a) => a.id !== id) };
     await saveDebrief(updated);
   }
@@ -340,7 +351,16 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
           ...(userId ? { assigneeUserId: userId } : {}),
         },
         user.id, workspaceId
-      );
+      ).then(() => {
+        void brainDump.audit({
+          userId: user.id,
+          workspaceId,
+          source: 'debrief',
+          sourceId: a.id,
+          suggestion: a.text,
+          action: 'accepted',
+        }).catch(() => {});
+      });
     }));
     const updated = { ...debrief, actionItems: debrief.actionItems.map((a) => ({ ...a, status: 'task' as const })) };
     await saveDebrief(updated);
@@ -820,7 +840,17 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                             const userId = resolved.assigneeId ? getMemberUserId(resolved.assigneeId, members) : null;
                             openTaskModal(
                               resolved.cleanTitle || item.text,
-                              () => { void markActionAsTask(item.id); },
+                              () => {
+                                void markActionAsTask(item.id);
+                                void brainDump.audit({
+                                  userId: user.id,
+                                  workspaceId,
+                                  source: 'debrief',
+                                  sourceId: item.id,
+                                  suggestion: item.text,
+                                  action: 'accepted',
+                                }).catch(() => {});
+                              },
                               { assigneeUserId: userId, dueDate: resolved.dueDate ?? '' }
                             );
                           }}

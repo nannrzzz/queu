@@ -28,6 +28,46 @@ function formatDuration(seconds: number) {
   return `${m}:${s}`;
 }
 
+function LiveWaveform({ analyser }: { analyser: AnalyserNode | null }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!analyser || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    const render = () => {
+      analyser.getByteFrequencyData(dataArray);
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const barWidth = (w / bufferLength) * 2.2;
+      let x = 0;
+      for (let i = 0; i < bufferLength; i++) {
+        const v = dataArray[i] / 255;
+        const barHeight = Math.max(2, v * h * 0.9);
+        const y = (h - barHeight) / 2;
+        ctx.fillStyle = `hsl(var(--primary) / ${0.4 + v * 0.6})`;
+        ctx.fillRect(x, y, barWidth - 1, barHeight);
+        x += barWidth;
+      }
+      rafRef.current = requestAnimationFrame(render);
+    };
+    render();
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, [analyser]);
+
+  return <canvas ref={canvasRef} width={320} height={48} className="w-full max-w-xs h-12 rounded-lg bg-muted/30" />;
+}
+
 export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCaptureProps) {
   const [mode, setMode] = useState<Mode>('idle');
   const [inputMode, setInputMode] = useState<InputMode>('voice');
@@ -39,6 +79,8 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
 
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
@@ -86,6 +128,15 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
   const startRecording = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const audioContext = new AudioContext();
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.6;
+      source.connect(analyser);
+
+      audioContextRef.current = audioContext;
+      analyserRef.current = analyser;
       streamRef.current = stream;
       chunksRef.current = [];
 
@@ -123,6 +174,11 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
     mediaRecorderRef.current?.stop();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+      void audioContextRef.current.close();
+    }
+    audioContextRef.current = null;
+    analyserRef.current = null;
   }, []);
 
   const process = useCallback(async (audioBlob?: Blob) => {
@@ -275,6 +331,7 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
                       <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                       <span className="text-sm font-mono text-foreground">{formatDuration(duration)}</span>
                     </div>
+                    <LiveWaveform analyser={analyserRef.current} />
                     <p className="text-sm text-muted-foreground text-center">Listening… speak freely</p>
                     <button
                       onClick={handleStopAndProcess}

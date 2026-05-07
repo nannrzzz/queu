@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
-  Zap, CheckSquare, StickyNote, ChevronDown, ChevronUp,
-  Loader2, Check, Trash2, Edit2, ListChecks, Link2,
+  Brain, Plus, Zap, CheckSquare, StickyNote, ChevronDown, ChevronUp,
+  Loader2, Check, Trash2, Edit2, ListChecks, Link2, Sparkles,
 } from 'lucide-react';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { supabase } from '@/lib/supabase';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
+import { EmptyState } from './ui/EmptyState';
 import { Badge } from './ui/badge';
 import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -14,7 +15,7 @@ import { HorizonPicker } from './HorizonPicker';
 import { useBrainDumpStore } from '@/store/useBrainDumpStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
-import { type BrainDumpItem } from '@/lib/api';
+import { brainDump, type BrainDumpItem } from '@/lib/api';
 import { toast } from 'sonner';
 import { isoToDisplayLabel } from '@/lib/horizons';
 
@@ -22,6 +23,7 @@ export function BrainDumpPage() {
   const { sessions, isLoading, loadPending, updateItem, commitItem, deleteItem } = useBrainDumpStore();
   const { user } = useUserStore();
   const { workspaces, currentWorkspace } = useWorkspaceStore();
+  const isPersonal = currentWorkspace()?.type === 'personal';
   const wsId = useWorkspaceStore((s) => {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
     return ws?.id ?? '';
@@ -61,8 +63,21 @@ export function BrainDumpPage() {
     const ids = Array.from(selectedIds);
     setSelectedIds(new Set());
     for (const id of ids) {
+      const item = sessions.flatMap((s) => s.brain_dump_items).find((i) => i.id === id);
       setCommittingIds((s) => new Set(s).add(id));
-      try { await commitItem(id, user.id); } catch { /* continue */ }
+      try {
+        await commitItem(id, user.id);
+        if (item) {
+          void brainDump.audit({
+            userId: user.id,
+            workspaceId: item.workspace_id || wsId || 'default',
+            source: 'brain_dump',
+            sourceId: item.id,
+            suggestion: item.title,
+            action: 'accepted',
+          }).catch(() => {});
+        }
+      } catch { /* continue */ }
       setCommittingIds((s) => { const n = new Set(s); n.delete(id); return n; });
     }
     toast.success(`Saved ${ids.length} item${ids.length !== 1 ? 's' : ''}`);
@@ -81,9 +96,20 @@ export function BrainDumpPage() {
   };
 
   const handleCommit = async (itemId: string) => {
+    const item = sessions.flatMap((s) => s.brain_dump_items).find((i) => i.id === itemId);
     setCommittingIds((s) => new Set(s).add(itemId));
     try {
       await commitItem(itemId, user.id);
+      if (item) {
+        void brainDump.audit({
+          userId: user.id,
+          workspaceId: item.workspace_id || wsId || 'default',
+          source: 'brain_dump',
+          sourceId: item.id,
+          suggestion: item.title,
+          action: 'accepted',
+        }).catch(() => {});
+      }
       // Mark as saved locally (stays visible but greyed)
       setSavedIds((s) => new Set(s).add(itemId));
     } catch {
@@ -123,6 +149,14 @@ export function BrainDumpPage() {
     try {
       for (const item of allPending) {
         await commitItem(item.id, user.id);
+        void brainDump.audit({
+          userId: user.id,
+          workspaceId: item.workspace_id || wsId || 'default',
+          source: 'brain_dump',
+          sourceId: item.id,
+          suggestion: item.title,
+          action: 'accepted',
+        }).catch(() => {});
       }
       toast.success(`Saved ${allPending.length} item${allPending.length !== 1 ? 's' : ''}!`);
     } catch {
@@ -133,6 +167,17 @@ export function BrainDumpPage() {
   };
 
   const handleDelete = async (itemId: string) => {
+    const item = sessions.flatMap((s) => s.brain_dump_items).find((i) => i.id === itemId);
+    if (item) {
+      void brainDump.audit({
+        userId: user.id,
+        workspaceId: item.workspace_id || wsId || 'default',
+        source: 'brain_dump',
+        sourceId: item.id,
+        suggestion: item.title,
+        action: 'rejected',
+      }).catch(() => {});
+    }
     await deleteItem(itemId, user.id);
     toast('Item removed');
   };
@@ -149,14 +194,17 @@ export function BrainDumpPage() {
 
   if (sessions.length === 0) {
     return (
-      <div className="p-6 max-w-3xl mx-auto flex flex-col items-center justify-center py-24 text-center">
-        <div className="w-16 h-16 rounded-full bg-yellow-500/10 flex items-center justify-center mb-4">
-          <Zap className="w-8 h-8 text-yellow-500" />
-        </div>
-        <h2 className="text-xl font-semibold text-foreground mb-2">No pending brain dumps</h2>
-        <p className="text-muted-foreground text-sm max-w-xs">
-          Hit the <span className="font-medium text-foreground">+</span> button anywhere in the app to start a Brain Dump.
-        </p>
+      <div className="p-6 max-w-3xl mx-auto">
+        <EmptyState
+          icon={Brain}
+          title="Your inbox is clear"
+          description={
+            isPersonal
+              ? 'Voice or type whatever\'s rattling around — recipes to try, errands, ideas. AI sorts them into tasks and notes for you to review.'
+              : 'Voice or type whatever\'s on your mind — half-formed action items, ideas, things to follow up on. AI sorts them into tasks and notes for you to review.'
+          }
+          primaryAction={{ label: 'New Brain Dump', onClick: () => window.dispatchEvent(new Event('open-brain-dump')), icon: Plus }}
+        />
       </div>
     );
   }
@@ -253,7 +301,7 @@ export function BrainDumpPage() {
                             onCommit={() => void handleCommit(item.id)}
                             onDelete={() => void handleDelete(item.id)}
                             onUndo={() => void handleUndo(item.id)}
-                            onUpdate={(updates) => void updateItem(item.id, updates, user.id)}
+                            onUpdate={(updates) => updateItem(item.id, updates, user.id)}
                             onEditDone={() => setEditingId(null)}
                             onLinkToMeeting={(meetingId, meetingTitle) => void handleLinkToMeeting(item.id, meetingId, meetingTitle)}
                           />
@@ -295,7 +343,7 @@ export function BrainDumpPage() {
                             onCommit={() => void handleCommit(item.id)}
                             onDelete={() => void handleDelete(item.id)}
                             onUndo={() => void handleUndo(item.id)}
-                            onUpdate={(updates) => void updateItem(item.id, updates, user.id)}
+                            onUpdate={(updates) => updateItem(item.id, updates, user.id)}
                             onEditDone={() => setEditingId(null)}
                             onLinkToMeeting={(meetingId, meetingTitle) => void handleLinkToMeeting(item.id, meetingId, meetingTitle)}
                           />
@@ -363,6 +411,7 @@ function BrainDumpItemCard({
 }: ItemCardProps) {
   const [localTitle, setLocalTitle] = useState(item.title);
   const [localDesc, setLocalDesc] = useState(item.description ?? '');
+  const [originalTitle, setOriginalTitle] = useState(item.title);
   const [categories, setCategories] = useState<Category[]>([]);
   const [showLinkMenu, setShowLinkMenu] = useState(false);
   const { meetings } = useMeetingStore();
@@ -381,7 +430,19 @@ function BrainDumpItemCard({
   };
 
   const handleSaveEdit = () => {
-    onUpdate({ title: localTitle, description: localDesc });
+    const titleChanged = localTitle.trim() !== originalTitle.trim();
+    void Promise.resolve(onUpdate({ title: localTitle, description: localDesc })).then(() => {
+      if (titleChanged) {
+        void brainDump.audit({
+          userId: useUserStore.getState().user.id,
+          workspaceId: item.workspace_id || defaultWorkspaceId,
+          source: 'brain_dump',
+          sourceId: item.id,
+          suggestion: originalTitle,
+          action: 'edited',
+        }).catch(() => {});
+      }
+    }).catch(() => {});
     onEditDone();
   };
 
@@ -514,6 +575,12 @@ function BrainDumpItemCard({
       ) : (
         <div className="flex items-start gap-3">
           <div className="flex-1 min-w-0">
+            {!item.committed && !item.review_action && !item.reviewed_at && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-violet-500 mb-1">
+                <Sparkles className="w-3 h-3" />
+                AI Suggestion
+              </span>
+            )}
             <p className="font-medium text-foreground text-sm">{item.title}</p>
             {item.description && (
               <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{item.description}</p>
@@ -533,7 +600,12 @@ function BrainDumpItemCard({
           </div>
           <div className="flex items-center gap-1 flex-shrink-0">
             <button
-              onClick={onEdit}
+              onClick={() => {
+                setOriginalTitle(item.title);
+                setLocalTitle(item.title);
+                setLocalDesc(item.description ?? '');
+                onEdit();
+              }}
               className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground hover:bg-muted transition-colors"
               title="Edit"
             >

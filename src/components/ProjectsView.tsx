@@ -18,6 +18,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
 import { toast } from 'sonner';
 import { ConfirmDialog } from './ui/confirm-dialog';
+import { EmptyState } from './ui/EmptyState';
 import { KanbanBoard } from './KanbanBoard';
 import { getTaskStatusStripe, getTaskPriorityBorder } from '@/lib/cardClassNames';
 import { isoToDisplayLabel } from '@/lib/horizons';
@@ -237,7 +238,12 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false, workspace
                 </div>
               </div>
               {projectTasks.length === 0 ? (
-                <p className="text-sm text-muted-foreground/60 italic">No tasks yet</p>
+                <EmptyState
+                  icon={CheckSquare}
+                  title="No tasks yet"
+                  description="Add a task to start tracking the work tied to this project."
+                  className="py-8"
+                />
               ) : taskView === 'kanban' ? (
                 <div className="overflow-x-auto">
                   <KanbanBoard
@@ -613,8 +619,10 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
     return ws?.id ?? '';
   });
+  const activeWorkspace = useWorkspaceStore((s) => s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0]);
   const { user } = useUserStore();
   const { canSeeAll } = useWorkspaceVisibility(wsId || undefined);
+  const isPersonal = activeWorkspace?.type === 'personal';
 
   const [projects, setProjects] = useState<DbProject[]>([]);
   const [rules, setRules] = useState<MeetingRule[]>([]);
@@ -749,19 +757,19 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
       />
 
       {projects.length === 0 ? (
-        <Card className="p-12 text-center border-dashed">
-          <FolderOpen className="w-12 h-12 text-muted-foreground/40 mx-auto mb-4" />
-          <h3 className="font-semibold text-muted-foreground mb-2">No projects yet</h3>
-          <p className="text-sm text-muted-foreground/60 mb-4">
-            Create projects in Settings to organize your meetings and tasks
-          </p>
-          <Button
-            variant="outline"
-            onClick={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'settings' }))}
-          >
-            Go to Settings → Projects
-          </Button>
-        </Card>
+        <EmptyState
+          icon={FolderOpen}
+          title="No projects yet"
+          description={
+            isPersonal
+              ? 'Group personal goals — like "Q3 Reading List" or "Home Renovation" — to keep related tasks together.'
+              : 'Group meetings and tasks under a single initiative. Examples: "Q3 Launch", "Hiring Plan", "Website Redesign".'
+          }
+          primaryAction={{
+            label: 'Go to Settings → Projects',
+            onClick: () => window.dispatchEvent(new CustomEvent('navigate', { detail: 'settings' })),
+          }}
+        />
       ) : (
         <div className="space-y-4">
           {projects.map((project, i) => (

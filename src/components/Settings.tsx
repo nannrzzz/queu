@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, Users, HelpCircle, Sparkles } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, HelpCircle, Sparkles, ChevronUp, ChevronDown, KeyRound } from 'lucide-react';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
 import { ColorWheelPicker } from './ui/color-wheel-picker';
 import { Button } from './ui/button';
@@ -11,9 +11,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Badge } from './ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Switch } from './ui/switch';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import { calendar, zoom, type CalendarListItem, type CalendarEvent } from '@/lib/api';
+import { calendar, zoom, tokens, type CalendarListItem, type CalendarEvent } from '@/lib/api';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -21,11 +22,13 @@ import { AlertCircle } from 'lucide-react';
 import { ProjectMembersPanel } from './ProjectMembersPanel';
 import type { Meeting } from '@/store/types';
 import { ConfirmDialog } from './ui/confirm-dialog';
+import { EmptyState } from './ui/EmptyState';
 import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
 import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 import { usePreferencesStore, type DigestSchedule } from '@/store/usePreferencesStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { emailApi } from '@/lib/api';
+import { defaultLayoutFor, mergeLayout, WIDGET_REGISTRY, type HomeWidgetConfig, type HomeWidgetId } from '@/lib/homeWidgets';
 
 const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
 
@@ -73,6 +76,532 @@ function SectionHeader({ title, description, tooltip }: { title: string; descrip
 
 function SectionDivider() {
   return <div className="border-t border-border" />;
+}
+
+function HomeLayoutEditor({ workspaceId }: { workspaceId: string }) {
+  const { workspaces, updateHomeLayout } = useWorkspaceStore();
+  const workspace = workspaces.find((w) => w.id === workspaceId) ?? workspaces[0];
+  const [saving, setSaving] = useState(false);
+
+  const layout = useMemo(
+    () => mergeLayout(workspace?.homeWidgetLayout, workspace?.type ?? 'work'),
+    [workspace?.homeWidgetLayout, workspace?.type]
+  );
+
+  const persist = async (nextLayout: HomeWidgetConfig[]) => {
+    if (!workspaceId) return;
+    setSaving(true);
+    try {
+      await updateHomeLayout(workspaceId, nextLayout);
+    } catch {
+      toast.error('Failed to save home layout');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateEntry = (id: HomeWidgetId, updater: (entry: HomeWidgetConfig) => HomeWidgetConfig) => {
+    const next = layout.map((entry) => (entry.id === id ? updater(entry) : entry));
+    void persist(next);
+  };
+
+  const moveWidget = (id: HomeWidgetId, delta: -1 | 1) => {
+    const enabledIds = layout.filter((entry) => entry.enabled).map((entry) => entry.id);
+    const idxInEnabled = enabledIds.indexOf(id);
+    const nextIdxInEnabled = idxInEnabled + delta;
+    if (idxInEnabled < 0 || nextIdxInEnabled < 0 || nextIdxInEnabled >= enabledIds.length) return;
+    const targetId = enabledIds[nextIdxInEnabled];
+
+    const next = [...layout];
+    const fromIndex = next.findIndex((entry) => entry.id === id);
+    const toIndex = next.findIndex((entry) => entry.id === targetId);
+    [next[fromIndex], next[toIndex]] = [next[toIndex], next[fromIndex]];
+    void persist(next);
+  };
+
+  const resetToDefaults = () => {
+    void persist(defaultLayoutFor(workspace?.type ?? 'work'));
+  };
+
+  if (!workspace) {
+    return <p className="text-sm text-muted-foreground">No active workspace.</p>;
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active on home ({layout.filter((entry) => entry.enabled).length})</p>
+        <div className="space-y-2">
+          {layout.filter((entry) => entry.enabled).length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border px-3 py-4 text-sm italic text-muted-foreground">
+              No widgets enabled. Your home page will be empty.
+            </p>
+          ) : (
+            layout
+              .filter((entry) => entry.enabled)
+              .map((entry) => renderRow(entry, layout.indexOf(entry), true))
+          )}
+        </div>
+      </div>
+
+      {layout.filter((entry) => !entry.enabled).length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Hidden ({layout.filter((entry) => !entry.enabled).length})</p>
+          <div className="space-y-2">
+            {layout
+              .filter((entry) => !entry.enabled)
+              .map((entry) => renderRow(entry, layout.indexOf(entry), false))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <p className="text-xs text-muted-foreground">{saving ? 'Saving…' : 'Changes save automatically.'}</p>
+        <Button variant="outline" size="sm" onClick={resetToDefaults} disabled={saving}>
+          Reset to defaults
+        </Button>
+      </div>
+    </div>
+  );
+
+  function renderRow(entry: HomeWidgetConfig, index: number, active: boolean) {
+    const meta = WIDGET_REGISTRY[entry.id];
+    const enabledIds = layout.filter((item) => item.enabled).map((item) => item.id);
+    const idxInEnabled = enabledIds.indexOf(entry.id);
+    const atTop = idxInEnabled === 0;
+    const atBottom = idxInEnabled === enabledIds.length - 1;
+
+    return (
+      <Card
+        key={entry.id}
+        className={`p-4 transition-colors ${entry.enabled ? '' : 'opacity-60'} ${!meta.required ? 'cursor-pointer hover:bg-muted/30' : ''}`}
+        onClick={() => {
+          if (meta.required) return;
+          updateEntry(entry.id, (current) => ({ ...current, enabled: !current.enabled }));
+        }}
+      >
+        <div className="flex items-start gap-3">
+          <div className="mt-1 text-muted-foreground/60">
+            <GripVertical className="w-4 h-4" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{meta.label}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{meta.description}</p>
+              </div>
+              <div className="flex items-center gap-1 flex-shrink-0">
+                {active && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); moveWidget(entry.id, -1); }}
+                      disabled={atTop || saving}
+                      className="p-1 rounded hover:bg-muted disabled:opacity-30"
+                      aria-label={`Move ${meta.label} up`}
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); moveWidget(entry.id, 1); }}
+                      disabled={atBottom || saving}
+                      className="p-1 rounded hover:bg-muted disabled:opacity-30"
+                      aria-label={`Move ${meta.label} down`}
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+                {!meta.required && (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Switch
+                      checked={entry.enabled}
+                      onCheckedChange={(checked) => updateEntry(entry.id, (current) => ({ ...current, enabled: checked }))}
+                      disabled={saving}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+}
+
+function ApiTab() {
+  const { user } = useUserStore();
+  const { workspaces } = useWorkspaceStore();
+  const [tokenList, setTokenList] = useState<Array<{
+    id: string; name: string; workspace_id: string; token_prefix: string;
+    last_used_at: string | null; created_at: string;
+  }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newWorkspaceId, setNewWorkspaceId] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [justCreatedRaw, setJustCreatedRaw] = useState<string | null>(null);
+  const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
+
+  const loadTokens = async () => {
+    if (!user.id) {
+      setTokenList([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const { tokens: list } = await tokens.list(user.id);
+      setTokenList(list ?? []);
+    } catch (err) {
+      console.error('[ApiTab] loadTokens', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void loadTokens(); }, [user.id]);
+
+  const handleCreate = async () => {
+    if (!newName.trim() || !newWorkspaceId || !user.id) return;
+    setCreating(true);
+    try {
+      const result = await tokens.create({ userId: user.id, workspaceId: newWorkspaceId, name: newName.trim() });
+      setJustCreatedRaw(result.raw);
+      setNewName('');
+      setNewWorkspaceId('');
+      setShowCreate(false);
+      await loadTokens();
+    } catch {
+      toast.error('Failed to create token');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleRevoke = async (id: string) => {
+    if (!user.id) return;
+    try {
+      await tokens.revoke(id, user.id);
+      toast.success('Token revoked');
+      setConfirmRevoke(null);
+      await loadTokens();
+    } catch {
+      toast.error('Failed to revoke token');
+    }
+  };
+
+  const handleCopy = (text: string) => {
+    void navigator.clipboard.writeText(text);
+    toast.success('Copied to clipboard');
+  };
+
+  return (
+    <div className="space-y-6">
+      <section>
+        <SectionHeader
+          title="Personal Access Tokens"
+          description="Connect AI assistants like Claude Desktop or OpenClaw to your Queu workspace via MCP."
+          tooltip="Tokens give AI assistants permission to read and write your tasks, meetings, and notes through the Model Context Protocol."
+        />
+
+        <div className="bg-violet-500/5 border border-violet-500/20 rounded-xl p-4 mb-4">
+          <div className="flex items-start gap-3">
+            <Sparkles className="w-5 h-5 text-violet-500 mt-0.5 flex-shrink-0" />
+            <div className="space-y-2 min-w-0 flex-1">
+              <div>
+                <p className="text-sm font-medium text-foreground">What is MCP?</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Model Context Protocol lets AI assistants talk directly to Queu. Create a token, paste it into your assistant's config, and ask things like <em>"Create these as Queu tasks with priorities and due dates"</em> — your AI does the rest.
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs font-medium text-foreground mb-1.5">Works with</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-full px-2 py-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />Claude Desktop
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-full px-2 py-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />Claude.ai (Pro)
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-full px-2 py-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />OpenClaw
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-full px-2 py-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />Cursor
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-full px-2 py-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />Zed
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-full px-2 py-0.5" title="ChatGPT web/desktop Connectors are rolling out for Pro/Team. Mobile support is on OpenAI's roadmap.">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />ChatGPT (coming soon)
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1.5">
+                  Any client that speaks the open <a href="https://modelcontextprotocol.io" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">Model Context Protocol</a> standard can connect.
+                </p>
+              </div>
+
+              <p className="text-xs text-muted-foreground pt-1">
+                <strong>Endpoint:</strong> <code className="text-[11px] bg-muted px-1.5 py-0.5 rounded">{typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp</code>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end mb-4">
+          <Button onClick={() => setShowCreate(true)}>
+            <Plus className="w-4 h-4 mr-2" />New Token
+          </Button>
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : tokenList.length === 0 ? (
+          <EmptyState
+            icon={KeyRound}
+            title="No tokens yet"
+            description="Create a token to let AI assistants connect to this workspace via MCP."
+            primaryAction={{ label: 'Create Token', onClick: () => setShowCreate(true), icon: Plus }}
+          />
+        ) : (
+          <div className="space-y-3">
+            {tokenList.map((t) => {
+              const ws = workspaces.find((w) => w.id === t.workspace_id);
+              const lastUsed = t.last_used_at
+                ? new Date(t.last_used_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                : 'Never';
+              const created = new Date(t.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+              return (
+                <Card key={t.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <KeyRound className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                        <p className="font-medium text-sm text-foreground truncate">{t.name}</p>
+                      </div>
+                      <p className="text-xs text-muted-foreground font-mono">{t.token_prefix}…</p>
+                      <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground flex-wrap">
+                        <span className="flex items-center gap-1"><FolderOpen className="w-3 h-3" />{ws?.name ?? 'Unknown workspace'}</span>
+                        <span>Created {created}</span>
+                        <span>Last used: {lastUsed}</span>
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setConfirmRevoke(t.id)}
+                      className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                    >
+                      Revoke
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+
+        {user.id && <UsageStatsPanel userId={user.id} />}
+      </section>
+
+      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Personal Access Token</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Name</label>
+              <Input
+                placeholder="e.g. Claude Desktop, OpenClaw mobile"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                autoFocus
+              />
+              <p className="text-xs text-muted-foreground mt-1">Helps you remember which assistant uses this token.</p>
+            </div>
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Workspace</label>
+              <Select value={newWorkspaceId} onValueChange={setNewWorkspaceId}>
+                <SelectTrigger><SelectValue placeholder="Pick a workspace" /></SelectTrigger>
+                <SelectContent>
+                  {workspaces.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground mt-1">The token will only have access to this workspace.</p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="ghost" onClick={() => setShowCreate(false)}>Cancel</Button>
+              <Button onClick={() => void handleCreate()} disabled={!newName.trim() || !newWorkspaceId || creating}>
+                {creating ? 'Creating…' : 'Create Token'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!justCreatedRaw} onOpenChange={(o) => { if (!o) setJustCreatedRaw(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-violet-500" />
+              Your new token
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                Copy this token now — you won't see it again. If you lose it, revoke it and create a new one.
+              </p>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block uppercase tracking-wide">Token</label>
+              <div className="flex gap-2">
+                <code className="flex-1 px-3 py-2 bg-muted rounded-lg text-xs font-mono break-all">{justCreatedRaw}</code>
+                <Button
+                  variant="outline"
+                  onClick={() => justCreatedRaw && handleCopy(justCreatedRaw)}
+                >
+                  Copy
+                </Button>
+              </div>
+            </div>
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer hover:text-foreground transition-colors">How to use this token</summary>
+              <div className="mt-2 space-y-2 pl-3">
+                <p>Add this to your AI assistant's MCP config:</p>
+                <pre className="bg-muted p-2 rounded text-[11px] overflow-x-auto">
+{`{
+  "url": "${typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp",
+  "headers": {
+    "Authorization": "Bearer ${justCreatedRaw}"
+  }
+}`}
+                </pre>
+                <p>Example for Claude Desktop, OpenClaw, Cursor, or any MCP-compatible client.</p>
+              </div>
+            </details>
+            <div className="flex justify-end pt-2">
+              <Button onClick={() => setJustCreatedRaw(null)}>Done</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmRevoke} onOpenChange={(o) => { if (!o) setConfirmRevoke(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Revoke this token?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground py-2">
+            This will immediately disconnect any AI assistant using this token. You can create a new one anytime.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setConfirmRevoke(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              onClick={() => confirmRevoke && void handleRevoke(confirmRevoke)}
+            >
+              Revoke
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function UsageStatsPanel({ userId }: { userId: string }) {
+  const [stats, setStats] = useState<{ total: number; success: number; errors: number; rateLimited: number; byTool: Record<string, number>; windowDays: number } | null>(null);
+  const [entries, setEntries] = useState<Array<{ id: string; tool_name: string; result_status: string; error_message: string | null; duration_ms: number | null; created_at: string }>>([]);
+  const [showLog, setShowLog] = useState(false);
+
+  useEffect(() => {
+    if (!userId) return;
+    void tokens.stats(userId).then(setStats).catch(() => {});
+    void tokens.audit(userId, 25).then((r) => setEntries(r.entries ?? [])).catch(() => {});
+  }, [userId]);
+
+  if (!stats) return null;
+
+  return (
+    <div className="mt-8 space-y-4">
+      <SectionHeader title="Usage (last 7 days)" description="MCP API activity for this account." />
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card className="p-3">
+          <p className="text-xs text-muted-foreground">Total calls</p>
+          <p className="text-xl font-semibold text-foreground">{stats.total}</p>
+        </Card>
+        <Card className="p-3">
+          <p className="text-xs text-muted-foreground">Success</p>
+          <p className="text-xl font-semibold text-emerald-500">{stats.success}</p>
+        </Card>
+        <Card className="p-3">
+          <p className="text-xs text-muted-foreground">Errors</p>
+          <p className="text-xl font-semibold text-red-500">{stats.errors}</p>
+        </Card>
+        <Card className="p-3">
+          <p className="text-xs text-muted-foreground">Rate-limited</p>
+          <p className="text-xl font-semibold text-amber-500">{stats.rateLimited}</p>
+        </Card>
+      </div>
+
+      {Object.keys(stats.byTool).length > 0 && (
+        <Card className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3">Top tools</p>
+          <div className="space-y-1.5">
+            {Object.entries(stats.byTool)
+              .sort(([, a], [, b]) => b - a)
+              .slice(0, 6)
+              .map(([tool, count]) => (
+                <div key={tool} className="flex items-center justify-between text-sm">
+                  <code className="text-xs">{tool}</code>
+                  <span className="text-muted-foreground">{count}</span>
+                </div>
+              ))}
+          </div>
+        </Card>
+      )}
+
+      <button
+        onClick={() => setShowLog((v) => !v)}
+        className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
+      >
+        {showLog ? 'Hide' : 'Show'} recent activity log
+      </button>
+
+      {showLog && entries.length > 0 && (
+        <div className="space-y-1.5 text-xs font-mono max-h-64 overflow-y-auto border border-border rounded-lg p-3 bg-muted/30">
+          {entries.map((e) => (
+            <div key={e.id} className="flex items-center justify-between gap-3 py-0.5">
+              <span className="flex items-center gap-2 min-w-0 truncate">
+                <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                  e.result_status === 'success' ? 'bg-emerald-500' :
+                  e.result_status === 'rate_limited' ? 'bg-amber-500' : 'bg-red-500'
+                }`} />
+                <span>{e.tool_name}</span>
+                {e.duration_ms != null && <span className="text-muted-foreground">{e.duration_ms}ms</span>}
+              </span>
+              <span className="text-muted-foreground flex-shrink-0">
+                {new Date(e.created_at).toLocaleString('en-US', {
+                  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+                })}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ─── Profile Tab ──────────────────────────────────────────────────────────────
@@ -658,6 +1187,7 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
   const isOwner = useIsWorkspaceOwner(activeWorkspace?.id);
+  const isPersonal = activeWorkspace?.type === 'personal';
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -809,12 +1339,13 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       <Tabs defaultValue="profile" className="space-y-4 md:space-y-6">
         {/* Scrollable tab strip on mobile */}
         <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <TabsList className="grid w-max md:w-full grid-cols-5 max-w-4xl min-w-full">
+        <TabsList className="grid w-max md:w-full grid-cols-6 max-w-4xl min-w-full">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
           <TabsTrigger value="connections">Connections</TabsTrigger>
           <TabsTrigger value="personalize">Personalize</TabsTrigger>
           <TabsTrigger value="automations">Automations</TabsTrigger>
+          <TabsTrigger value="api">API</TabsTrigger>
         </TabsList>
         </div>
 
@@ -832,7 +1363,15 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <SectionDivider />
 
           <section>
-            <SectionHeader title="Categories" description={`Organize tasks in ${activeWorkspace?.name ?? 'this workspace'}`} tooltip="Tag tasks by type. Example: Sales, Ops, R&D, Personal." />
+            <SectionHeader
+              title="Categories"
+              description={`Organize tasks in ${activeWorkspace?.name ?? 'this workspace'}`}
+              tooltip={
+                isPersonal
+                  ? 'Tag tasks by life area. Example: Home, Health, Family, Hobbies.'
+                  : 'Tag tasks by type. Example: Sales, Ops, R&D, Marketing.'
+              }
+            />
             {!activeWorkspace?.id && (
               <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
                 <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0" />
@@ -874,13 +1413,21 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
                 </Card>
               ))}
               {categories.length === 0 && (
-                <div className="col-span-3 text-center py-10">
-                  <Tag className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
-                  <p className="text-sm text-muted-foreground">No categories yet for this workspace.</p>
-                  <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateCategoryDialog(true)}>
-                    <Plus className="w-4 h-4 mr-2" />Add your first category
-                  </Button>
-                </div>
+                <EmptyState
+                  icon={Tag}
+                  title="No categories yet"
+                  description={
+                    isPersonal
+                      ? 'Tag tasks by area of life — Errands, Health, Finance, Home. Examples come pre-loaded for new workspaces.'
+                      : 'Tag tasks by type — Sales, Operations, R&D, Admin. Examples come pre-loaded for new workspaces.'
+                  }
+                  primaryAction={{
+                    label: 'Add your first category',
+                    onClick: () => setShowCreateCategoryDialog(true),
+                    icon: Plus,
+                  }}
+                  className="col-span-3"
+                />
               )}
             </div>
           </section>
@@ -888,7 +1435,15 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <SectionDivider />
 
           <section>
-            <SectionHeader title="Projects" description={`Projects in ${activeWorkspace?.name ?? 'this workspace'}`} tooltip="Group meetings + tasks under a single initiative. Example: Q3 Launch, Website Redesign." />
+            <SectionHeader
+              title="Projects"
+              description={`Projects in ${activeWorkspace?.name ?? 'this workspace'}`}
+              tooltip={
+                isPersonal
+                  ? 'Group meetings + tasks under a personal goal. Example: Move Apartment, Marathon Training, Vacation Planning.'
+                  : 'Group meetings + tasks under a single initiative. Example: Q3 Launch, Website Redesign.'
+              }
+            />
             <div className="flex items-center justify-end mb-4">
               <Dialog open={showCreateProjectDialog} onOpenChange={setShowCreateProjectDialog}>
                 <DialogTrigger asChild>
@@ -943,13 +1498,20 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
                 );
               })}
               {projects.length === 0 && (
-                <div className="text-center py-10">
-                  <FolderOpen className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
-                  <p className="text-sm text-muted-foreground">No projects yet for this workspace.</p>
-                  <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowCreateProjectDialog(true)}>
-                    <Plus className="w-4 h-4 mr-2" />Add your first project
-                  </Button>
-                </div>
+                <EmptyState
+                  icon={FolderOpen}
+                  title="No projects yet"
+                  description={
+                    isPersonal
+                      ? 'Group personal goals — like "Q3 Reading List" or "Home Renovation" — to keep related tasks together.'
+                      : 'Group meetings and tasks under a single initiative. Examples: "Q3 Launch", "Hiring Plan", "Website Redesign".'
+                  }
+                  primaryAction={{
+                    label: 'Add your first project',
+                    onClick: () => setShowCreateProjectDialog(true),
+                    icon: Plus,
+                  }}
+                />
               )}
             </div>
           </section>
@@ -957,7 +1519,15 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <SectionDivider />
 
           <section>
-            <SectionHeader title="Templates" description="Custom meeting templates for this workspace." tooltip="Reusable meeting agendas. Example: 1-on-1 Check-In, Sales Discovery Call." />
+            <SectionHeader
+              title="Templates"
+              description="Custom meeting templates for this workspace."
+              tooltip={
+                isPersonal
+                  ? 'Reusable meeting agendas. Example: Family Sync, Doctor Visit, Trip Planning.'
+                  : 'Reusable meeting agendas. Example: 1-on-1 Check-In, Sales Discovery Call.'
+              }
+            />
             <TemplatesTab />
           </section>
         </TabsContent>
@@ -987,6 +1557,13 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
           <SectionDivider />
 
           <section>
+            <SectionHeader title="Home Layout" description="Choose what shows up on your home page and in what order." />
+            <HomeLayoutEditor workspaceId={workspaceId} />
+          </section>
+
+          <SectionDivider />
+
+          <section>
             <SectionHeader title="Customize" description="Theme, density, and visual preferences." />
             <CustomizeTab />
           </section>
@@ -995,6 +1572,11 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         {/* ─── Automations Tab ───────────────────────────────────────────── */}
         <TabsContent value="automations" className="space-y-6">
           <AutomationsTab workspaceId={workspaceId} />
+        </TabsContent>
+
+        {/* ─── API Tab ───────────────────────────────────────────────────── */}
+        <TabsContent value="api" className="space-y-6">
+          <ApiTab />
         </TabsContent>
       </Tabs>
 
@@ -1437,7 +2019,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const active = currentWorkspace();
 
   const [name, setName] = useState(active?.name ?? '');
-  const [type, setType] = useState<'work' | 'personal' | 'hobby' | 'other'>(active?.type ?? 'work');
+  const [type, setType] = useState<'work' | 'personal'>(active?.type ?? 'work');
   const [color, setColor] = useState(active?.color ?? 'bg-blue-500');
   const [eventLabel, setEventLabel] = useState(active?.eventLabel ?? '');
   const [description, setDescription] = useState(active?.description ?? '');
@@ -1471,7 +2053,6 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
       name: name.trim(),
       type,
       color,
-      eventLabel: type === 'other' && eventLabel.trim() ? eventLabel.trim() : undefined,
       description: description.trim() || undefined,
     }, user.id);
     if (accentEnabled) applyWorkspaceAccent(color);
@@ -1513,22 +2094,9 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
             <SelectContent>
               <SelectItem value="work"><div className="flex items-center gap-2"><Building className="w-4 h-4" />Work</div></SelectItem>
               <SelectItem value="personal"><div className="flex items-center gap-2"><Home className="w-4 h-4" />Personal</div></SelectItem>
-              <SelectItem value="hobby"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Hobby / Club</div></SelectItem>
-              <SelectItem value="other"><div className="flex items-center gap-2"><Users className="w-4 h-4" />Other</div></SelectItem>
             </SelectContent>
           </Select>
         </div>
-        {type === 'other' && (
-          <div>
-            <label className="text-sm font-medium mb-1.5 block">What do you call your gatherings?</label>
-            <Input
-              placeholder="e.g., Session, Practice, Rehearsal…"
-              value={eventLabel}
-              onChange={(e) => setEventLabel(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground/60 mt-1">Used instead of "Meeting" throughout the app</p>
-          </div>
-        )}
         <div>
           <label className="text-sm font-medium mb-2 block">
             Description
@@ -2178,11 +2746,14 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (v: string)
     <div className="flex flex-wrap gap-2">
       {colorOptions.map((color) => (
         <button
-          key={color}
-          className={`w-8 h-8 ${color} rounded-full border-2 transition-transform ${
-            value === color ? 'border-foreground scale-110' : 'border-transparent'
+          key={color.value}
+          title={color.label}
+          aria-label={color.label}
+          type="button"
+          className={`w-8 h-8 ${color.value} rounded-full border-2 transition-transform ${
+            value === color.value ? 'border-foreground scale-110' : 'border-transparent'
           }`}
-          onClick={() => onChange(color)}
+          onClick={() => onChange(color.value)}
         />
       ))}
     </div>
