@@ -62,12 +62,37 @@ Invokes a specific tool. Body shape:
 | `list_projects` | read | List projects in the workspace |
 | `get_briefing` | read | Snapshot of today's plate (meetings + due-today + overdue + brain dumps) |
 | `search` | read | Cross-entity keyword search |
+| `whoami` | read | Connected user, workspace, scopes, tier, and new-workspace hint |
+| `create_workspace` | admin | Create a new workspace (token stays scoped to the original workspace) |
+| `update_workspace` | admin | Rename / recolor / retune the current workspace |
+| `create_category` | write | Create a workspace category |
+| `create_template` | write | Create a reusable meeting template |
+| `set_home_layout` | admin | Save the workspace home widget order and visibility |
+| `bulk_create_tasks` | write | Create up to 50 tasks atomically |
 | `create_task` | write | Create a new task |
 | `update_task` | write | Update an existing task |
 | `complete_task` | write | Mark a task as completed |
 | `create_meeting` | write | Create a meeting |
 | `create_project` | write | Create a project |
 | `brain_dump` | write | Submit text → AI extracts tasks/notes for review |
+
+## Recommended onboarding flow
+
+For AI clients onboarding a new user:
+1. Call `whoami` first — check `is_new_workspace` to decide scaffolding aggressiveness
+2. Ask the user about their work/life: roles, recurring projects, common task types
+3. Call `update_workspace` to set name/color/event_label/brain_dump_default_due based on user input
+4. Call `create_category` for each top-level category the user mentioned
+5. Call `create_project` for each ongoing initiative
+6. Call `create_template` for any recurring meeting types they described
+7. Call `bulk_create_tasks` to seed the workspace with concrete first-week tasks
+8. Call `set_home_layout` to configure widgets for their workflow (e.g. tasks-heavy users get tasks-due-today first)
+
+## Tier limits
+
+Free post-trial users get no MCP access. Lower paid tiers get read-only MCP. Pro gets full access.
+
+For now, all beta users get `trial` tier with full access.
 
 ## Rate limits
 

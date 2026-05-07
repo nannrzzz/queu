@@ -2,6 +2,26 @@ import type { Request, Response } from 'express';
 import crypto from 'crypto';
 import { supabaseAdmin } from './supabase.ts';
 
+const FULL_ACCESS_USER_IDS = (process.env.MCP_FULL_ACCESS_USER_IDS ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+export function getUserTier(userId: string): 'pro' | 'trial' | 'free' {
+  if (FULL_ACCESS_USER_IDS.includes(userId)) return 'pro';
+  // Future: check Stripe subscription status
+  // For now: everyone else is 'trial' (since we want all beta users to taste the AI experience)
+  return 'trial';
+}
+
+export function tierAllowsWrite(tier: 'pro' | 'trial' | 'free'): boolean {
+  return tier === 'pro' || tier === 'trial';
+}
+
+export function tierAllowsAdmin(tier: 'pro' | 'trial' | 'free'): boolean {
+  return tier === 'pro' || tier === 'trial';
+}
+
 export interface JsonRpcRequest {
   jsonrpc: '2.0';
   id?: string | number | null;
@@ -31,6 +51,7 @@ export interface McpContext {
   workspaceId: string;
   tokenId: string;
   scope?: string;
+  tier: 'pro' | 'trial' | 'free';
 }
 
 export type McpToolHandler = (args: unknown, ctx: McpContext) => Promise<unknown>;
@@ -39,8 +60,9 @@ const tools = new Map<string, { def: McpToolDefinition; handler: McpToolHandler 
 const rateLimitWindow = new Map<string, number[]>();
 const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
-const READ_TOOLS = new Set(['list_tasks', 'list_meetings', 'list_projects', 'get_briefing', 'search']);
-const WRITE_TOOLS = new Set(['create_task', 'update_task', 'complete_task', 'create_meeting', 'create_project', 'brain_dump']);
+const READ_TOOLS = new Set(['list_tasks', 'list_meetings', 'list_projects', 'get_briefing', 'search', 'whoami']);
+const WRITE_TOOLS = new Set(['create_task', 'update_task', 'complete_task', 'create_meeting', 'create_project', 'brain_dump', 'create_category', 'create_template', 'bulk_create_tasks']);
+const ADMIN_TOOLS = new Set(['create_workspace', 'update_workspace', 'set_home_layout']);
 
 function checkRateLimit(tokenId: string): { allowed: boolean; retryAfter: number } {
   const now = Date.now();
@@ -83,6 +105,7 @@ interface TokenRow {
   workspace_id: string;
   revoked_at: string | null;
   scope?: string | null;
+  tier: 'pro' | 'trial' | 'free';
 }
 
 function safeCompareHash(storedHash: string, candidateRaw: string): boolean {
@@ -112,7 +135,7 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
       .from('personal_access_tokens')
       .update({ last_used_at: new Date().toISOString() })
       .eq('id', data.id);
-    return data as TokenRow;
+    return { ...data, tier: getUserTier(data.user_id) } as TokenRow;
   }
 
   if (atMatch) {
@@ -127,7 +150,7 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
     if (!data) return null;
     if (!safeCompareHash(String(data.token_hash), raw)) return null;
     if (new Date(data.expires_at) < new Date()) return null;
-    return { id: data.id, user_id: data.user_id, workspace_id: data.workspace_id, revoked_at: null, scope: data.scope } as any;
+    return { id: data.id, user_id: data.user_id, workspace_id: data.workspace_id, revoked_at: null, scope: data.scope, tier: getUserTier(data.user_id) } as TokenRow;
   }
 
   return null;
@@ -169,15 +192,44 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       const scopeSet = new Set((ctx.scope ?? '').split(/\s+/).filter(Boolean));
       const hasFullScope = ctx.scope === undefined;
       const hasAdmin = scopeSet.has('admin');
+      const requiredScope = READ_TOOLS.has(params.name)
+        ? 'read'
+        : WRITE_TOOLS.has(params.name)
+          ? 'write'
+          : ADMIN_TOOLS.has(params.name)
+            ? 'admin'
+            : null;
       const hasRequiredScope = hasFullScope
         ? true
-        : READ_TOOLS.has(params.name)
+        : requiredScope === 'read'
           ? hasAdmin || scopeSet.has('read')
-          : WRITE_TOOLS.has(params.name)
+          : requiredScope === 'write'
             ? hasAdmin || scopeSet.has('write')
-            : true;
+            : requiredScope === 'admin'
+              ? hasAdmin
+              : true;
       if (!hasRequiredScope) {
         return { jsonrpc: '2.0', id, error: { code: -32001, message: 'insufficient scope' } };
+      }
+      if (WRITE_TOOLS.has(params.name) && !tierAllowsWrite(ctx.tier)) {
+        return {
+          jsonrpc: '2.0',
+          id,
+          error: {
+            code: -32002,
+            message: "Your plan doesn't include MCP write access. Upgrade to Pro to enable AI-driven changes.",
+          },
+        };
+      }
+      if (ADMIN_TOOLS.has(params.name) && !tierAllowsAdmin(ctx.tier)) {
+        return {
+          jsonrpc: '2.0',
+          id,
+          error: {
+            code: -32002,
+            message: "Your plan doesn't include MCP write access. Upgrade to Pro to enable AI-driven changes.",
+          },
+        };
       }
       const limit = checkRateLimit(ctx.tokenId);
       if (!limit.allowed) {
@@ -259,6 +311,7 @@ export async function mcpHandler(req: Request, res: Response): Promise<void> {
     workspaceId: tokenRow.workspace_id,
     tokenId: tokenRow.id,
     scope: tokenRow.scope === undefined ? undefined : tokenRow.scope,
+    tier: tokenRow.tier,
   };
 
   const body = req.body;

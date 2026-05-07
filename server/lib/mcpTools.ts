@@ -1,5 +1,41 @@
 import { registerTool } from './mcp.ts';
 import { supabaseAdmin } from './supabase.ts';
+import { createClerkClient } from '@clerk/backend';
+import { DEFAULT_ORDER } from '../../src/lib/homeWidgets.ts';
+
+const ALLOWED_BG_COLORS = new Set([
+  'bg-sky-400',
+  'bg-blue-500',
+  'bg-blue-700',
+  'bg-violet-500',
+  'bg-purple-500',
+  'bg-indigo-500',
+  'bg-pink-500',
+  'bg-rose-500',
+  'bg-red-500',
+  'bg-orange-500',
+  'bg-amber-500',
+  'bg-yellow-400',
+  'bg-lime-500',
+  'bg-green-500',
+  'bg-emerald-500',
+  'bg-teal-500',
+  'bg-cyan-500',
+  'bg-slate-500',
+  'bg-gray-500',
+  'bg-zinc-700',
+]);
+
+function normalizeBgColor(color: unknown, fallback = 'bg-blue-500'): string {
+  return typeof color === 'string' && ALLOWED_BG_COLORS.has(color) ? color : fallback;
+}
+
+function validateTaskBatchInput(tasks: unknown): asserts tasks is Array<Record<string, unknown>> {
+  if (!Array.isArray(tasks)) throw new Error('tasks must be an array');
+  if (tasks.length < 1 || tasks.length > 50) throw new Error('tasks must contain between 1 and 50 items');
+}
+
+const ALLOWED_WIDGET_IDS = new Set(DEFAULT_ORDER);
 
 registerTool(
   {
@@ -273,6 +309,410 @@ registerTool(
     }
 
     return { query: q, total, ...combined };
+  }
+);
+
+registerTool(
+  {
+    name: 'whoami',
+    description: 'Get info about the connected user, current workspace, granted scopes, and tier. Use this FIRST in any conversation to understand context before acting. Includes is_new_workspace flag — when true, the workspace is empty and freshly created (within the last 30 minutes), making it a good candidate for AI-driven scaffolding.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  async (_args, ctx) => {
+    const { data: ws } = await supabaseAdmin
+      .from('workspaces')
+      .select('id, name, type, color, brain_dump_default_due, event_label, created_at')
+      .eq('id', ctx.workspaceId)
+      .single();
+
+    let isNew = false;
+    if (ws?.created_at) {
+      const ageMs = Date.now() - new Date(ws.created_at as string).getTime();
+      if (ageMs < 30 * 60 * 1000) {
+        const [tasksRes, projectsRes, notesRes] = await Promise.all([
+          supabaseAdmin.from('tasks').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId).limit(1),
+          supabaseAdmin.from('projects').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId).limit(1),
+          supabaseAdmin.from('notes').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId).limit(1),
+        ]);
+        isNew = (tasksRes.count ?? 0) === 0 && (projectsRes.count ?? 0) === 0 && (notesRes.count ?? 0) === 0;
+      }
+    }
+
+    return {
+      user_id: ctx.userId,
+      workspace: ws
+        ? {
+            id: ws.id,
+            name: ws.name,
+            type: ws.type,
+            color: ws.color,
+            event_label: ws.event_label,
+            brain_dump_default_due: ws.brain_dump_default_due,
+          }
+        : null,
+      scope: ctx.scope ? ctx.scope.split(/\s+/).filter(Boolean) : ['read', 'write', 'admin'],
+      tier: ctx.tier,
+      is_new_workspace: isNew,
+      limits: { rate_per_minute: 60 },
+      hint: isNew
+        ? 'This workspace is fresh and empty — great candidate for AI-driven scaffolding. Suggest asking the user about their workflow before creating tasks, projects, or categories.'
+        : 'This workspace has existing content — confirm with user before adding bulk content.',
+    };
+  }
+);
+
+registerTool(
+  {
+    name: 'create_workspace',
+    description: 'Creates a new workspace. Note: this token remains scoped to its original workspace; the user must generate a new token to access the newly created workspace via MCP.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Workspace name. Required.' },
+        type: { type: 'string', description: 'work | personal. Required.' },
+        color: { type: 'string', description: 'Optional Tailwind bg-* class. Defaults to bg-blue-500.' },
+        brain_dump_default_due: {
+          type: 'string',
+          description: 'none | today | tomorrow | this_week | next_week. Defaults to this_week.',
+        },
+      },
+      required: ['name', 'type'],
+    },
+  },
+  async (args, ctx) => {
+    const a = args as { name: string; type: 'work' | 'personal'; color?: string; brain_dump_default_due?: string };
+    const name = a.name?.trim();
+    if (!name) throw new Error('name is required');
+    if (name.length < 1 || name.length > 80) throw new Error('name must be between 1 and 80 characters');
+    if (a.type !== 'work' && a.type !== 'personal') throw new Error('type must be work or personal');
+
+    const brainDumpDefaultDue = a.brain_dump_default_due ?? 'this_week';
+    if (!['none', 'today', 'tomorrow', 'this_week', 'next_week'].includes(brainDumpDefaultDue)) {
+      throw new Error('brain_dump_default_due must be one of none, today, tomorrow, this_week, next_week');
+    }
+
+    let ownerName = ctx.userId;
+    let ownerEmail = `${ctx.userId}@users.local`;
+    const secretKey = process.env.CLERK_SECRET_KEY;
+    if (secretKey) {
+      try {
+        const clerk = createClerkClient({ secretKey });
+        const user = await clerk.users.getUser(ctx.userId);
+        ownerName = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || ownerName;
+        ownerEmail = user.emailAddresses[0]?.emailAddress ?? ownerEmail;
+      } catch {
+        // Fallback to placeholder values below.
+      }
+    }
+
+    const { data: workspace, error } = await supabaseAdmin
+      .from('workspaces')
+      .insert({
+        owner_id: ctx.userId,
+        name,
+        type: a.type,
+        color: normalizeBgColor(a.color),
+        brain_dump_default_due: brainDumpDefaultDue,
+        member_count: 1,
+      })
+      .select('id, owner_id, name, type, color, brain_dump_default_due, event_label, member_count, created_at')
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    const { error: memberErr } = await supabaseAdmin.from('workspace_members').insert({
+      workspace_id: workspace.id,
+      user_id: ctx.userId,
+      role: 'owner',
+      status: 'active',
+      name: ownerName,
+      email: ownerEmail,
+      avatar: '',
+    });
+    if (memberErr) throw new Error(memberErr.message);
+
+    return workspace;
+  }
+);
+
+registerTool(
+  {
+    name: 'update_workspace',
+    description: 'Update the current workspace. Validates ownership before applying changes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: '1-80 chars.' },
+        color: { type: 'string', description: 'Optional Tailwind bg-* class.' },
+        event_label: { type: 'string', description: '1-30 chars, e.g. Event, Match, Session.' },
+        brain_dump_default_due: {
+          type: 'string',
+          description: 'none | today | tomorrow | this_week | next_week.',
+        },
+      },
+    },
+  },
+  async (args, ctx) => {
+    const a = args as { name?: string; color?: string; event_label?: string; brain_dump_default_due?: string };
+    const updates: Record<string, unknown> = {};
+
+    if (a.name !== undefined) {
+      const name = a.name.trim();
+      if (!name) throw new Error('name cannot be empty');
+      if (name.length > 80) throw new Error('name must be between 1 and 80 characters');
+      updates.name = name;
+    }
+    if (a.color !== undefined) updates.color = normalizeBgColor(a.color);
+    if (a.event_label !== undefined) {
+      const eventLabel = a.event_label.trim();
+      if (eventLabel.length < 1 || eventLabel.length > 30) throw new Error('event_label must be between 1 and 30 characters');
+      updates.event_label = eventLabel;
+    }
+    if (a.brain_dump_default_due !== undefined) {
+      if (!['none', 'today', 'tomorrow', 'this_week', 'next_week'].includes(a.brain_dump_default_due)) {
+        throw new Error('brain_dump_default_due must be one of none, today, tomorrow, this_week, next_week');
+      }
+      updates.brain_dump_default_due = a.brain_dump_default_due;
+    }
+
+    if (Object.keys(updates).length === 0) throw new Error('No fields provided to update');
+
+    const { data: workspace, error: workspaceErr } = await supabaseAdmin
+      .from('workspaces')
+      .select('id, owner_id, name, type, color, brain_dump_default_due, event_label, member_count, created_at')
+      .eq('id', ctx.workspaceId)
+      .single();
+    if (workspaceErr) throw new Error(workspaceErr.message);
+    if (!workspace) throw new Error('Workspace not found');
+    if (workspace.owner_id !== ctx.userId) throw new Error('Only the workspace owner can update workspace settings');
+
+    const { data: updated, error } = await supabaseAdmin
+      .from('workspaces')
+      .update(updates)
+      .eq('id', ctx.workspaceId)
+      .select('id, owner_id, name, type, color, brain_dump_default_due, event_label, member_count, created_at')
+      .single();
+
+    if (error) throw new Error(error.message);
+    if (!updated) throw new Error('Workspace not found');
+    return updated;
+  }
+);
+
+registerTool(
+  {
+    name: 'create_category',
+    description: 'Create a category in the current workspace. Categories are workspace-scoped and must have unique names within the workspace.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Category name. Required. 1-40 chars.' },
+        color: { type: 'string', description: 'Optional Tailwind bg-* class. Defaults to bg-blue-500.' },
+      },
+      required: ['name'],
+    },
+  },
+  async (args, ctx) => {
+    const a = args as { name: string; color?: string };
+    const name = a.name?.trim();
+    if (!name) throw new Error('name is required');
+    if (name.length > 40) throw new Error('name must be between 1 and 40 characters');
+
+    const { data: existing, error: existingErr } = await supabaseAdmin
+      .from('categories')
+      .select('id, name')
+      .eq('workspace_id', ctx.workspaceId);
+    if (existingErr) throw new Error(existingErr.message);
+    const duplicate = (existing ?? []).some((row) => String(row.name).trim().toLowerCase() === name.toLowerCase());
+    if (duplicate) throw new Error(`Category already exists: ${name}`);
+
+    const { data, error } = await supabaseAdmin
+      .from('categories')
+      .insert({
+        user_id: ctx.userId,
+        workspace_id: ctx.workspaceId,
+        name,
+        color: normalizeBgColor(a.color),
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return data;
+  }
+);
+
+registerTool(
+  {
+    name: 'create_template',
+    description: 'Create a reusable meeting template for the current user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Template name. Required. 1-60 chars.' },
+        icon: { type: 'string', description: 'Optional emoji icon. Defaults to 📋.' },
+        description: { type: 'string', description: 'Optional description, up to 200 chars.' },
+        default_duration: { type: 'integer', description: 'Default duration in minutes, 5-480. Defaults to 60.' },
+        questions: {
+          type: 'array',
+          description: 'Optional array of up to 10 questions, each 1-200 chars.',
+          items: { type: 'string' },
+        },
+      },
+      required: ['name'],
+    },
+  },
+  async (args, ctx) => {
+    const a = args as { name: string; icon?: string; description?: string; default_duration?: number; questions?: string[] };
+    const name = a.name?.trim();
+    if (!name) throw new Error('name is required');
+    if (name.length > 60) throw new Error('name must be between 1 and 60 characters');
+
+    const icon = (a.icon ?? '📋').trim();
+    if (icon.length < 1 || icon.length > 4) throw new Error('icon must be 1-4 characters');
+
+    const description = a.description?.trim() ?? '';
+    if (description.length > 200) throw new Error('description must be 200 characters or fewer');
+
+    const defaultDuration = a.default_duration ?? 60;
+    if (!Number.isInteger(defaultDuration) || defaultDuration < 5 || defaultDuration > 480) {
+      throw new Error('default_duration must be between 5 and 480');
+    }
+
+    const questionsInput = a.questions ?? [];
+    if (!Array.isArray(questionsInput)) throw new Error('questions must be an array');
+    if (questionsInput.length > 10) throw new Error('questions must contain 10 items or fewer');
+    const questions = questionsInput.map((q) => {
+      const text = String(q).trim();
+      if (text.length < 1 || text.length > 200) throw new Error('each question must be between 1 and 200 characters');
+      return text;
+    });
+
+    const { data, error } = await supabaseAdmin
+      .from('user_templates')
+      .insert({
+        user_id: ctx.userId,
+        name,
+        icon,
+        description,
+        default_duration: defaultDuration,
+        questions,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return data;
+  }
+);
+
+registerTool(
+  {
+    name: 'set_home_layout',
+    description: 'Update the workspace home widget order and visibility. Validates ownership before saving.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        layout: {
+          type: 'array',
+          description: 'Array of { id, enabled } entries in display order.',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              enabled: { type: 'boolean' },
+            },
+            required: ['id', 'enabled'],
+          },
+        },
+      },
+      required: ['layout'],
+    },
+  },
+  async (args, ctx) => {
+    const a = args as { layout: Array<{ id?: string; enabled?: boolean }> };
+    if (!Array.isArray(a.layout) || a.layout.length === 0) throw new Error('layout is required');
+
+    const seen = new Set<string>();
+    const layout = a.layout.map((item) => {
+      const id = String(item.id ?? '').trim();
+      if (!id) throw new Error('each layout item requires an id');
+      if (!ALLOWED_WIDGET_IDS.has(id)) throw new Error(`Unknown widget id: ${id}`);
+      if (seen.has(id)) throw new Error(`Duplicate widget id: ${id}`);
+      seen.add(id);
+      return { id, enabled: Boolean(item.enabled) };
+    });
+
+    const { data: workspace, error: workspaceErr } = await supabaseAdmin
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', ctx.workspaceId)
+      .single();
+    if (workspaceErr) throw new Error(workspaceErr.message);
+    if (!workspace) throw new Error('Workspace not found');
+    if (workspace.owner_id !== ctx.userId) throw new Error('Only the workspace owner can update home layout');
+
+    const { error } = await supabaseAdmin
+      .from('workspaces')
+      .update({ home_widget_layout: layout })
+      .eq('id', ctx.workspaceId);
+    if (error) throw new Error(error.message);
+
+    return { workspace_id: ctx.workspaceId, layout, message: 'Home layout updated' };
+  }
+);
+
+registerTool(
+  {
+    name: 'bulk_create_tasks',
+    description: 'Create up to 50 tasks in one atomic insert. Use this when scaffolding a workspace or seeding a backlog.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tasks: {
+          type: 'array',
+          description: 'Array of task objects with the same fields as create_task.',
+          items: { type: 'object' },
+        },
+      },
+      required: ['tasks'],
+    },
+  },
+  async (args, ctx) => {
+    const a = args as { tasks: Array<Record<string, unknown>> };
+    validateTaskBatchInput(a.tasks);
+
+    const rows = a.tasks.map((task, index) => {
+      const title = String(task.title ?? '').trim();
+      if (!title) throw new Error(`tasks[${index}].title is required`);
+
+      const allowedPriorities = new Set(['low', 'medium', 'high']);
+      const allowedStatuses = new Set(['not-started', 'in-progress', 'completed', 'backlog']);
+      const priority = typeof task.priority === 'string' && allowedPriorities.has(task.priority) ? task.priority : 'medium';
+      const status = typeof task.status === 'string' && allowedStatuses.has(task.status) ? task.status : 'not-started';
+
+      return {
+        user_id: ctx.userId,
+        workspace_id: ctx.workspaceId,
+        title,
+        description: typeof task.description === 'string' ? task.description.trim() || null : null,
+        priority,
+        status,
+        due_date: typeof task.due_date === 'string' && task.due_date.trim() ? task.due_date.trim() : null,
+        project_id: typeof task.project_id === 'string' && task.project_id.trim() ? task.project_id.trim() : null,
+        category: typeof task.category === 'string' && task.category.trim() ? task.category.trim() : null,
+        assigned_by_name: 'MCP',
+        assigned_by_avatar: '',
+      };
+    });
+
+    const { data, error } = await supabaseAdmin
+      .from('tasks')
+      .insert(rows)
+      .select('id, title, description, priority, status, due_date, project_id, category, created_at');
+
+    if (error) throw new Error(error.message);
+    return { count: data?.length ?? 0, tasks: data ?? [] };
   }
 );
 
