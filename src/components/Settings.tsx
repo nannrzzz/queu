@@ -357,9 +357,14 @@ function ApiTab() {
                 </p>
               </div>
 
-              <p className="text-xs text-muted-foreground pt-1">
-                <strong>Endpoint:</strong> <code className="text-[11px] bg-muted px-1.5 py-0.5 rounded">{typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp</code>
-              </p>
+              <div className="text-xs text-muted-foreground pt-1 space-y-1">
+                <p>
+                  <strong>Server URL:</strong> <code className="text-[11px] bg-muted px-1.5 py-0.5 rounded">{typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp</code>
+                </p>
+                <p className="text-[11px]">
+                  Two ways to connect: (1) create a token below and paste it into your client's config, or (2) use the "Add Custom Connector" flow in Claude — Queu will handle authorization securely (no token needed).
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -459,7 +464,7 @@ function ApiTab() {
       </Dialog>
 
       <Dialog open={!!justCreatedRaw} onOpenChange={(o) => { if (!o) setJustCreatedRaw(null); }}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-violet-500" />
@@ -474,7 +479,25 @@ function ApiTab() {
               </p>
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block uppercase tracking-wide">Token</label>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block uppercase tracking-wide">
+                Server URL
+              </label>
+              <div className="flex gap-2">
+                <code className="flex-1 px-3 py-2 bg-muted rounded-lg text-xs font-mono break-all">
+                  {typeof window !== 'undefined' ? `${window.location.origin}/api/mcp` : '/api/mcp'}
+                </code>
+                <Button
+                  variant="outline"
+                  onClick={() => typeof window !== 'undefined' && handleCopy(`${window.location.origin}/api/mcp`)}
+                >
+                  Copy
+                </Button>
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block uppercase tracking-wide">
+                Authorization Token
+              </label>
               <div className="flex gap-2">
                 <code className="flex-1 px-3 py-2 bg-muted rounded-lg text-xs font-mono break-all">{justCreatedRaw}</code>
                 <Button
@@ -484,22 +507,87 @@ function ApiTab() {
                   Copy
                 </Button>
               </div>
+              <p className="text-[11px] text-muted-foreground mt-1.5">
+                When a client asks for an "Authorization" header, paste: <code className="text-[10px] bg-muted px-1 py-0.5 rounded">Bearer {justCreatedRaw?.slice(0, 14) ?? 'queu_pat_...'}…</code>
+              </p>
             </div>
-            <details className="text-xs text-muted-foreground">
-              <summary className="cursor-pointer hover:text-foreground transition-colors">How to use this token</summary>
-              <div className="mt-2 space-y-2 pl-3">
-                <p>Add this to your AI assistant's MCP config:</p>
-                <pre className="bg-muted p-2 rounded text-[11px] overflow-x-auto">
-{`{
-  "url": "${typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp",
-  "headers": {
-    "Authorization": "Bearer ${justCreatedRaw}"
+            <div className="border-t border-border pt-3 space-y-3">
+              <p className="text-xs font-medium text-foreground">Quick setup guides</p>
+
+              <details className="group" open>
+                <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5">
+                  <ChevronDown className="w-3 h-3 transition-transform group-open:rotate-180" />
+                  Claude Desktop (config file)
+                </summary>
+                <div className="mt-2 pl-4 space-y-2 text-[11px] text-muted-foreground">
+                  <p>1. Open <code className="bg-muted px-1 py-0.5 rounded">claude_desktop_config.json</code></p>
+                  <p>2. Add this entry under <code className="bg-muted px-1 py-0.5 rounded">mcpServers</code>:</p>
+                  <div className="flex gap-2">
+                    <pre className="flex-1 bg-muted p-2 rounded text-[10px] overflow-x-auto leading-relaxed">{`{
+  "queu": {
+    "command": "npx",
+    "args": [
+      "-y", "mcp-remote",
+      "${typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp",
+      "--header",
+      "Authorization:Bearer ${justCreatedRaw}"
+    ]
   }
-}`}
-                </pre>
-                <p>Example for Claude Desktop, OpenClaw, Cursor, or any MCP-compatible client.</p>
-              </div>
-            </details>
+}`}</pre>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="self-start"
+                      onClick={() => {
+                        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+                        const config = `{
+  "queu": {
+    "command": "npx",
+    "args": [
+      "-y", "mcp-remote",
+      "${origin}/api/mcp",
+      "--header",
+      "Authorization:Bearer ${justCreatedRaw}"
+    ]
+  }
+}`;
+                        handleCopy(config);
+                      }}
+                    >
+                      Copy
+                    </Button>
+                  </div>
+                  <p>3. Restart Claude Desktop. You'll see Queu's tools appear.</p>
+                </div>
+              </details>
+
+              <details className="group">
+                <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5">
+                  <ChevronDown className="w-3 h-3 transition-transform group-open:rotate-180" />
+                  Claude.ai or Claude Desktop (Custom Connector — no token needed)
+                </summary>
+                <div className="mt-2 pl-4 space-y-1 text-[11px] text-muted-foreground">
+                  <p>If your client supports the "Add Custom Connector" flow, you don't need this token at all — it'll guide you through Queu's secure OAuth login instead.</p>
+                  <p>1. In Claude, click <strong>Add Custom Connector</strong></p>
+                  <p>2. For the URL, paste: <code className="bg-muted px-1 py-0.5 rounded">{typeof window !== 'undefined' ? `${window.location.origin}/api/mcp` : '/api/mcp'}</code></p>
+                  <p>3. Click <strong>Add</strong>. You'll be redirected to Queu, asked to choose a workspace + scopes, then bounced back to Claude.</p>
+                  <p className="italic">No token, no config file. Recommended for non-technical users.</p>
+                </div>
+              </details>
+
+              <details className="group">
+                <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5">
+                  <ChevronDown className="w-3 h-3 transition-transform group-open:rotate-180" />
+                  Cursor / Zed / Continue / generic MCP client
+                </summary>
+                <div className="mt-2 pl-4 space-y-1 text-[11px] text-muted-foreground">
+                  <p>Most clients ask for a <strong>Server URL</strong> and an <strong>Authorization Header</strong> separately. Use:</p>
+                  <p>URL: <code className="bg-muted px-1 py-0.5 rounded">{typeof window !== 'undefined' ? `${window.location.origin}/api/mcp` : '/api/mcp'}</code></p>
+                  <p>Header name: <code className="bg-muted px-1 py-0.5 rounded">Authorization</code></p>
+                  <p>Header value: <code className="bg-muted px-1 py-0.5 rounded text-[9px] break-all">Bearer {justCreatedRaw}</code></p>
+                </div>
+              </details>
+            </div>
             <div className="flex justify-end pt-2">
               <Button onClick={() => setJustCreatedRaw(null)}>Done</Button>
             </div>

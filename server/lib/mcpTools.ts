@@ -465,8 +465,13 @@ registerTool(
     if (a.color !== undefined) updates.color = normalizeBgColor(a.color);
     if (a.event_label !== undefined) {
       const eventLabel = a.event_label.trim();
-      if (eventLabel.length < 1 || eventLabel.length > 30) throw new Error('event_label must be between 1 and 30 characters');
-      updates.event_label = eventLabel;
+      if (eventLabel === '') {
+        // Empty string means "clear" — set to null to fall back to workspace-type default.
+        updates.event_label = null;
+      } else {
+        if (eventLabel.length > 30) throw new Error('event_label must be between 1 and 30 characters');
+        updates.event_label = eventLabel;
+      }
     }
     if (a.brain_dump_default_due !== undefined) {
       if (!['none', 'today', 'tomorrow', 'this_week', 'next_week'].includes(a.brain_dump_default_due)) {
@@ -529,7 +534,6 @@ registerTool(
     const { data, error } = await supabaseAdmin
       .from('categories')
       .insert({
-        user_id: ctx.userId,
         workspace_id: ctx.workspaceId,
         name,
         color: normalizeBgColor(a.color),
