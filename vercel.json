@@ -7,6 +7,14 @@
       "destination": "https://queu-production.up.railway.app/api/:path*"
     },
     {
+      "source": "/oauth/:path*",
+      "destination": "https://queu-production.up.railway.app/oauth/:path*"
+    },
+    {
+      "source": "/.well-known/:path*",
+      "destination": "https://queu-production.up.railway.app/.well-known/:path*"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

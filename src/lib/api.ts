@@ -15,6 +15,22 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function fetchAuthJson<T>(path: string, authToken: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${authToken}`);
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+  });
+
+  const data = await res.json().catch(() => ({ error: 'Unknown error' }));
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error ?? `API error ${res.status}`);
+  }
+
+  return data as T;
+}
+
 // ─── AI endpoints ────────────────────────────────────────────────────────────
 
 export interface ChatContext {
@@ -298,8 +314,8 @@ export const brainDump = {
 };
 
 export const tokens = {
-  list: (userId: string) =>
-    fetch(`/api/tokens?userId=${encodeURIComponent(userId)}`).then((r) => r.json()) as Promise<{
+  list: (authToken: string) =>
+    fetchAuthJson<{ 
       tokens: Array<{
         id: string;
         name: string;
@@ -309,10 +325,10 @@ export const tokens = {
         created_at: string;
         revoked_at: string | null;
       }>;
-    }>,
+    }>('/tokens', authToken),
 
-  audit: (userId: string, limit?: number) =>
-    fetch(`/api/tokens/audit?userId=${encodeURIComponent(userId)}${limit ? `&limit=${limit}` : ''}`).then((r) => r.json()) as Promise<{
+  audit: (authToken: string, limit?: number) =>
+    fetchAuthJson<{ 
       entries: Array<{
         id: string;
         token_id: string | null;
@@ -322,34 +338,34 @@ export const tokens = {
         duration_ms: number | null;
         created_at: string;
       }>;
-    }>,
+    }>(`/tokens/audit${limit ? `?limit=${limit}` : ''}`, authToken),
 
-  stats: (userId: string) =>
-    fetch(`/api/tokens/audit/stats?userId=${encodeURIComponent(userId)}`).then((r) => r.json()) as Promise<{
+  stats: (authToken: string) =>
+    fetchAuthJson<{ 
       total: number;
       success: number;
       errors: number;
       rateLimited: number;
       byTool: Record<string, number>;
       windowDays: number;
-    }>,
+    }>('/tokens/audit/stats', authToken),
 
-  create: (params: { userId: string; workspaceId: string; name: string }) =>
-    fetch('/api/tokens', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    }).then((r) => r.json()) as Promise<{
+  create: (params: { authToken: string; workspaceId: string; name: string }) =>
+    fetchAuthJson<{ 
       token: { id: string; name: string; workspace_id: string; token_prefix: string; created_at: string };
       raw: string;
-    }>,
-
-  revoke: (tokenId: string, userId: string) =>
-    fetch(`/api/tokens/${tokenId}/revoke`, {
+    }>('/tokens', params.authToken, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId }),
-    }).then((r) => r.json()),
+      body: JSON.stringify({ workspaceId: params.workspaceId, name: params.name }),
+    }),
+
+  revoke: (tokenId: string, authToken: string) =>
+    fetchAuthJson(`/tokens/${tokenId}/revoke`, authToken, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }),
 };
 
 // ─── AI Debrief ───────────────────────────────────────────────────────────────

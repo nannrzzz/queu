@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useAuth } from '@clerk/clerk-react';
 import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, HelpCircle, Sparkles, ChevronUp, ChevronDown, KeyRound } from 'lucide-react';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
 import { ColorWheelPicker } from './ui/color-wheel-picker';
@@ -232,6 +233,7 @@ function HomeLayoutEditor({ workspaceId }: { workspaceId: string }) {
 }
 
 function ApiTab() {
+  const { getToken } = useAuth();
   const { user } = useUserStore();
   const { workspaces } = useWorkspaceStore();
   const [tokenList, setTokenList] = useState<Array<{
@@ -246,6 +248,12 @@ function ApiTab() {
   const [justCreatedRaw, setJustCreatedRaw] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
 
+  const loadClerkToken = async () => {
+    const token = await getToken();
+    if (!token) throw new Error('Could not get auth token');
+    return token;
+  };
+
   const loadTokens = async () => {
     if (!user.id) {
       setTokenList([]);
@@ -254,7 +262,8 @@ function ApiTab() {
     }
     setLoading(true);
     try {
-      const { tokens: list } = await tokens.list(user.id);
+      const clerkToken = await loadClerkToken();
+      const { tokens: list } = await tokens.list(clerkToken);
       setTokenList(list ?? []);
     } catch (err) {
       console.error('[ApiTab] loadTokens', err);
@@ -269,7 +278,8 @@ function ApiTab() {
     if (!newName.trim() || !newWorkspaceId || !user.id) return;
     setCreating(true);
     try {
-      const result = await tokens.create({ userId: user.id, workspaceId: newWorkspaceId, name: newName.trim() });
+      const clerkToken = await loadClerkToken();
+      const result = await tokens.create({ authToken: clerkToken, workspaceId: newWorkspaceId, name: newName.trim() });
       setJustCreatedRaw(result.raw);
       setNewName('');
       setNewWorkspaceId('');
@@ -285,7 +295,8 @@ function ApiTab() {
   const handleRevoke = async (id: string) => {
     if (!user.id) return;
     try {
-      await tokens.revoke(id, user.id);
+      const clerkToken = await loadClerkToken();
+      await tokens.revoke(id, clerkToken);
       toast.success('Token revoked');
       setConfirmRevoke(null);
       await loadTokens();
@@ -520,15 +531,35 @@ function ApiTab() {
 }
 
 function UsageStatsPanel({ userId }: { userId: string }) {
+  const { getToken } = useAuth();
   const [stats, setStats] = useState<{ total: number; success: number; errors: number; rateLimited: number; byTool: Record<string, number>; windowDays: number } | null>(null);
   const [entries, setEntries] = useState<Array<{ id: string; tool_name: string; result_status: string; error_message: string | null; duration_ms: number | null; created_at: string }>>([]);
   const [showLog, setShowLog] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
-    void tokens.stats(userId).then(setStats).catch(() => {});
-    void tokens.audit(userId, 25).then((r) => setEntries(r.entries ?? [])).catch(() => {});
-  }, [userId]);
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const clerkToken = await getToken();
+        if (!clerkToken || cancelled) return;
+
+        const [statsResult, auditResult] = await Promise.all([
+          tokens.stats(clerkToken),
+          tokens.audit(clerkToken, 25),
+        ]);
+
+        if (cancelled) return;
+        setStats(statsResult);
+        setEntries(auditResult.entries ?? []);
+      } catch {
+        // keep panel quiet if auth/token fetch fails
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [userId, getToken]);
 
   if (!stats) return null;
 

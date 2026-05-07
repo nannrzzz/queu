@@ -22,6 +22,7 @@ import { mcpHandler } from './lib/mcp.ts';
 import './lib/mcpTools.ts';
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = Number(process.env.PORT ?? 3001);
 
 const allowedOrigins = [
@@ -50,12 +51,7 @@ app.use('/', oauthRouter);
 app.post('/api/mcp', mcpHandler);
 
 app.get('/api/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    ts: new Date().toISOString(),
-    hasOpenAIKey: !!process.env.OPENAI_API_KEY,
-    cwd: process.cwd(),
-  });
+  res.json({ status: 'ok' });
 });
 
 app.listen(PORT, () => {

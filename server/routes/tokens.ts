@@ -1,13 +1,47 @@
 import { Router, type Request, type Response } from 'express';
+import { verifyToken } from '@clerk/backend';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import { generateRawToken } from '../lib/mcp.ts';
 
 export const tokensRouter = Router();
 
+async function verifyClerkUser(authHeader: string | undefined): Promise<string | null> {
+  if (!authHeader?.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7);
+  try {
+    const verified = await verifyToken(token, { secretKey: process.env.CLERK_SECRET_KEY });
+    return verified.sub ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function userCanAccessWorkspace(userId: string, workspaceId: string): Promise<boolean> {
+  const { data: owned, error: ownedError } = await supabaseAdmin
+    .from('workspaces')
+    .select('id')
+    .eq('id', workspaceId)
+    .eq('owner_id', userId)
+    .maybeSingle();
+  if (ownedError) throw ownedError;
+  if (owned) return true;
+
+  const { data: member, error: memberError } = await supabaseAdmin
+    .from('workspace_members')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .maybeSingle();
+  if (memberError) throw memberError;
+
+  return !!member;
+}
+
 tokensRouter.get('/', async (req: Request, res: Response) => {
-  const userId = req.query.userId as string;
+  const userId = await verifyClerkUser(req.headers['authorization']);
   if (!userId) {
-    res.status(400).json({ error: 'userId required' });
+    res.status(401).json({ error: 'unauthorized' });
     return;
   }
 
@@ -27,12 +61,13 @@ tokensRouter.get('/', async (req: Request, res: Response) => {
 });
 
 tokensRouter.get('/audit', async (req: Request, res: Response) => {
-  const userId = req.query.userId as string;
-  const limit = Math.min(parseInt((req.query.limit as string) ?? '50', 10) || 50, 200);
+  const userId = await verifyClerkUser(req.headers['authorization']);
   if (!userId) {
-    res.status(400).json({ error: 'userId required' });
+    res.status(401).json({ error: 'unauthorized' });
     return;
   }
+
+  const limit = Math.min(parseInt((req.query.limit as string) ?? '50', 10) || 50, 200);
 
   const { data, error } = await supabaseAdmin
     .from('mcp_audit_log')
@@ -50,9 +85,9 @@ tokensRouter.get('/audit', async (req: Request, res: Response) => {
 });
 
 tokensRouter.get('/audit/stats', async (req: Request, res: Response) => {
-  const userId = req.query.userId as string;
+  const userId = await verifyClerkUser(req.headers['authorization']);
   if (!userId) {
-    res.status(400).json({ error: 'userId required' });
+    res.status(401).json({ error: 'unauthorized' });
     return;
   }
 
@@ -81,9 +116,28 @@ tokensRouter.get('/audit/stats', async (req: Request, res: Response) => {
 });
 
 tokensRouter.post('/', async (req: Request, res: Response) => {
-  const { userId, workspaceId, name } = req.body as { userId: string; workspaceId: string; name: string };
-  if (!userId || !workspaceId || !name?.trim()) {
-    res.status(400).json({ error: 'userId, workspaceId, name required' });
+  const userId = await verifyClerkUser(req.headers['authorization']);
+  if (!userId) {
+    res.status(401).json({ error: 'unauthorized' });
+    return;
+  }
+
+  const { workspaceId, name } = req.body as { workspaceId: string; name: string };
+  if (!workspaceId || !name?.trim()) {
+    res.status(400).json({ error: 'workspaceId, name required' });
+    return;
+  }
+
+  let canAccess = false;
+  try {
+    canAccess = await userCanAccessWorkspace(userId, workspaceId);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to verify workspace access' });
+    return;
+  }
+
+  if (!canAccess) {
+    res.status(403).json({ error: 'forbidden' });
     return;
   }
 
@@ -103,12 +157,13 @@ tokensRouter.post('/', async (req: Request, res: Response) => {
 });
 
 tokensRouter.post('/:id/revoke', async (req: Request, res: Response) => {
-  const id = req.params.id;
-  const userId = req.body.userId as string;
+  const userId = await verifyClerkUser(req.headers['authorization']);
   if (!userId) {
-    res.status(400).json({ error: 'userId required' });
+    res.status(401).json({ error: 'unauthorized' });
     return;
   }
+
+  const id = req.params.id;
 
   const { error } = await supabaseAdmin
     .from('personal_access_tokens')
