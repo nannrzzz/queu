@@ -69,6 +69,8 @@ Queu uses the following third-party services to operate:
 | **Vercel** | Web app hosting | Web traffic logs |
 | **Railway** | Backend API hosting | API request logs |
 
+When you connect a third-party AI assistant or MCP client (e.g. Claude Desktop, ChatGPT Connectors) to your Queu account, that application receives the data it requests through the API tools you grant it access to. That data leaves Queu's systems and is subject to the third party's privacy policies.
+
 Each third party has its own privacy policy. We encourage you to review them.
 
 ---

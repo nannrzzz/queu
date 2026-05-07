@@ -17,6 +17,7 @@ import { betaInviteRouter } from './routes/betaInvite.ts';
 import { taskRulesRouter } from './routes/taskRules.ts';
 import { tasksRouter } from './routes/tasks.ts';
 import { tokensRouter } from './routes/tokens.ts';
+import { oauthRouter } from './routes/oauth.ts';
 import { mcpHandler } from './lib/mcp.ts';
 import './lib/mcpTools.ts';
 
@@ -32,6 +33,7 @@ const allowedOrigins = [
 
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
 
 app.use('/api/ai', aiRouter);
 app.use('/api/calendar', calendarRouter);
@@ -44,6 +46,7 @@ app.use('/api/beta-invite', betaInviteRouter);
 app.use('/api/task-rules', taskRulesRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/tokens', tokensRouter);
+app.use('/', oauthRouter);
 app.post('/api/mcp', mcpHandler);
 
 app.get('/api/health', (_req, res) => {

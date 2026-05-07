@@ -30,6 +30,7 @@ export interface McpContext {
   userId: string;
   workspaceId: string;
   tokenId: string;
+  scope?: string;
 }
 
 export type McpToolHandler = (args: unknown, ctx: McpContext) => Promise<unknown>;
@@ -38,6 +39,8 @@ const tools = new Map<string, { def: McpToolDefinition; handler: McpToolHandler 
 const rateLimitWindow = new Map<string, number[]>();
 const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
+const READ_TOOLS = new Set(['list_tasks', 'list_meetings', 'list_projects', 'get_briefing', 'search']);
+const WRITE_TOOLS = new Set(['create_task', 'update_task', 'complete_task', 'create_meeting', 'create_project', 'brain_dump']);
 
 function checkRateLimit(tokenId: string): { allowed: boolean; retryAfter: number } {
   const now = Date.now();
@@ -79,26 +82,55 @@ interface TokenRow {
   user_id: string;
   workspace_id: string;
   revoked_at: string | null;
+  scope?: string | null;
+}
+
+function safeCompareHash(storedHash: string, candidateRaw: string): boolean {
+  const candidateHash = hashToken(candidateRaw);
+  const a = Buffer.from(storedHash);
+  const b = Buffer.from(candidateHash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 async function validateToken(authHeader: string | undefined): Promise<TokenRow | null> {
   if (!authHeader) return null;
-  const match = authHeader.match(/^Bearer\s+(queu_pat_[a-f0-9]+)$/);
-  if (!match) return null;
-  const raw = match[1];
-  const hash = hashToken(raw);
-  const { data, error } = await supabaseAdmin
-    .from('personal_access_tokens')
-    .select('id, user_id, workspace_id, revoked_at')
-    .eq('token_hash', hash)
-    .is('revoked_at', null)
-    .maybeSingle();
-  if (error || !data) return null;
-  void supabaseAdmin
-    .from('personal_access_tokens')
-    .update({ last_used_at: new Date().toISOString() })
-    .eq('id', data.id);
-  return data as TokenRow;
+  const patMatch = authHeader.match(/^Bearer\s+(queu_pat_[a-f0-9]+)$/);
+  const atMatch = authHeader.match(/^Bearer\s+(queu_at_[a-f0-9]+)$/);
+
+  if (patMatch) {
+    const raw = patMatch[1];
+    const hash = hashToken(raw);
+    const { data, error } = await supabaseAdmin
+      .from('personal_access_tokens')
+      .select('id, user_id, workspace_id, revoked_at, token_hash')
+      .eq('token_hash', hash)
+      .is('revoked_at', null)
+      .maybeSingle();
+    if (error || !data) return null;
+    if (!safeCompareHash(String(data.token_hash), raw)) return null;
+    void supabaseAdmin
+      .from('personal_access_tokens')
+      .update({ last_used_at: new Date().toISOString() })
+      .eq('id', data.id);
+    return data as TokenRow;
+  }
+
+  if (atMatch) {
+    const raw = atMatch[1];
+    const hash = hashToken(raw);
+    const { data } = await supabaseAdmin
+      .from('oauth_access_tokens')
+      .select('id, user_id, workspace_id, revoked_at, expires_at, scope, token_hash')
+      .eq('token_hash', hash)
+      .is('revoked_at', null)
+      .maybeSingle();
+    if (!data) return null;
+    if (!safeCompareHash(String(data.token_hash), raw)) return null;
+    if (new Date(data.expires_at) < new Date()) return null;
+    return { id: data.id, user_id: data.user_id, workspace_id: data.workspace_id, revoked_at: null, scope: data.scope } as any;
+  }
+
+  return null;
 }
 
 async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcResponse> {
@@ -133,6 +165,19 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       const tool = tools.get(params.name);
       if (!tool) {
         return { jsonrpc: '2.0', id, error: { code: -32601, message: `unknown tool: ${params.name}` } };
+      }
+      const scopeSet = new Set((ctx.scope ?? '').split(/\s+/).filter(Boolean));
+      const hasFullScope = ctx.scope === undefined;
+      const hasAdmin = scopeSet.has('admin');
+      const hasRequiredScope = hasFullScope
+        ? true
+        : READ_TOOLS.has(params.name)
+          ? hasAdmin || scopeSet.has('read')
+          : WRITE_TOOLS.has(params.name)
+            ? hasAdmin || scopeSet.has('write')
+            : true;
+      if (!hasRequiredScope) {
+        return { jsonrpc: '2.0', id, error: { code: -32001, message: 'insufficient scope' } };
       }
       const limit = checkRateLimit(ctx.tokenId);
       if (!limit.allowed) {
@@ -213,6 +258,7 @@ export async function mcpHandler(req: Request, res: Response): Promise<void> {
     userId: tokenRow.user_id,
     workspaceId: tokenRow.workspace_id,
     tokenId: tokenRow.id,
+    scope: tokenRow.scope === undefined ? undefined : tokenRow.scope,
   };
 
   const body = req.body;

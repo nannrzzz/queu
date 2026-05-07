@@ -4,6 +4,21 @@ Queu exposes a Model Context Protocol (MCP) server at `POST /api/mcp` that lets 
 
 ## Authentication
 
+### OAuth 2.1 (recommended for end-user apps)
+
+Use MCP OAuth for interactive clients like Claude Desktop and ChatGPT Connectors.
+
+1. Discover the server metadata at `GET /.well-known/oauth-authorization-server`
+2. Register a client with `POST /oauth/register`
+3. Send users through `GET /oauth/authorize` with PKCE (`code_challenge_method=S256` required)
+4. Exchange the authorization code at `POST /oauth/token`
+5. Refresh tokens with the `refresh_token` grant
+6. Revoke tokens with `POST /oauth/revoke`
+
+OAuth access tokens are workspace-scoped and short-lived.
+
+### Personal Access Tokens (recommended for scripts/CLI)
+
 Every request requires a Bearer token in the `Authorization` header:
 
 ```text

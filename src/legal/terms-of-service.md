@@ -118,7 +118,17 @@ These Terms are governed by the laws of the State of Illinois, United States, wi
 
 ---
 
-## 14. Contact
+## 14. Third-Party AI and MCP Access
+
+1. **Token responsibility:** You are responsible for tokens you generate and applications you authorize to access your Queu account. We are not liable for actions taken by third-party applications, AI assistants, or MCP clients using your authorized credentials. Revoke compromised tokens immediately at Settings → API.
+
+2. **Third-party data handling:** When you authorize a third-party application to access your Queu data via OAuth or MCP, that application's data handling is governed by its own terms and privacy policy. Queu does not control or warrant how third parties process the data they retrieve from your account.
+
+3. **AI-generated changes:** AI-driven actions can produce unexpected results, including creating, modifying, or completing tasks and meetings inconsistent with your intent. You are responsible for reviewing AI-generated changes. Queu provides an audit log at Settings → API to assist with this review.
+
+---
+
+## 15. Contact
 
 If you have questions about these Terms, contact us at:
 
