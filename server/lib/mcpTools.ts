@@ -66,7 +66,6 @@ registerTool(
     let q = supabaseAdmin
       .from('meetings')
       .select('id, title, description, raw_start, date_label, time_label, duration_minutes, attendees, is_past, project_id')
-      .eq('workspace_id', ctx.workspaceId)
       .eq('user_id', ctx.userId)
       .limit(limit);
 
@@ -144,7 +143,6 @@ registerTool(
       supabaseAdmin
         .from('meetings')
         .select('id, title, raw_start, time_label, attendees')
-        .eq('workspace_id', ctx.workspaceId)
         .eq('user_id', ctx.userId)
         .gte('raw_start', startOfToday.toISOString())
         .lte('raw_start', endOfToday.toISOString())
@@ -476,7 +474,6 @@ registerTool(
       .from('meetings')
       .insert({
         user_id: ctx.userId,
-        workspace_id: ctx.workspaceId,
         title: a.title.trim(),
         description: a.description?.trim() || null,
         raw_start: start.toISOString(),
