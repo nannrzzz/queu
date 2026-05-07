@@ -1,7 +1,8 @@
-import { registerTool } from './mcp.ts';
+import { registerMcpTool } from './mcp.ts';
 import { supabaseAdmin } from './supabase.ts';
-import { createClerkClient } from '@clerk/backend';
 import { DEFAULT_ORDER } from '../../src/lib/homeWidgets.ts';
+
+const registerTool = registerMcpTool;
 
 const ALLOWED_BG_COLORS = new Set([
   'bg-sky-400',
@@ -37,7 +38,7 @@ function validateTaskBatchInput(tasks: unknown): asserts tasks is Array<Record<s
 
 const ALLOWED_WIDGET_IDS = new Set(DEFAULT_ORDER);
 
-registerTool(
+registerMcpTool(
   {
     name: 'list_tasks',
     description: 'List tasks in the current workspace. Returns up to 100 tasks ordered by due date (ascending, nulls last).',
@@ -358,80 +359,6 @@ registerTool(
         ? 'This workspace is fresh and empty — great candidate for AI-driven scaffolding. Suggest asking the user about their workflow before creating tasks, projects, or categories.'
         : 'This workspace has existing content — confirm with user before adding bulk content.',
     };
-  }
-);
-
-registerTool(
-  {
-    name: 'create_workspace',
-    description: 'Creates a new workspace. Note: this token remains scoped to its original workspace; the user must generate a new token to access the newly created workspace via MCP.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string', description: 'Workspace name. Required.' },
-        type: { type: 'string', description: 'work | personal. Required.' },
-        color: { type: 'string', description: 'Optional Tailwind bg-* class. Defaults to bg-blue-500.' },
-        brain_dump_default_due: {
-          type: 'string',
-          description: 'none | today | tomorrow | this_week | next_week. Defaults to this_week.',
-        },
-      },
-      required: ['name', 'type'],
-    },
-  },
-  async (args, ctx) => {
-    const a = args as { name: string; type: 'work' | 'personal'; color?: string; brain_dump_default_due?: string };
-    const name = a.name?.trim();
-    if (!name) throw new Error('name is required');
-    if (name.length < 1 || name.length > 80) throw new Error('name must be between 1 and 80 characters');
-    if (a.type !== 'work' && a.type !== 'personal') throw new Error('type must be work or personal');
-
-    const brainDumpDefaultDue = a.brain_dump_default_due ?? 'this_week';
-    if (!['none', 'today', 'tomorrow', 'this_week', 'next_week'].includes(brainDumpDefaultDue)) {
-      throw new Error('brain_dump_default_due must be one of none, today, tomorrow, this_week, next_week');
-    }
-
-    let ownerName = ctx.userId;
-    let ownerEmail = `${ctx.userId}@users.local`;
-    const secretKey = process.env.CLERK_SECRET_KEY;
-    if (secretKey) {
-      try {
-        const clerk = createClerkClient({ secretKey });
-        const user = await clerk.users.getUser(ctx.userId);
-        ownerName = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || ownerName;
-        ownerEmail = user.emailAddresses[0]?.emailAddress ?? ownerEmail;
-      } catch {
-        // Fallback to placeholder values below.
-      }
-    }
-
-    const { data: workspace, error } = await supabaseAdmin
-      .from('workspaces')
-      .insert({
-        owner_id: ctx.userId,
-        name,
-        type: a.type,
-        color: normalizeBgColor(a.color),
-        brain_dump_default_due: brainDumpDefaultDue,
-        member_count: 1,
-      })
-      .select('id, owner_id, name, type, color, brain_dump_default_due, event_label, member_count, created_at')
-      .single();
-
-    if (error) throw new Error(error.message);
-
-    const { error: memberErr } = await supabaseAdmin.from('workspace_members').insert({
-      workspace_id: workspace.id,
-      user_id: ctx.userId,
-      role: 'owner',
-      status: 'active',
-      name: ownerName,
-      email: ownerEmail,
-      avatar: '',
-    });
-    if (memberErr) throw new Error(memberErr.message);
-
-    return workspace;
   }
 );
 

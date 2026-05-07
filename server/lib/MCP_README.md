@@ -2,6 +2,21 @@
 
 Queu exposes a Model Context Protocol (MCP) server at `POST /api/mcp` that lets AI assistants like Claude Desktop, OpenClaw, and ChatGPT Connectors read + write your tasks, meetings, projects, notes, and brain dumps.
 
+## Resources & prompts (recommended)
+
+Queu's MCP server exposes two resources and three prompts. Most clients (Claude Desktop, Cursor) auto-discover these.
+
+**Resources** — context the AI reads on connect:
+- `queu://docs/concepts` — data model + conventions
+- `queu://docs/onboarding-script` — playbook for AI-driven workspace setup
+
+**Prompts** — clickable starter prompts in the user's MCP client:
+- `onboard_me_to_queu` — kicks off the AI-driven workspace setup flow
+- `whats_on_my_plate` — daily briefing summary
+- `capture_brain_dump` — submit thoughts, AI extracts tasks/notes
+
+When a user opens an MCP-aware client and Queu is connected, they should see the prompts in a menu/dropdown. The resources are pulled into context automatically by clients that support resource discovery.
+
 ## Authentication
 
 ### OAuth 2.1 (recommended for end-user apps)
@@ -63,7 +78,6 @@ Invokes a specific tool. Body shape:
 | `get_briefing` | read | Snapshot of today's plate (meetings + due-today + overdue + brain dumps) |
 | `search` | read | Cross-entity keyword search |
 | `whoami` | read | Connected user, workspace, scopes, tier, and new-workspace hint |
-| `create_workspace` | admin | Create a new workspace (token stays scoped to the original workspace) |
 | `update_workspace` | admin | Rename / recolor / retune the current workspace |
 | `create_category` | write | Create a workspace category |
 | `create_template` | write | Create a reusable meeting template |

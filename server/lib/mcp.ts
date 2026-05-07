@@ -1,6 +1,8 @@
 import type { Request, Response } from 'express';
 import crypto from 'crypto';
 import { supabaseAdmin } from './supabase.ts';
+import { getRegisteredPrompts, getRegisteredPrompt } from './mcpPrompts.ts';
+import { getRegisteredResources, readRegisteredResource } from './mcpResources.ts';
 
 const FULL_ACCESS_USER_IDS = (process.env.MCP_FULL_ACCESS_USER_IDS ?? '')
   .split(',')
@@ -62,7 +64,7 @@ const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
 const READ_TOOLS = new Set(['list_tasks', 'list_meetings', 'list_projects', 'get_briefing', 'search', 'whoami']);
 const WRITE_TOOLS = new Set(['create_task', 'update_task', 'complete_task', 'create_meeting', 'create_project', 'brain_dump', 'create_category', 'create_template', 'bulk_create_tasks']);
-const ADMIN_TOOLS = new Set(['create_workspace', 'update_workspace', 'set_home_layout']);
+const ADMIN_TOOLS = new Set(['update_workspace', 'set_home_layout']);
 
 function checkRateLimit(tokenId: string): { allowed: boolean; retryAfter: number } {
   const now = Date.now();
@@ -82,6 +84,8 @@ function checkRateLimit(tokenId: string): { allowed: boolean; retryAfter: number
 export function registerTool(def: McpToolDefinition, handler: McpToolHandler) {
   tools.set(def.name, { def, handler });
 }
+
+export const registerMcpTool = registerTool;
 
 export function getRegisteredTools(): McpToolDefinition[] {
   return Array.from(tools.values()).map((t) => t.def);
@@ -166,7 +170,11 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
         id,
         result: {
           protocolVersion: '2025-03-26',
-          capabilities: { tools: {} },
+          capabilities: {
+            tools: {},
+            resources: { listChanged: false },
+            prompts: { listChanged: false },
+          },
           serverInfo: { name: 'queu-mcp', version: '0.1.0' },
         },
       };
@@ -285,6 +293,52 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
           duration_ms: Date.now() - startedAt,
         });
         return { jsonrpc: '2.0', id, error: { code: -32000, message } };
+      }
+    }
+
+    if (req.method === 'resources/list') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: { resources: getRegisteredResources() },
+      };
+    }
+
+    if (req.method === 'resources/read') {
+      const params = req.params as { uri?: string };
+      if (!params?.uri) {
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: 'uri required' } };
+      }
+      const resource = await readRegisteredResource(params.uri);
+      if (!resource) {
+        return { jsonrpc: '2.0', id, error: { code: -32601, message: `unknown resource: ${params.uri}` } };
+      }
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          contents: [{ uri: params.uri, mimeType: resource.mimeType, text: resource.text }],
+        },
+      };
+    }
+
+    if (req.method === 'prompts/list') {
+      return { jsonrpc: '2.0', id, result: { prompts: getRegisteredPrompts() } };
+    }
+
+    if (req.method === 'prompts/get') {
+      const params = req.params as { name?: string; arguments?: Record<string, string> };
+      if (!params?.name) {
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: 'prompt name required' } };
+      }
+      try {
+        const prompt = await getRegisteredPrompt(params.name, params.arguments ?? {});
+        if (!prompt) {
+          return { jsonrpc: '2.0', id, error: { code: -32601, message: `unknown prompt: ${params.name}` } };
+        }
+        return { jsonrpc: '2.0', id, result: prompt };
+      } catch (e) {
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: (e as Error).message } };
       }
     }
 
