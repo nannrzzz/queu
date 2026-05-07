@@ -86,6 +86,7 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
   const { currentWorkspace } = useWorkspaceStore();
   const { addSession } = useBrainDumpStore();
   const workspaceId = currentWorkspace()?.id ?? 'default';
+  const defaultDue = currentWorkspace()?.brainDumpDefaultDue ?? 'this_week';
   const [projectNames, setProjectNames] = useState<string[]>([]);
 
   // Load project names for AI context when modal opens
@@ -207,7 +208,7 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
       }
 
       setStatusText('Extracting tasks and notes…');
-      const { items } = await brainDump.extract(transcript, workspaceId, projectNames);
+      const { items } = await brainDump.extract(transcript, workspaceId, projectNames, defaultDue);
 
       setStatusText('Saving…');
       const { sessionId } = await brainDump.saveSession({
@@ -244,7 +245,7 @@ export function BrainDumpCapture({ open, onClose, onComplete }: BrainDumpCapture
       setMode('idle');
       setStatusText('');
     }
-  }, [textInput, workspaceId, user.id, addSession, onComplete]);
+  }, [textInput, workspaceId, defaultDue, user.id, addSession, onComplete, projectNames]);
 
   const handleStopAndProcess = useCallback(() => {
     stopTimer();

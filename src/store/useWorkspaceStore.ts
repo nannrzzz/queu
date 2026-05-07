@@ -5,7 +5,7 @@ import type { Workspace } from './types';
 import type { HomeWidgetConfig } from '@/lib/homeWidgets';
 
 // Version bump clears stale localStorage (old mock workspaces)
-const STORE_VERSION = 4;
+const STORE_VERSION = 5;
 
 interface WorkspaceStore {
   workspaces: Workspace[];
@@ -17,6 +17,7 @@ interface WorkspaceStore {
   loadFromSupabase: (userId: string) => Promise<void>;
   addWorkspace: (workspace: Omit<Workspace, 'id'>, userId: string) => Promise<Workspace>;
   updateWorkspace: (id: string, updates: Partial<Omit<Workspace, 'id'>>, userId: string) => Promise<void>;
+  setBrainDumpDefaultDue: (workspaceId: string, value: NonNullable<Workspace['brainDumpDefaultDue']>) => Promise<void>;
   updateHomeLayout: (workspaceId: string, layout: HomeWidgetConfig[]) => Promise<void>;
   deleteWorkspace: (id: string, userId: string) => Promise<void>;
 }
@@ -48,7 +49,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         // Fetch workspaces the user owns
         const { data: ownedData, error: ownedError } = await supabase
           .from('workspaces')
-          .select('id, name, type, color, member_count, event_label, home_widget_layout')
+          .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout')
           .eq('owner_id', userId)
           .order('created_at', { ascending: true });
 
@@ -74,18 +75,18 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           .map((r) => (r as { workspace_id: string }).workspace_id)
           .filter(Boolean);
 
-        let memberWorkspaces: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null; home_widget_layout: HomeWidgetConfig[] | null }> = [];
+        let memberWorkspaces: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null; brain_dump_default_due: string | null; home_widget_layout: HomeWidgetConfig[] | null }> = [];
         if (memberWorkspaceIds.length > 0) {
           const { data: mwData } = await supabase
             .from('workspaces')
-            .select('id, name, type, color, member_count, event_label, home_widget_layout')
+            .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout')
             .in('id', memberWorkspaceIds);
           memberWorkspaces = (mwData ?? []) as typeof memberWorkspaces;
         }
 
         // Merge: owned first, then joined (deduplicate by id)
         const seen = new Set<string>();
-        const allRows: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null; home_widget_layout: HomeWidgetConfig[] | null }> = [];
+        const allRows: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null; brain_dump_default_due: string | null; home_widget_layout: HomeWidgetConfig[] | null }> = [];
 
         for (const row of ownedData ?? []) {
           if (!seen.has(row.id as string)) {
@@ -108,6 +109,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           color: (row.color as string) ?? 'bg-blue-500',
           memberCount: (row.member_count as number) ?? 1,
           eventLabel: (row.event_label as string | null) ?? undefined,
+          brainDumpDefaultDue: (row.brain_dump_default_due as Workspace['brainDumpDefaultDue']) ?? 'this_week',
           homeWidgetLayout: row.home_widget_layout ?? null,
         }));
 
@@ -133,7 +135,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             member_count: workspace.memberCount ?? 1,
             event_label: workspace.eventLabel ?? null,
           })
-          .select('id, name, type, color, member_count, event_label, home_widget_layout')
+          .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout')
           .single();
 
         if (error || !data) {
@@ -148,6 +150,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           color: (data.color as string) ?? 'bg-blue-500',
           memberCount: (data.member_count as number) ?? 1,
           eventLabel: (data.event_label as string | null) ?? undefined,
+          brainDumpDefaultDue: (data.brain_dump_default_due as Workspace['brainDumpDefaultDue']) ?? 'this_week',
           homeWidgetLayout: data.home_widget_layout ?? null,
         };
 
@@ -166,6 +169,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         if (updates.color !== undefined) dbUpdates.color = updates.color;
         if (updates.memberCount !== undefined) dbUpdates.member_count = updates.memberCount;
         if (updates.eventLabel !== undefined) dbUpdates.event_label = updates.eventLabel ?? null;
+        if (updates.brainDumpDefaultDue !== undefined) dbUpdates.brain_dump_default_due = updates.brainDumpDefaultDue;
         if (updates.homeWidgetLayout !== undefined) dbUpdates.home_widget_layout = updates.homeWidgetLayout;
 
         const { error } = await supabase
@@ -184,6 +188,24 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             w.id === id ? { ...w, ...updates } : w
           ),
         }));
+      },
+
+      setBrainDumpDefaultDue: async (workspaceId, value) => {
+        set((state) => ({
+          workspaces: state.workspaces.map((workspace) =>
+            workspace.id === workspaceId ? { ...workspace, brainDumpDefaultDue: value } : workspace
+          ),
+        }));
+
+        const { error } = await supabase
+          .from('workspaces')
+          .update({ brain_dump_default_due: value })
+          .eq('id', workspaceId);
+
+        if (error) {
+          console.error('[workspaces] brain dump default due update error:', error.message);
+          throw new Error(error.message);
+        }
       },
 
       updateHomeLayout: async (workspaceId, layout) => {

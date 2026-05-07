@@ -199,6 +199,7 @@ export interface BrainDumpItem {
   description: string | null;
   priority: 'low' | 'medium' | 'high';
   due_date: string | null;
+  due_date_source?: 'ai' | 'default' | 'manual' | 'none';
   workspace_id: string;
   committed: boolean;
   status: string;
@@ -241,10 +242,10 @@ export const brainDump = {
     return res.json() as Promise<{ transcript: string }>;
   },
 
-  extract: (transcript: string, workspaceId: string, projectNames?: string[]) =>
+  extract: (transcript: string, workspaceId: string, projectNames?: string[], defaultDue?: string) =>
     post<{ items: Omit<BrainDumpItem, 'id' | 'session_id' | 'user_id' | 'committed'>[] }>(
       '/brain-dump/extract',
-      { transcript, workspaceId, projectNames }
+      { transcript, workspaceId, projectNames, defaultDue }
     ),
 
   saveSession: (payload: {
@@ -261,10 +262,11 @@ export const brainDump = {
   },
 
   updateItem: async (itemId: string, updates: Partial<BrainDumpItem>, userId: string): Promise<unknown> => {
+    const { due_date_source: _dueDateSource, ...serverUpdates } = updates;
     const res = await fetch(`/api/brain-dump/item/${itemId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, ...updates }),
+      body: JSON.stringify({ userId, ...serverUpdates }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: 'Update failed' }));

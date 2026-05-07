@@ -20,7 +20,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { AlertCircle } from 'lucide-react';
 import { ProjectMembersPanel } from './ProjectMembersPanel';
-import type { Meeting } from '@/store/types';
+import type { Meeting, Workspace } from '@/store/types';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { EmptyState } from './ui/EmptyState';
 import { useKanbanColumnsStore, useKanbanColumns, type KanbanColumn } from '@/store/useKanbanColumnsStore';
@@ -2014,7 +2014,7 @@ interface WorkspaceSettingsTabProps {
 }
 
 function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
-  const { updateWorkspace, deleteWorkspace, currentWorkspace, workspaces } = useWorkspaceStore();
+  const { updateWorkspace, deleteWorkspace, currentWorkspace, workspaces, setBrainDumpDefaultDue } = useWorkspaceStore();
   const { user } = useUserStore();
   const active = currentWorkspace();
 
@@ -2022,6 +2022,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const [type, setType] = useState<'work' | 'personal'>(active?.type ?? 'work');
   const [color, setColor] = useState(active?.color ?? 'bg-blue-500');
   const [eventLabel, setEventLabel] = useState(active?.eventLabel ?? '');
+  const [brainDumpDefaultDue, setBrainDumpDefaultDueLocal] = useState<NonNullable<Workspace['brainDumpDefaultDue']>>(active?.brainDumpDefaultDue ?? 'this_week');
   const [description, setDescription] = useState(active?.description ?? '');
   const [accentEnabled, setAccentEnabled] = useState(
     () => localStorage.getItem('queu-accent-enabled') === 'true'
@@ -2035,8 +2036,9 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
     setType(active?.type ?? 'work');
     setColor(active?.color ?? 'bg-blue-500');
     setEventLabel(active?.eventLabel ?? '');
+    setBrainDumpDefaultDueLocal(active?.brainDumpDefaultDue ?? 'this_week');
     setDescription(active?.description ?? '');
-  }, [active?.id]);
+  }, [active?.id, active?.brainDumpDefaultDue]);
 
   // Apply accent color when enabled and workspace changes
   useEffect(() => {
@@ -2059,6 +2061,18 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
     setSaved(true);
     toast.success('Workspace updated');
     setTimeout(() => setSaved(false), 2000);
+  };
+
+  const handleBrainDumpDefaultDueChange = async (value: NonNullable<Workspace['brainDumpDefaultDue']>) => {
+    if (!active?.id) return;
+    setBrainDumpDefaultDueLocal(value);
+    try {
+      await setBrainDumpDefaultDue(active.id, value);
+      toast.success('Brain Dump default due date saved');
+    } catch {
+      toast.error('Failed to save Brain Dump default due date');
+      setBrainDumpDefaultDueLocal(active?.brainDumpDefaultDue ?? 'this_week');
+    }
   };
 
   const handleDelete = async () => {
@@ -2109,6 +2123,22 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
             rows={3}
             className="resize-none"
           />
+        </div>
+        <div>
+          <label className="text-sm font-medium mb-2 block">Brain Dump default due date</label>
+          <Select value={brainDumpDefaultDue} onValueChange={(v) => void handleBrainDumpDefaultDueChange(v as NonNullable<Workspace['brainDumpDefaultDue']>)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">No default (leave blank)</SelectItem>
+              <SelectItem value="today">Today</SelectItem>
+              <SelectItem value="tomorrow">Tomorrow</SelectItem>
+              <SelectItem value="this_week">End of this week</SelectItem>
+              <SelectItem value="next_week">End of next week</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground mt-1">
+            When the AI can't infer a due date for an item, fall back to this so it shows up on your home screen and doesn't get forgotten.
+          </p>
         </div>
         <Button onClick={() => void handleSave()} disabled={!name.trim()}>
           <Save className="w-4 h-4 mr-2" />{saved ? 'Saved!' : 'Save Changes'}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Brain, Plus, Zap, CheckSquare, StickyNote, ChevronDown, ChevronUp,
   Loader2, Check, Trash2, Edit2, ListChecks, Link2, Sparkles,
@@ -33,8 +33,23 @@ export function BrainDumpPage() {
   const [committingAll, setCommittingAll] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDueMenuOpen, setBulkDueMenuOpen] = useState(false);
+  const [bulkDueCustomDate, setBulkDueCustomDate] = useState('');
+  const [bulkDueBusy, setBulkDueBusy] = useState(false);
+  const bulkDueMenuRef = useRef<HTMLDivElement | null>(null);
   // Track locally-saved items so they show greyed-out with Undo instead of vanishing
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (!bulkDueMenuRef.current) return;
+      if (!bulkDueMenuRef.current.contains(event.target as Node)) {
+        setBulkDueMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -166,6 +181,48 @@ export function BrainDumpPage() {
     }
   };
 
+  const getBulkDueDate = (preset: 'today' | 'tomorrow' | 'this_week' | 'next_week') => {
+    const now = new Date();
+    const addDays = (base: Date, days: number) => new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
+    const toISO = (d: Date) => d.toISOString().slice(0, 10);
+
+    if (preset === 'today') return toISO(now);
+    if (preset === 'tomorrow') return toISO(addDays(now, 1));
+
+    const daysUntilFriday = (5 - now.getDay() + 7) % 7;
+    const thisFriday = addDays(now, daysUntilFriday);
+    if (preset === 'this_week') return toISO(thisFriday);
+    return toISO(addDays(thisFriday, 7));
+  };
+
+  const applyBulkDueDate = async (dueDate: string | null) => {
+    const allPending = sessions.flatMap((s) => s.brain_dump_items.filter((i) => !i.committed));
+    if (!allPending.length) return;
+
+    setBulkDueBusy(true);
+    setBulkDueMenuOpen(false);
+
+    let updated = 0;
+    try {
+      for (const item of allPending) {
+        try {
+          await updateItem(item.id, { due_date: dueDate, due_date_source: 'manual' }, user.id);
+          updated += 1;
+        } catch (err) {
+          console.error('[BrainDumpPage] bulk due update failed:', err);
+        }
+      }
+
+      if (updated > 0) {
+        toast.success(`Updated ${updated} item${updated !== 1 ? 's' : ''}`);
+      } else {
+        toast.error('Failed to update items');
+      }
+    } finally {
+      setBulkDueBusy(false);
+    }
+  };
+
   const handleDelete = async (itemId: string) => {
     const item = sessions.flatMap((s) => s.brain_dump_items).find((i) => i.id === itemId);
     if (item) {
@@ -240,6 +297,64 @@ export function BrainDumpPage() {
                 : <><Check className="w-4 h-4 mr-2" />Commit All</>
               }
             </Button>
+          )}
+          {allPendingItems.length > 0 && (
+            <div className="relative" ref={bulkDueMenuRef}>
+              <Button
+                variant="outline"
+                onClick={() => setBulkDueMenuOpen((v) => !v)}
+                disabled={bulkDueBusy}
+              >
+                <ChevronDown className="w-4 h-4 mr-2" />Set due for all pending
+              </Button>
+              {bulkDueMenuOpen && (
+                <div className="absolute right-0 top-full mt-2 z-50 w-64 rounded-xl border border-border bg-popover p-2 shadow-xl">
+                  <div className="space-y-1">
+                    {([
+                      ['today', 'Today'],
+                      ['tomorrow', 'Tomorrow'],
+                      ['this_week', 'End of this week'],
+                      ['next_week', 'End of next week'],
+                    ] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+                        onClick={() => void applyBulkDueDate(getBulkDueDate(key))}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <div className="rounded-md px-3 py-2">
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">Custom date</p>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={bulkDueCustomDate}
+                          onChange={(e) => setBulkDueCustomDate(e.target.value)}
+                          className="h-9 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => bulkDueCustomDate && void applyBulkDueDate(bulkDueCustomDate)}
+                          disabled={!bulkDueCustomDate || bulkDueBusy}
+                        >
+                          Apply
+                        </Button>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="w-full rounded-md px-3 py-2 text-left text-sm text-red-500 hover:bg-red-500/10"
+                      onClick={() => void applyBulkDueDate(null)}
+                    >
+                      Clear all dates
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -543,7 +658,7 @@ function BrainDumpItemCard({
                   <label className="text-xs text-muted-foreground mb-1 block">Due</label>
                   <HorizonPicker
                     value={item.due_date ?? ''}
-                    onChange={(v) => onUpdate({ due_date: v || null })}
+                    onChange={(v) => onUpdate({ due_date: v || null, due_date_source: 'manual' })}
                   />
                 </div>
               </div>
@@ -593,7 +708,20 @@ function BrainDumpItemCard({
                   </Badge>
                 )}
                 {item.due_date && (
-                  <span className="text-xs text-muted-foreground">{isoToDisplayLabel(item.due_date)}</span>
+                  <>
+                    <span className="text-xs text-muted-foreground">{isoToDisplayLabel(item.due_date)}</span>
+                    {item.due_date_source === 'ai' && (
+                      <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                        🤖 AI
+                      </Badge>
+                    )}
+                    {item.due_date_source === 'default' && (
+                      <span className="text-[10px] text-muted-foreground">Default</span>
+                    )}
+                    {item.due_date_source === 'manual' && (
+                      <span className="text-[10px] text-muted-foreground">Manual</span>
+                    )}
+                  </>
                 )}
               </div>
             )}

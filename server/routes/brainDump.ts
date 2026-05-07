@@ -20,6 +20,27 @@ function getSupabase() {
   );
 }
 
+function resolveDefaultDue(setting: string, todayISO: string): string | null {
+  const today = new Date(`${todayISO}T00:00:00Z`);
+  const day = today.getUTCDay();
+  const safeSetting = ['none', 'today', 'tomorrow', 'this_week', 'next_week'].includes(setting)
+    ? setting
+    : 'this_week';
+
+  if (safeSetting === 'none') return null;
+  if (safeSetting === 'today') return todayISO;
+
+  const addDays = (base: Date, days: number) => new Date(base.getTime() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  if (safeSetting === 'tomorrow') return addDays(today, 1);
+
+  const daysUntilFriday = (5 - day + 7) % 7;
+  const thisFriday = addDays(today, daysUntilFriday === 0 ? 0 : daysUntilFriday);
+  if (safeSetting === 'this_week') return thisFriday;
+
+  return addDays(new Date(`${thisFriday}T00:00:00Z`), 7);
+}
+
 // ─── POST /api/brain-dump/transcribe ─────────────────────────────────────────
 // Accepts: multipart/form-data with field "audio" (webm/mp4/wav/m4a blob)
 // Returns: { transcript: string }
@@ -84,6 +105,7 @@ interface ExtractedItem {
   description: string;
   priority: 'low' | 'medium' | 'high';
   due_date: string | null;
+  due_date_source: 'ai' | 'default' | 'none';
   category?: string | null;
   status?: string | null;
 }
@@ -93,6 +115,7 @@ brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
     transcript: string;
     workspaceId: string;
     projectNames?: string[];
+    defaultDue?: string;
   };
 
   if (!transcript?.trim()) {
@@ -109,6 +132,7 @@ brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
     const openai = getOpenAI();
 
     const today = new Date().toISOString().split('T')[0];
+    const defaultDue = (req.body as { defaultDue?: string }).defaultDue ?? 'this_week';
     const projectContext = projectNames?.length
       ? `\n\nThe user's current workspace has these projects: ${projectNames.join(', ')}. If the user mentions one by name, include it in the description.`
       : '';
@@ -144,7 +168,8 @@ Rules:
 - Make it a NOTE ONLY if it is purely informational with absolutely no action: background context, something they already did, a fact they want to remember, or an observation with no next step.
 - When the speaker lists multiple things ("first... second...", "one... two...", "also...", "and...") — create a SEPARATE item for each one. Do not merge distinct items.
 - Infer priority from language: urgent, asap, critical, need to, have to, today, deadline = HIGH. Soon, this week, by Friday, should = MEDIUM. Eventually, someday, when I get a chance, low priority = LOW. Default to MEDIUM when unclear.
-- Infer due_date from relative language (today, tomorrow, next Monday, end of week, etc.) using today's date. Null if not specified.
+- If the speaker uses any urgency language (urgent, asap, today, tomorrow, this week, by Friday, next Monday, etc.), ALWAYS set a due_date. When in doubt about urgency, infer end-of-week. Only return null when the item is truly open-ended (someday, eventually, when I get a chance).
+- Return ALL dates as YYYY-MM-DD strings, not relative phrases.
 - Only extract what was actually said. Do not invent or embellish items.
 - Keep titles concise and action-oriented (under 80 chars). Start task titles with a verb when possible ("Send", "Schedule", "Review", "Follow up", etc.). Put supporting detail in description.`,
         },
@@ -157,8 +182,17 @@ Rules:
 
     const raw = completion.choices[0]?.message?.content ?? '{"items":[]}';
     const parsed = JSON.parse(raw) as { items: ExtractedItem[] };
+    const normalizedItems: ExtractedItem[] = (parsed.items ?? []).map((item) => {
+      const inferredDue = item.due_date ?? null;
+      const fallbackDue = inferredDue === null ? resolveDefaultDue(defaultDue, today) : null;
+      return {
+        ...item,
+        due_date: inferredDue ?? fallbackDue,
+        due_date_source: inferredDue ? 'ai' : fallbackDue ? 'default' : 'none',
+      };
+    });
 
-    res.json({ items: parsed.items ?? [], workspaceId });
+    res.json({ items: normalizedItems, workspaceId });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[brain-dump/extract]', message);

@@ -94,6 +94,7 @@ export interface Workspace {
   /** Custom label for meetings/events. Derived automatically for personal ("Event"),
    *  manually set for other types via the custom terminology field. */
   eventLabel?: string;
+  brainDumpDefaultDue?: 'none' | 'today' | 'tomorrow' | 'this_week' | 'next_week';
   homeWidgetLayout?: HomeWidgetConfig[] | null;
   /** If true, this workspace is selected automatically on login */
   isDefault?: boolean;
