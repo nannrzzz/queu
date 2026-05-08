@@ -241,15 +241,35 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       }
       const limit = checkRateLimit(ctx.tokenId);
       if (!limit.allowed) {
-        void supabaseAdmin.from('mcp_audit_log').insert({
-          token_id: ctx.tokenId,
-          user_id: ctx.userId,
-          workspace_id: ctx.workspaceId,
-          tool_name: params.name,
-          args: params.arguments ?? null,
-          result_status: 'rate_limited',
-          error_message: `retry after ${limit.retryAfter}s`,
-        });
+        void supabaseAdmin
+          .from('mcp_audit_log')
+          .insert({
+            token_id: ctx.tokenId,
+            user_id: ctx.userId,
+            workspace_id: ctx.workspaceId,
+            tool_name: params.name,
+            args: params.arguments ?? null,
+            result_status: 'rate_limited',
+            error_message: `retry after ${limit.retryAfter}s`,
+          })
+          .then(({ error }) => {
+            if (error) {
+              console.error('[mcp-audit] insert failed', {
+                tool: params.name,
+                userId: ctx.userId,
+                tokenId: ctx.tokenId,
+                status: 'rate_limited',
+                error: error.message,
+              });
+            } else {
+              console.log('[mcp-audit] insert ok', {
+                tool: params.name,
+                userId: ctx.userId,
+                tokenId: ctx.tokenId,
+                status: 'rate_limited',
+              });
+            }
+          });
         return {
           jsonrpc: '2.0',
           id,
@@ -264,15 +284,35 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       try {
         const result = await tool.handler(params.arguments ?? {}, ctx);
         const durationMs = Date.now() - startedAt;
-        void supabaseAdmin.from('mcp_audit_log').insert({
-          token_id: ctx.tokenId,
-          user_id: ctx.userId,
-          workspace_id: ctx.workspaceId,
-          tool_name: params.name,
-          args: params.arguments ?? null,
-          result_status: 'success',
-          duration_ms: durationMs,
-        });
+        void supabaseAdmin
+          .from('mcp_audit_log')
+          .insert({
+            token_id: ctx.tokenId,
+            user_id: ctx.userId,
+            workspace_id: ctx.workspaceId,
+            tool_name: params.name,
+            args: params.arguments ?? null,
+            result_status: 'success',
+            duration_ms: durationMs,
+          })
+          .then(({ error }) => {
+            if (error) {
+              console.error('[mcp-audit] insert failed', {
+                tool: params.name,
+                userId: ctx.userId,
+                tokenId: ctx.tokenId,
+                status: 'success',
+                error: error.message,
+              });
+            } else {
+              console.log('[mcp-audit] insert ok', {
+                tool: params.name,
+                userId: ctx.userId,
+                tokenId: ctx.tokenId,
+                status: 'success',
+              });
+            }
+          });
         return {
           jsonrpc: '2.0',
           id,
@@ -282,16 +322,36 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        void supabaseAdmin.from('mcp_audit_log').insert({
-          token_id: ctx.tokenId,
-          user_id: ctx.userId,
-          workspace_id: ctx.workspaceId,
-          tool_name: params.name,
-          args: params.arguments ?? null,
-          result_status: 'error',
-          error_message: message,
-          duration_ms: Date.now() - startedAt,
-        });
+        void supabaseAdmin
+          .from('mcp_audit_log')
+          .insert({
+            token_id: ctx.tokenId,
+            user_id: ctx.userId,
+            workspace_id: ctx.workspaceId,
+            tool_name: params.name,
+            args: params.arguments ?? null,
+            result_status: 'error',
+            error_message: message,
+            duration_ms: Date.now() - startedAt,
+          })
+          .then(({ error }) => {
+            if (error) {
+              console.error('[mcp-audit] insert failed', {
+                tool: params.name,
+                userId: ctx.userId,
+                tokenId: ctx.tokenId,
+                status: 'error',
+                error: error.message,
+              });
+            } else {
+              console.log('[mcp-audit] insert ok', {
+                tool: params.name,
+                userId: ctx.userId,
+                tokenId: ctx.tokenId,
+                status: 'error',
+              });
+            }
+          });
         return { jsonrpc: '2.0', id, error: { code: -32000, message } };
       }
     }

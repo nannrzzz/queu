@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { verifyToken } from '@clerk/backend';
+import { ADMIN_USER_IDS } from '../lib/admins.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import { generateRawToken } from '../lib/mcp.ts';
 
@@ -113,6 +114,68 @@ tokensRouter.get('/audit/stats', async (req: Request, res: Response) => {
   }
 
   res.json({ total, success, errors, rateLimited, byTool, windowDays: 7 });
+});
+
+tokensRouter.get('/audit/debug', async (req: Request, res: Response) => {
+  const userId = await verifyClerkUser(req.headers['authorization']);
+  if (!userId || !ADMIN_USER_IDS.has(userId)) {
+    res.status(403).json({ error: 'forbidden' });
+    return;
+  }
+
+  const { count, error: countError } = await supabaseAdmin
+    .from('mcp_audit_log')
+    .select('*', { count: 'exact', head: true });
+
+  if (countError) {
+    res.status(500).json({ error: countError.message });
+    return;
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from('mcp_audit_log')
+    .select('user_id, result_status, tool_name, created_at, error_message')
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  const rows = data ?? [];
+  const byUserId: Record<string, number> = {};
+  const byStatus: Record<'success' | 'error' | 'rate_limited', number> = {
+    success: 0,
+    error: 0,
+    rate_limited: 0,
+  };
+  const byTool: Record<string, number> = {};
+
+  for (const row of rows) {
+    byUserId[row.user_id] = (byUserId[row.user_id] ?? 0) + 1;
+    if (row.result_status in byStatus) {
+      byStatus[row.result_status as keyof typeof byStatus] += 1;
+    }
+    byTool[row.tool_name] = (byTool[row.tool_name] ?? 0) + 1;
+  }
+
+  const lastTenRows = rows.slice(0, 10).map(({ user_id, tool_name, result_status, created_at, error_message }) => ({
+    user_id,
+    tool_name,
+    result_status,
+    created_at,
+    error_message,
+  }));
+
+  res.json({
+    totalRows: count ?? 0,
+    recentRowsReturned: rows.length,
+    byUserId,
+    byStatus,
+    byTool,
+    lastTenRows,
+  });
 });
 
 tokensRouter.post('/', async (req: Request, res: Response) => {
