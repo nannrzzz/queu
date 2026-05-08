@@ -624,6 +624,18 @@ function UsageStatsPanel({ userId }: { userId: string }) {
   const [entries, setEntries] = useState<Array<{ id: string; tool_name: string; result_status: string; error_message: string | null; duration_ms: number | null; created_at: string }>>([]);
   const [showLog, setShowLog] = useState(false);
 
+  const relativeTime = (iso: string): string => {
+    const diffMs = Date.now() - new Date(iso).getTime();
+    const sec = Math.floor(diffMs / 1000);
+    if (sec < 60) return `${sec}s ago`;
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min}m ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}h ago`;
+    const day = Math.floor(hr / 24);
+    return `${day}d ago`;
+  };
+
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
@@ -635,7 +647,7 @@ function UsageStatsPanel({ userId }: { userId: string }) {
 
         const [statsResult, auditResult] = await Promise.all([
           tokens.stats(clerkToken),
-          tokens.audit(clerkToken, 25),
+          tokens.audit(clerkToken, 50),
         ]);
 
         if (cancelled) return;
@@ -653,6 +665,26 @@ function UsageStatsPanel({ userId }: { userId: string }) {
 
   return (
     <div className="mt-8 space-y-4">
+      {(() => {
+        const latestSuccess = entries.find((entry) => entry.result_status === 'success' && Date.now() - new Date(entry.created_at).getTime() <= 30 * 24 * 60 * 60 * 1000);
+        const isFresh = latestSuccess ? Date.now() - new Date(latestSuccess.created_at).getTime() <= 24 * 60 * 60 * 1000 : false;
+        return (
+          <Card className="p-3">
+            <div className="flex items-start gap-2">
+              <span className={`mt-1.5 h-2.5 w-2.5 rounded-full ${latestSuccess ? (isFresh ? 'bg-emerald-500' : 'bg-muted-foreground/50') : 'bg-muted-foreground/50'}`} />
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-foreground">Connected Clients</p>
+                <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                  {latestSuccess
+                    ? `Last activity: ${latestSuccess.tool_name} · ${relativeTime(latestSuccess.created_at)}`
+                    : 'No recent MCP activity'}
+                </p>
+              </div>
+            </div>
+          </Card>
+        );
+      })()}
+
       <SectionHeader title="Usage (last 7 days)" description="MCP API activity for this account." />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

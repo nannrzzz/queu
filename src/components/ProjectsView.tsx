@@ -245,11 +245,13 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false, workspace
                   className="py-8"
                 />
               ) : taskView === 'kanban' ? (
-                <div className="overflow-x-auto">
-                  <KanbanBoard
-                    tasks={projectTasks}
-                    onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
-                  />
+                <div className="-mx-5 overflow-x-auto px-5">
+                  <div className="min-w-max">
+                    <KanbanBoard
+                      tasks={projectTasks}
+                      onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-2">

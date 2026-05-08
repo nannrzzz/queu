@@ -56,13 +56,17 @@ const ALLOWED_WIDGET_IDS = new Set(DEFAULT_ORDER);
 registerMcpTool(
   {
     name: 'list_tasks',
-    description: 'List tasks in the current workspace. Returns up to 100 tasks ordered by due date (ascending, nulls last).',
+    description: 'List tasks in the current workspace. Returns up to 100 tasks ordered by due date (ascending, nulls last). Supports optional filters for status, priority, and project_id.',
     inputSchema: {
       type: 'object',
       properties: {
         status: {
           type: 'string',
           description: 'Optional filter by status: not-started, in-progress, completed, backlog',
+        },
+        project_id: {
+          type: 'string',
+          description: 'Optional filter by project UUID',
         },
         priority: {
           type: 'string',
@@ -76,7 +80,7 @@ registerMcpTool(
     },
   },
   async (args, ctx) => {
-    const params = args as { status?: string; priority?: string; limit?: number };
+    const params = args as { status?: string; project_id?: string; priority?: string; limit?: number };
     const limit = Math.min(Math.max(params.limit ?? 50, 1), 100);
     let q = supabaseAdmin
       .from('tasks')
@@ -87,6 +91,7 @@ registerMcpTool(
       .limit(limit);
 
     if (params.status) q = q.eq('status', params.status);
+    if (params.project_id) q = q.eq('project_id', params.project_id);
     if (params.priority) q = q.eq('priority', params.priority);
 
     const { data, error } = await q;

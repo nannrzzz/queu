@@ -195,6 +195,35 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       }
       const tool = tools.get(params.name);
       if (!tool) {
+        void supabaseAdmin
+          .from('mcp_audit_log')
+          .insert({
+            token_id: ctx.tokenId,
+            user_id: ctx.userId,
+            workspace_id: ctx.workspaceId,
+            tool_name: params.name,
+            args: params.arguments ?? null,
+            result_status: 'error',
+            error_message: `unknown tool: ${params.name}`,
+          })
+          .then(({ error }) => {
+            if (error) {
+              console.error('[mcp-audit] insert failed', {
+                tool: params.name,
+                userId: ctx.userId,
+                tokenId: ctx.tokenId,
+                status: 'error',
+                error: error.message,
+              });
+            } else {
+              console.log('[mcp-audit] insert ok', {
+                tool: params.name,
+                userId: ctx.userId,
+                tokenId: ctx.tokenId,
+                status: 'error',
+              });
+            }
+          });
         return { jsonrpc: '2.0', id, error: { code: -32601, message: `unknown tool: ${params.name}` } };
       }
       const scopeSet = new Set((ctx.scope ?? '').split(/\s+/).filter(Boolean));
