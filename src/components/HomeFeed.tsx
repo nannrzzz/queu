@@ -415,7 +415,9 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       case 'project': {
         if (!filterProjectId) return memberVisibleTasks;
         const projName = projects.find((p) => p.id === filterProjectId)?.name ?? '';
-        return memberVisibleTasks.filter((t) => t.project === projName);
+        return memberVisibleTasks.filter((t) =>
+          t.projectId === filterProjectId || (!t.projectId && t.project === projName)
+        );
       }
       case 'custom':
         return memberVisibleTasks.filter((t) => {

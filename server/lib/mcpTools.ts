@@ -36,6 +36,20 @@ function validateTaskBatchInput(tasks: unknown): asserts tasks is Array<Record<s
   if (tasks.length < 1 || tasks.length > 50) throw new Error('tasks must contain between 1 and 50 items');
 }
 
+async function resolveProjectName(projectId: string | null | undefined, workspaceId: string): Promise<string | null> {
+  if (!projectId) return null;
+
+  const { data, error } = await supabaseAdmin
+    .from('projects')
+    .select('name')
+    .eq('id', projectId)
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data?.name ?? null;
+}
+
 const ALLOWED_WIDGET_IDS = new Set(DEFAULT_ORDER);
 
 registerMcpTool(
@@ -613,7 +627,7 @@ registerTool(
     const a = args as { tasks: Array<Record<string, unknown>> };
     validateTaskBatchInput(a.tasks);
 
-    const rows = a.tasks.map((task, index) => {
+    const rows = await Promise.all(a.tasks.map(async (task, index) => {
       const title = String(task.title ?? '').trim();
       if (!title) throw new Error(`tasks[${index}].title is required`);
 
@@ -621,6 +635,8 @@ registerTool(
       const allowedStatuses = new Set(['not-started', 'in-progress', 'completed', 'backlog']);
       const priority = typeof task.priority === 'string' && allowedPriorities.has(task.priority) ? task.priority : 'medium';
       const status = typeof task.status === 'string' && allowedStatuses.has(task.status) ? task.status : 'not-started';
+      const projectId = typeof task.project_id === 'string' && task.project_id.trim() ? task.project_id.trim() : null;
+      const project = await resolveProjectName(projectId, ctx.workspaceId);
 
       return {
         user_id: ctx.userId,
@@ -630,12 +646,13 @@ registerTool(
         priority,
         status,
         due_date: typeof task.due_date === 'string' && task.due_date.trim() ? task.due_date.trim() : null,
-        project_id: typeof task.project_id === 'string' && task.project_id.trim() ? task.project_id.trim() : null,
+        project_id: projectId,
+        project,
         category: typeof task.category === 'string' && task.category.trim() ? task.category.trim() : null,
         assigned_by_name: 'MCP',
         assigned_by_avatar: '',
       };
-    });
+    }));
 
     const { data, error } = await supabaseAdmin
       .from('tasks')
@@ -681,6 +698,8 @@ registerTool(
     const allowedStatuses = new Set(['not-started', 'in-progress', 'completed', 'backlog']);
     const priority = a.priority && allowedPriorities.has(a.priority) ? a.priority : 'medium';
     const status = a.status && allowedStatuses.has(a.status) ? a.status : 'not-started';
+    const projectId = a.project_id && a.project_id.trim() ? a.project_id.trim() : null;
+    const project = await resolveProjectName(projectId, ctx.workspaceId);
 
     const { data, error } = await supabaseAdmin
       .from('tasks')
@@ -692,7 +711,8 @@ registerTool(
         priority,
         status,
         due_date: a.due_date || null,
-        project_id: a.project_id || null,
+        project_id: projectId,
+        project,
         category: a.category || null,
         assigned_by_name: 'MCP',
         assigned_by_avatar: '',
@@ -743,7 +763,11 @@ registerTool(
     if (a.priority !== undefined) updates.priority = a.priority;
     if (a.status !== undefined) updates.status = a.status;
     if (a.due_date !== undefined) updates.due_date = a.due_date || null;
-    if (a.project_id !== undefined) updates.project_id = a.project_id || null;
+    if (a.project_id !== undefined) {
+      const projectId = a.project_id && a.project_id.trim() ? a.project_id.trim() : null;
+      updates.project_id = projectId;
+      updates.project = projectId ? await resolveProjectName(projectId, ctx.workspaceId) : null;
+    }
     if (a.category !== undefined) updates.category = a.category || null;
 
     if (Object.keys(updates).length === 0) {

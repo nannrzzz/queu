@@ -109,6 +109,7 @@ function toDisplayColumn(col: KanbanColumn): DisplayColumn {
 
 function KanbanCardContent({
   task,
+  projectLabel,
   columnIndex,
   totalColumns,
   columns,
@@ -124,6 +125,7 @@ function KanbanCardContent({
   isDragging = false,
 }: {
   task: Task;
+  projectLabel?: string | null;
   columnIndex: number;
   totalColumns: number;
   columns: DisplayColumn[];
@@ -202,10 +204,10 @@ function KanbanCardContent({
         </p>
       </div>
 
-      {task.project && (
+      {projectLabel && (
         <div className="flex items-center gap-1 mb-1.5">
           <FolderOpen className="w-3 h-3 text-primary/60" />
-          <span className="text-[10px] font-medium text-primary/70 truncate max-w-[140px]">{task.project}</span>
+          <span className="text-[10px] font-medium text-primary/70 truncate max-w-[140px]">{projectLabel}</span>
         </div>
       )}
 
@@ -329,6 +331,7 @@ function KanbanColumn({
   colIndex,
   totalColumns,
   columns,
+  projects,
   tasks,
   onStatusChange,
   onTaskClick,
@@ -345,6 +348,7 @@ function KanbanColumn({
   colIndex: number;
   totalColumns: number;
   columns: DisplayColumn[];
+  projects: { id: string; name: string }[];
   tasks: Task[];
   onStatusChange: (id: string, status: Task['status']) => void;
   onTaskClick?: (task: Task) => void;
@@ -387,6 +391,7 @@ function KanbanColumn({
               <SortableKanbanCard
                 key={task.id}
                 task={task}
+                projectLabel={projects.find((p) => p.id === task.projectId)?.name ?? task.project ?? null}
                 columnIndex={colIndex}
                 totalColumns={totalColumns}
                 columns={columns}
@@ -528,9 +533,15 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
   );
 
   const filteredTasks = tasks.filter((t) => {
-    const matchesProject = filterProject === '__all__' ||
-      t.project === filterProject ||
-      projects.find((p) => p.id === filterProject)?.name === t.project;
+    const matchesProject = (() => {
+      if (filterProject === '__all__') return true;
+      if (t.projectId === filterProject) return true;
+      if (!t.projectId) {
+        const projName = projects.find((p) => p.id === filterProject)?.name;
+        if (projName && t.project === projName) return true;
+      }
+      return false;
+    })();
 
     const matchesGroup = !groupMemberIds || (() => {
       if (t.taskAssignees && t.taskAssignees.length > 0) {
@@ -707,6 +718,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
                 colIndex={colIndex}
                 totalColumns={columns.length}
                 columns={columns}
+                projects={projects}
                 tasks={colTasks}
                 onStatusChange={onStatusChange}
                 onTaskClick={(task) => setDetailTask({ ...task })}
@@ -729,6 +741,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
             <div className="rotate-2 opacity-95">
               <KanbanCardContent
                 task={activeTask}
+                projectLabel={projects.find((p) => p.id === activeTask.projectId)?.name ?? activeTask.project ?? null}
                 columnIndex={columns.findIndex((c) => c.id === activeTask.status)}
                 totalColumns={columns.length}
                 columns={columns}

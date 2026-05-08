@@ -76,7 +76,7 @@ function ProjectPanel({ project, onMeetingSelect, defaultOpen = false, workspace
   const projectTasks = tasks.filter(
     (t) =>
       t.projectId === project.id ||
-      t.project === project.name ||   // legacy text match — remove once all tasks use projectId
+      (!t.projectId && t.project === project.name) ||   // legacy text match for tasks without projectId
       (t.meetingId !== undefined && projectMeetings.some((m) => m.id === t.meetingId))
   );
   const completedCount = projectTasks.filter((t) => t.status === 'completed').length;
@@ -314,7 +314,7 @@ function UnassignedPanel({ projects, onMeetingSelect }: { projects: DbProject[];
   const { user } = useUserStore();
 
   const unassignedMeetings = meetings.filter((m) => !m.projectId);
-  const unassignedTasks = tasks.filter((t) => !t.project && !t.meetingId);
+  const unassignedTasks = tasks.filter((t) => !t.projectId && !t.project && !t.meetingId);
 
   if (unassignedMeetings.length === 0 && unassignedTasks.length === 0) return null;
 

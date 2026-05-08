@@ -92,6 +92,9 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null);
 
+  const getTaskProjectLabel = (task: Task) =>
+    projects.find((p) => p.id === task.projectId)?.name ?? task.project ?? null;
+
   // Tasks scoped to active workspace
   const workspaceTasks = activeWorkspace?.id
     ? tasks.filter((t) => {
@@ -505,8 +508,8 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
                   {task.category && (
                     <Badge variant="outline" className="text-xs">{task.category}</Badge>
                   )}
-                  {task.project && (
-                    <Badge variant="outline" className="text-xs text-blue-600 border-blue-200">{task.project}</Badge>
+                  {getTaskProjectLabel(task) && (
+                    <Badge variant="outline" className="text-xs text-blue-600 border-blue-200">{getTaskProjectLabel(task)}</Badge>
                   )}
                 </div>
                 {expandedTaskId === task.id && task.description && (
