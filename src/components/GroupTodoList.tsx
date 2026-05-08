@@ -405,6 +405,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
               tasks={nonRequestedTasks.filter((t) =>
                 !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase())
               )}
+              projects={projects}
               onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
               onTaskClick={(task) => setDetailTask({ ...task })}
             />
