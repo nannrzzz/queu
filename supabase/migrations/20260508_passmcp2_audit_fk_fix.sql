@@ -1,0 +1,12 @@
+-- Pass MCP2: Fix mcp_audit_log FK so audit rows land for both PAT and OAuth tokens.
+--
+-- Background:
+--   mcp_audit_log.token_id originally referenced personal_access_tokens(id) only.
+--   But OAuth tokens live in oauth_access_tokens, so any OAuth-based MCP call
+--   was silently failing the audit insert with a FK constraint violation.
+--
+-- Decision:
+--   Drop the FK entirely. token_id stays as a plain uuid (soft reference).
+--   We do not need referential integrity for audit rows; we want them to
+--   survive token revocation/deletion AND work across both token tables.
+alter table mcp_audit_log drop constraint if exists mcp_audit_log_token_id_fkey;
