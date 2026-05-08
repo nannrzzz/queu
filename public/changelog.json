@@ -3,68 +3,50 @@
   "entries": [
     {
       "date": "2026-05-07",
-      "title": "Connect your AI assistant to Queu, build a home page that's all yours, and a smarter Brain Dump",
+      "title": "Plug AI into Queu — and let it do the boring stuff for you",
       "items": [
-        "🤖 Connect your AI assistant — Queu now talks to Claude, Cursor, Zed, and other AI tools. Ask Claude what's on your plate, have it create tasks for you, or let it set up a brand new workspace from a 5-minute conversation.",
-        "✨ The 'Onboard me to Queu' magic trick — connect Claude Desktop, click one button in its prompts menu, and the AI builds your categories, projects, templates, and starter tasks based on how you actually work. No more staring at an empty workspace wondering where to start.",
-        "🔑 Two ways to connect — generate a token at Settings → API for power users, or use the new one-click Custom Connector flow if you're on Claude.ai. Whichever you prefer.",
-        "🏠 Modular home page — pick exactly which widgets show up and in what order. Daily Brief, Meetings, Tasks Due Today, Tasks Due This Week, Completed Tasks, and more. Configure at Settings → Personalize → Home Layout. Per workspace.",
-        "🧩 Smart pairing — when 'Tasks Due Today' and 'Tasks Due This Week' are next to each other, they auto-pair into a 2-column grid on desktop.",
-        "🌅 Time-aware home greeting — morning brief, afternoon focus, evening debrief, night prep. Sets the tone every time you open Queu.",
-        "🧹 Friendly empty state — turn off all your home widgets and you'll get a helpful nudge instead of a blank screen.",
-        "🧠 Brain Dump default due date — pick a fallback at Settings → Workspace so dumped items never silently fall off your radar. Options: Today, Tomorrow, End of this week (recommended), End of next week, or none.",
-        "🏷️ Brain Dump source badges — every item now shows where its due date came from: 🤖 AI badge for AI-inferred dates, 'Default' for the workspace fallback, 'Manual' if you set it yourself.",
-        "📅 Bulk due-date assign in Brain Dump — set the due date for every pending item at once. Big help when you've captured a bunch of related thoughts in one go.",
-        "💼 Workspaces simplified to Work and Personal — pick one and your workspace is half-set-up before you do anything. Work seeds with Sales/Ops/R&D/Admin categories and work templates; Personal seeds with Errands/Health/Finance/Home and personal templates.",
-        "🎨 Color picker fix — color swatches in Create/Edit Category and Project modals were rendering blank. Fixed.",
-        "💡 Smarter Settings tooltips — examples in Categories/Projects/Templates now match your workspace type (Work shows 'Sales, Ops, R&D, Marketing'; Personal shows 'Home, Health, Family, Hobbies').",
-        "📋 Audit log for connected AI — every action your AI takes is recorded at Settings → API. Review anytime, revoke instantly if needed.",
-        "🔒 Security & legal updates — Terms of Service and Privacy Policy now cover how connected AI handles your data. Worth a read."
+        "🤖 Your AI now talks to Queu — connect Claude, Cursor, Zed, or your favorite AI tool and start asking real questions: \"What's on my plate today?\" and get a real answer.",
+        "✨ Let AI set up your workspace — connect Claude Desktop, click one button, answer four quick questions, and watch it scaffold your categories, projects, templates, and starter tasks. No more empty-workspace paralysis.",
+        "🏠 Build the home page you actually want — pick exactly which widgets show, in what order, per workspace. Make Work and Personal feel completely different.",
+        "🌅 A home page that knows the time of day — morning brief, afternoon focus, evening debrief, night prep. A small touch you'll feel every time you open Queu.",
+        "🧠 Brain Dump that actually remembers — captured thoughts now always get a due date, so nothing silently falls off your radar. Plus bulk-set due dates for whole batches at once.",
+        "💼 Two workspace flavors, half the setup — pick Work or Personal and Queu seeds your categories, templates, and a starter project. You're already most of the way there.",
+        "🔒 Plus: AI audit log, revoke-anytime tokens, smarter Settings tooltips, color picker fix, and updated Terms & Privacy."
       ]
     },
     {
       "date": "2026-04-23",
-      "title": "Note sharing, task detail drawer, multi-assignee overhaul, and workspace groups",
+      "title": "Share notes, juggle assignees, and run your team without spreadsheets",
       "items": [
-        "Note sharing — notes can now be Private (just you), Workspace (everyone in the workspace), or Specific (pick exact members and groups). Blue badge = workspace-visible, purple badge = X people.",
-        "Task Detail Drawer — click any task title in the list or Kanban board to open a slide-in drawer with all task info. Edit or delete on demand without opening the full modal.",
-        "Multi-assignee tasks — assign a task to multiple people at once. Each assignee gets their own status (pending / accepted / completed / declined). Progress shows as an avatar stack with an X/Y Complete pill.",
-        "Shared vs. Delegated task modes — Shared means everyone owns it together; Delegated creates a child task per assignee under your parent shell.",
-        "Assign tasks to a whole Group — pick a group in the assignee picker and the task fans out to all group members automatically.",
-        "Workspace Groups UI — manage group membership directly from the Members page. Add or remove members from multiple groups, or view your groups with member chips.",
-        "Group filter on Tasks list and Kanban — filter your task view by workspace group so you only see work relevant to a specific team.",
-        "Project Groups — add entire workspace groups to a project from the Team Access section. Group members get project access automatically.",
-        "Team Access on every project card — owners can now add or remove project members directly from the Projects view without going to Settings.",
-        "Duplicate member warning — if the same email appears more than once in your workspace, an amber badge flags it. Owners can remove the duplicate inline.",
-        "Fix: Kanban board crash when loading task cards with an assignee — missing prop now passed correctly throughout the column chain."
+        "🔗 Share notes properly — keep them Private, share with the whole Workspace, or pick exact people and groups. Color badges tell you who can see what at a glance.",
+        "📂 Task Detail Drawer — click any task title from the list or Kanban and a clean side drawer slides in. Edit on the spot, no more full-page modal interruptions.",
+        "👥 Assign tasks to multiple people — each assignee gets their own status. See progress as an avatar stack with X/Y Complete pill.",
+        "🤝 Shared vs. Delegated modes — Shared means you all own it together; Delegated spins up a copy for each person under your parent task.",
+        "🏷️ Workspace Groups — bundle members into teams, then assign tasks or grant project access to a whole group at once. No more clicking each person.",
+        "🎯 Filter Tasks and Kanban by group — see only what's relevant to a specific team.",
+        "🛡️ Cleaner project access — manage who's on each project right from the Projects view, no Settings detour."
       ]
     },
     {
       "date": "2026-04-22",
-      "title": "Requested Tasks, Activity Ticker, smarter invite flow, and member access controls",
+      "title": "Tasks land in your court only when you say so",
       "items": [
-        "Requested Tasks — tasks assigned to you by someone else land in a dedicated yellow widget (list view) or column (Kanban), so nothing slips into your list without your say-so",
-        "Accept, complete immediately, or decline an assigned task — with an optional response note on decline",
-        "Task assignment now includes a Context Note field — assigners can explain why a task is being sent",
-        "Activity Ticker in the desktop header — see live workspace activity rotating every 5 seconds; click to open the full Activity Log",
-        "Hide the ticker with the × button — your preference is saved",
-        "Workspace invite flow updated — invitees see a personalized \"You're invited to Queu\" screen, not a generic welcome",
-        "Accepted invites land you directly in the invited workspace — no setup modals in the way",
-        "Personal Workspace revealed after your first task (for invited users) — with a 3-step tour covering calendar, tasks, and Brain Dump",
-        "Member access tightened — Members only see projects they're added to, meetings they're invited to, and tasks they created or are assigned to",
-        "Security hardening — six database RLS policies updated to properly scope data per user and role"
+        "📨 Requested Tasks inbox — assigned tasks now land in a dedicated yellow widget instead of cluttering your list. Accept, complete, or decline (with an optional note) on your terms.",
+        "📝 Context Notes on assignments — assigners can finally explain *why* they're sending you something. No more guessing.",
+        "📺 Activity Ticker in the header — live feed of what's happening in your workspace. Click to open the full Activity Log. Hide it with × if you'd rather focus.",
+        "💌 A real invite experience — invitees see a personalized \"You're invited to Queu\" screen, not a generic welcome. Accept once, land in the right workspace.",
+        "🔐 Members see only their stuff — projects they're on, meetings they're invited to, tasks they own. Privacy by default."
       ]
     },
     {
       "date": "2026-04-20",
-      "title": "Kanban overhaul, drag-and-drop, and meeting automations",
+      "title": "Kanban gets the upgrade it deserved",
       "items": [
-        "Full-width Kanban board on desktop — columns now stretch evenly",
-        "Drag-and-drop task cards between columns using smooth animations",
-        "Inline task editing directly on Kanban cards",
-        "Meeting auto-task rules — automatically create tasks when a meeting title matches a pattern",
-        "Automations tab added to Settings (was hidden due to a tab count bug — now fixed)",
-        "Projects bug fix — projects now load correctly after workspace switch"
+        "📋 Full-width Kanban board on desktop — columns finally stretch evenly across your screen.",
+        "🖱️ Drag-and-drop task cards between columns with smooth animations.",
+        "✏️ Inline editing — tweak tasks right on the Kanban card without opening anything.",
+        "⚡ Meeting auto-task rules — set a pattern (\"1:1\") and Queu creates tasks for you every time a meeting matches.",
+        "🎛️ Settings → Automations is back where it belongs (a tab-count bug had it hidden — fixed)."
       ]
     }
   ]
