@@ -160,8 +160,6 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
       ]);
       if (!membersRes.error) setMembers((membersRes.data ?? []) as WorkspaceMember[]);
       if (!categoriesRes.error) setCategories((categoriesRes.data ?? []) as Category[]);
-      // [DEBUG] temporary
-      console.log('[GroupTodoList.debug] projects load', { wsId, error: projectsRes.error, count: projectsRes.data?.length ?? 0, data: projectsRes.data });
       if (!projectsRes.error) setProjects((projectsRes.data ?? []) as {id: string, name: string}[]);
       if (!groupsRes.error) setGroups((groupsRes.data ?? []) as { id: string; name: string; color: string }[]);
       if (!mgRes.error) setMemberGroups((mgRes.data ?? []) as { member_id: string; group_id: string }[]);

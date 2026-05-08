@@ -522,15 +522,6 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
     ? rawColumns.map(toDisplayColumn)
     : KANBAN_COLUMNS;
 
-  // [DEBUG] temporary
-  if (typeof window !== 'undefined' && filterProject !== '__all__') {
-    // eslint-disable-next-line no-console
-    console.log('[KanbanBoard.debug] projectOptions branch', {
-      using_real_projects: projects.length > 0,
-      projects_length: projects.length,
-    });
-  }
-
   const projectOptions = projects.length > 0
     ? projects
     : Array.from(new Set(tasks.map((t) => t.project).filter(Boolean) as string[]))
@@ -540,24 +531,6 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, projects = [] 
   const groupMemberIds = filterGroup === '__all__' ? null : new Set(
     memberGroups.filter((mg) => mg.group_id === filterGroup).map((mg) => mg.member_id)
   );
-
-  // [DEBUG] temporary diagnostic logging — remove once project filter bug is solved
-  if (filterProject !== '__all__' && typeof window !== 'undefined') {
-    const sample = tasks.slice(0, 3).map((t) => ({
-      title: t.title,
-      projectId: t.projectId,
-      project: t.project,
-    }));
-    // eslint-disable-next-line no-console
-    console.log('[KanbanBoard.debug] project filter active', {
-      filterProject,
-      filterProject_type: typeof filterProject,
-      projects_count: projects.length,
-      projects_sample: projects.slice(0, 3),
-      tasks_count: tasks.length,
-      tasks_sample: sample,
-    });
-  }
 
   const filteredTasks = tasks.filter((t) => {
     const matchesProject = (() => {
