@@ -62,7 +62,7 @@ const tools = new Map<string, { def: McpToolDefinition; handler: McpToolHandler 
 const rateLimitWindow = new Map<string, number[]>();
 const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
-const READ_TOOLS = new Set(['list_tasks', 'list_meetings', 'list_projects', 'get_briefing', 'search', 'whoami']);
+const READ_TOOLS = new Set(['list_tasks', 'list_meetings', 'list_projects', 'get_briefing', 'search', 'whoami', 'ask_help']);
 const WRITE_TOOLS = new Set(['create_task', 'update_task', 'complete_task', 'create_meeting', 'create_project', 'brain_dump', 'create_category', 'create_template', 'bulk_create_tasks']);
 const ADMIN_TOOLS = new Set(['update_workspace', 'set_home_layout']);
 

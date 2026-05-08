@@ -98,6 +98,16 @@ function getHelpResources() {
   }));
 }
 
+export function getHelpArticlesForSearch(): Array<{
+  sectionId: string;
+  sectionLabel: string;
+  articleId: string;
+  title: string;
+  content: string;
+}> {
+  return helpArticles.slice();
+}
+
 export function getRegisteredResources() {
   return [
     ...RESOURCES.map((r) => ({

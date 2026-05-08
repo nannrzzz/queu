@@ -1,4 +1,5 @@
 import { registerMcpTool } from './mcp.ts';
+import { getHelpArticlesForSearch } from './mcpResources.ts';
 import { supabaseAdmin } from './supabase.ts';
 import { DEFAULT_ORDER } from '../../src/lib/homeWidgets.ts';
 
@@ -324,6 +325,78 @@ registerTool(
     }
 
     return { query: q, total, ...combined };
+  }
+);
+
+registerTool(
+  {
+    name: 'ask_help',
+    description: "Search Queu's product help articles for guidance. Call this whenever the user asks how to do something in Queu, what a feature does, how to set something up, or any product question. Returns the most relevant articles with their full content. Always prefer this over guessing.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: "The user's question, or any keywords describing what they want to learn about. Free-form text is fine." },
+        max_results: { type: 'number', description: 'Optional. How many articles to return. Default 3, max 10.' },
+      },
+      required: ['question'],
+    },
+  },
+  async (args, _ctx) => {
+    const a = args as { question: string; max_results?: number };
+    const question = (a.question ?? '').trim();
+    if (!question) throw new Error('question is required');
+
+    const limit = Math.max(1, Math.min(10, Math.floor(a.max_results ?? 3)));
+
+    const articles = getHelpArticlesForSearch();
+    if (articles.length === 0) {
+      return { matches: [], message: 'No help articles available.' };
+    }
+
+    const STOPWORDS = new Set(['the', 'a', 'an', 'is', 'are', 'do', 'does', 'how', 'to', 'i', 'me', 'my', 'of', 'for', 'in', 'on', 'and', 'or', 'what', 'can', 'will', 'with', 'by']);
+    const terms = Array.from(
+      new Set(
+        question
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter((t) => t.length >= 3 && !STOPWORDS.has(t))
+      )
+    );
+
+    if (terms.length === 0) {
+      terms.push(question.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim());
+    }
+
+    const scored = articles
+      .map((article) => {
+        const titleLower = article.title.toLowerCase();
+        const contentLower = article.content.toLowerCase();
+        let score = 0;
+        for (const term of terms) {
+          if (!term) continue;
+          if (titleLower.includes(term)) score += 10;
+          const matches = contentLower.split(term).length - 1;
+          score += Math.min(5, matches);
+          if (article.sectionLabel.toLowerCase().includes(term)) score += 3;
+        }
+        return { article, score };
+      })
+      .filter((s) => s.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
+
+    return {
+      matches: scored.map(({ article, score }) => ({
+        uri: `queu://docs/help/${article.sectionId}/${article.articleId}`,
+        title: article.title,
+        section: article.sectionLabel,
+        score,
+        content: article.content,
+      })),
+      query_terms: terms,
+      total_articles_searched: articles.length,
+    };
   }
 );
 
