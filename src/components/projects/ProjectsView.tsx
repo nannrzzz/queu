@@ -170,7 +170,18 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
       .order('created_at', { ascending: true });
     const allProjects = (data ?? []) as DbProject[];
 
-    if (isOwner || canSeeAll) {
+    // Check ownership directly against DB inside the load to avoid a state-race
+    // between the dedicated owner useEffect and the load useEffect.
+    // (The separate `isOwner` state + its useEffect still drives downstream
+    //  features like the members panel — but this load doesn't trust it.)
+    const { data: wsRow } = await supabase
+      .from('workspaces')
+      .select('owner_id')
+      .eq('id', wsId)
+      .maybeSingle();
+    const ownerNow = (wsRow as { owner_id: string } | null)?.owner_id === user.id;
+
+    if (ownerNow || canSeeAll) {
       setProjects(allProjects);
     } else {
       // Members only see projects they are explicitly added to via project_members
@@ -197,7 +208,7 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
       );
       setProjects(allProjects.filter((p) => visibleIds.has(p.id)));
     }
-  }, [wsId, user.id, canSeeAll, isOwner]);
+  }, [wsId, user.id, canSeeAll]);
 
   const loadRules = useCallback(async () => {
     if (!wsId) { setRules([]); return; }
