@@ -274,7 +274,7 @@ calendarRouter.post('/events', async (
 
 function mapGoogleEvent(event: GoogleCalendarEvent, now: Date, tz = 'UTC') {
   const startRaw = event.start?.dateTime ?? event.start?.date ?? '';
-  const startDate = startRaw ? new Date(startRaw) : now;
+  const startDate = parseEventStart(event, now);
   const isPast = startDate < now;
 
   const dateLabel = formatDateLabel(startDate, now, tz);
@@ -324,19 +324,38 @@ function mapGoogleEvent(event: GoogleCalendarEvent, now: Date, tz = 'UTC') {
   };
 }
 
-function formatDateLabel(date: Date, now: Date, tz = 'UTC'): string {
-  // Compare calendar dates in the user's timezone, not UTC
-  const toTZMidnight = (d: Date) => {
-    const s = d.toLocaleDateString('en-CA', { timeZone: tz }); // YYYY-MM-DD
-    return new Date(s + 'T00:00:00');
-  };
-  const today = toTZMidnight(now);
-  const target = toTZMidnight(date);
-  const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+function parseEventStart(event: GoogleCalendarEvent, fallback: Date): Date {
+  if (event.start?.dateTime) return new Date(event.start.dateTime);
+  if (event.start?.date) return new Date(`${event.start.date}T12:00:00Z`);
+  return fallback;
+}
 
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Tomorrow';
-  if (diffDays === -1) return 'Yesterday';
+function formatDateLabel(date: Date, now: Date, tz = 'UTC'): string {
+  // Get YYYY-MM-DD in the user's timezone for both dates
+  const targetYmd = date.toLocaleDateString('en-CA', { timeZone: tz });
+  const todayYmd = now.toLocaleDateString('en-CA', { timeZone: tz });
+
+  if (targetYmd === todayYmd) return 'Today';
+
+  // Compute tomorrow / yesterday in the user's timezone by adding/subtracting
+  // 24h from "now" and re-formatting. This handles DST transitions naturally.
+  const tomorrow = new Date(now.getTime() + 86400000);
+  const yesterday = new Date(now.getTime() - 86400000);
+  const tomorrowYmd = tomorrow.toLocaleDateString('en-CA', { timeZone: tz });
+  const yesterdayYmd = yesterday.toLocaleDateString('en-CA', { timeZone: tz });
+
+  if (targetYmd === tomorrowYmd) return 'Tomorrow';
+  if (targetYmd === yesterdayYmd) return 'Yesterday';
+
+  // For the rest, fall back to native locale formatting in the user's tz.
+  // Determine whether the target is within the next 6 days for weekday label.
+  // Compute diffDays using the YMD strings (no DST landmines).
+  const [ty, tm, td] = targetYmd.split('-').map(Number);
+  const [ny, nm, nd] = todayYmd.split('-').map(Number);
+  const targetUtc = Date.UTC(ty, tm - 1, td);
+  const todayUtc = Date.UTC(ny, nm - 1, nd);
+  const diffDays = Math.round((targetUtc - todayUtc) / 86400000);
+
   if (diffDays > 1 && diffDays < 7) return date.toLocaleDateString('en-US', { weekday: 'long', timeZone: tz });
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: tz });
 }

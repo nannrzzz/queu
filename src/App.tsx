@@ -123,6 +123,12 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
     useCalendarSync({ getGoogleToken });
 
+  useEffect(() => {
+    const handler = () => sync();
+    window.addEventListener('queu-trigger-calendar-sync', handler);
+    return () => window.removeEventListener('queu-trigger-calendar-sync', handler);
+  }, [sync]);
+
   useGlobalShortcuts({
     onOpenShortcutHelp: () => setShowShortcutHelp(true),
     onNewTask: () => window.dispatchEvent(new CustomEvent('queu:open-quick-task')),
@@ -231,7 +237,16 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'projects':
         return <ProjectsView onMeetingSelect={handleMeetingSelect} />;
       case 'calendar':
-        return wrap(<CalendarView onMeetingSelect={handleMeetingSelect} />);
+        return wrap(
+          <CalendarView
+            onMeetingSelect={handleMeetingSelect}
+            onSync={() => sync()}
+            syncing={calendarLoading}
+            syncError={calendarError}
+            lastSynced={lastSynced}
+            hasGoogleToken={!!getGoogleToken}
+          />
+        );
       case 'notes':
         return <NotesView />
       case 'ai-chat':
