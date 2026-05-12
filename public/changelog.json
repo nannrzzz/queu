@@ -2,6 +2,28 @@
   "version": "2026-04-20",
   "entries": [
     {
+      "date": "2026-05-12",
+      "title": "Calendar and Projects, restructured — same Queu, way better to live in",
+      "items": [
+        "📅 New Calendar views — switch between Day, Week, and Month from the top-right of the Calendar tab. Week is the default on desktop, Day on mobile, and Queu remembers your last pick.",
+        "🗓️ Week view is the new landing page — a stacked agenda of the next 7 days, today first, with meetings and tasks laid out underneath each day.",
+        "🔍 Month view actually shows meetings now — up to 2 meeting titles per cell on desktop (mobile keeps the compact dots). The dead 4-dot legend is gone.",
+        "🔴 'Now' indicator — a subtle red line and 'Now · 3:45 PM' label appears at the current time in Day view and today's section of Week view, ticking every minute.",
+        "🔄 Sync status pill — a small pill under the Calendar title shows 'Syncing…', 'Synced 4m ago', or 'Sync failed'. Tap it to sync without leaving the tab.",
+        "🕐 Find a Time, fully redesigned — now a dedicated button next to the view switcher that opens a 'When am I free?' dialog. Pre-fills your selected date, uses native time pickers, and auto-expands the first day with open slots so you actually see something useful.",
+        "🐛 Fixed: Find a Time used to assume every meeting was 60 minutes, which meant a 2-hour meeting could still surface conflicting slots during its second hour. It now uses each meeting's actual duration.",
+        "🧰 Projects toolbar — search by name or description, filter by status (Active / On Hold / Completed), and sort by recent activity, name, or project age. Filter and sort preferences persist.",
+        "🗂️ Three Projects view modes — Cards (default full accordion), Grid (compact tiles), and Board (Kanban-style lanes by status). Pick the one that fits the moment.",
+        "🎨 Project cards got cleaner — a vertical color stripe on the left edge, a fixed 5-stat health row (Meetings · Tasks · Last met · Completed this week · Open blockers) that no longer jumps around, and descriptions clamp to 2 lines until expanded.",
+        "🔁 Click-to-edit project status — the Active / On Hold / Completed badge is now a one-click dropdown. No more trip to Settings to change it.",
+        "➕ + New Project opens inline — the button used to bounce you to Settings; now it opens a modal right where you are, with name, description, color, and status fields.",
+        "📌 Auto-Assign Rules moved to the top — collapsible, collapsed by default, no more scrolling past every project to find it.",
+        "⏭️ Quick Assign Skip is now a menu — choose 'Skip for now' (same as before) or 'Don't ask again' to permanently dismiss a meeting from the Quick Assign queue.",
+        "📋 Tasks 'Show all (N)' inside project cards — expand the full task list instead of being capped at 6, and Queu remembers per project. Same goes for the List vs Kanban toggle inside each project.",
+        "🐛 Fixed: all-day calendar events were sometimes showing on the wrong day (off by one or two days depending on your timezone). Fixed at the source. They now also format as 'Tomorrow · All day' instead of the awkward 'Tomorrow • All Day'."
+      ]
+    },
+    {
       "date": "2026-05-07",
       "title": "Plug AI into Queu — and let it do the boring stuff for you",
       "items": [
