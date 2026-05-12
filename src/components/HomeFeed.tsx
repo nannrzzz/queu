@@ -23,6 +23,7 @@ import { getTaskStatusStripe, getTaskPriorityBorder, getMeetingStripe } from '@/
 import { DailyBriefCard } from './DailyBriefCard';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
+import { formatMeetingWhen } from '@/lib/meetingFormat';
 import type { Task } from '@/store/types';
 import { mergeLayout, type HomeWidgetId } from '@/lib/homeWidgets';
 
@@ -754,7 +755,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
                 <div className="flex items-center gap-4 text-sm text-muted-foreground mb-2">
                   <div className="flex items-center gap-1">
                     <Calendar className="w-4 h-4" />
-                    <span>{meeting.date} • {meeting.time}</span>
+                    <span>{formatMeetingWhen(meeting.date, meeting.time)}</span>
                     {getRelativeTime(meeting.rawStart) && (
                       <span className="ml-1 text-xs font-semibold text-primary/70">({getRelativeTime(meeting.rawStart)})</span>
                     )}

@@ -30,7 +30,4 @@ export interface MeetingRule {
   project_name?: string;
 }
 
-export function formatMeetingWhen(date: string, time: string): string {
-  if (!time || time.toLowerCase() === 'all day') return `${date} · All day`;
-  return `${date} · ${time}`;
-}
+export { formatMeetingWhen } from '@/lib/meetingFormat';

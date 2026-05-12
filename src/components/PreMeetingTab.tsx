@@ -15,6 +15,7 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { ai } from '@/lib/api';
+import { formatMeetingWhen } from '@/lib/meetingFormat';
 import { toast } from 'sonner';
 
 interface Reaction {
@@ -370,7 +371,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
               <div className="flex items-center gap-3 text-sm text-muted-foreground flex-wrap">
                 <div className="flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
-                  {meeting?.date} • {meeting?.time}
+                  {meeting ? formatMeetingWhen(meeting.date, meeting.time) : ''}
                 </div>
                 {/* Linked tasks chip */}
                 {(() => {

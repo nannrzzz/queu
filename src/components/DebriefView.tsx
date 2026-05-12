@@ -18,6 +18,7 @@ import { Textarea } from "./ui/textarea";
 import { NoteDrawer, renderNoteContent } from "./ui/NoteDrawer";
 import { toast } from "sonner";
 import { parseSmartTaskInput, resolveTaskInput } from "@/lib/parseSmartTaskInput";
+import { formatMeetingWhen } from "@/lib/meetingFormat";
 import type {
   MeetingDebrief, DebriefTopic, DebriefLoop, DebriefActionItem,
 } from "../store/types";
@@ -464,7 +465,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
             <h1 className="text-xl font-semibold text-foreground">{meeting.title}</h1>
             <Badge variant="secondary" className="bg-muted text-muted-foreground text-xs">Past Meeting</Badge>
           </div>
-          <p className="text-sm text-muted-foreground mt-0.5">{meeting.date} · {meeting.time}</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{formatMeetingWhen(meeting.date, meeting.time)}</p>
           {debrief && (
             <div className="mt-2">
               <CopyButton
