@@ -3,6 +3,8 @@
 @import 'tw-animate-css';
 @import './styles/globals.css';
 
+@plugin '@tailwindcss/typography';
+
 @layer base {
   html, body, #root { min-height: 100vh; height: 100%; margin: 0; }
 

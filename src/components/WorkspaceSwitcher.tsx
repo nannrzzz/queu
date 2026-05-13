@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Plus, Building, Home, Star } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Plus, Building, Home, Info, Star } from 'lucide-react';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { ColorWheelPicker } from './ui/color-wheel-picker';
 import { Button } from './ui/button';
+import { Badge } from './ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -147,7 +148,7 @@ export function WorkspaceSwitcher() {
   if (!active || !active.id) {
     return (
       <>
-        <Button variant="outline" onClick={() => setShowCreate(true)} className="w-60 justify-start gap-2">
+        <Button variant="outline" onClick={() => setShowCreate(true)} className="w-60 max-w-[60vw] justify-start gap-2">
           <Plus className="w-4 h-4" />Create a workspace
         </Button>
         <CreateWorkspaceDialog open={showCreate} onOpenChange={setShowCreate} />
@@ -159,17 +160,19 @@ export function WorkspaceSwitcher() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" className="w-60 justify-between">
+          <Button variant="outline" className="w-60 max-w-[60vw] justify-between">
             <div className="flex items-center gap-3">
               <div
-                className={`w-6 h-6 ${colorProps(active.color).className} rounded flex items-center justify-center text-white flex-shrink-0`}
+                className={`w-7 h-7 ${colorProps(active.color).className} rounded flex items-center justify-center text-white flex-shrink-0`}
                 style={colorProps(active.color).style}
               >
                 {getIcon(active.type)}
               </div>
               <div className="text-left min-w-0">
                 <p className="font-medium truncate max-w-32">{active.name}</p>
-                <p className="text-xs text-muted-foreground">{active.memberCount} member{active.memberCount !== 1 ? 's' : ''}</p>
+                <Badge variant="secondary" className="mt-1 h-5 px-1.5 text-[10px] font-medium text-muted-foreground">
+                  {active.memberCount} member{active.memberCount !== 1 ? 's' : ''}
+                </Badge>
               </div>
             </div>
             <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />
@@ -177,7 +180,12 @@ export function WorkspaceSwitcher() {
         </DropdownMenuTrigger>
 
         <DropdownMenuContent className="w-72" align="start">
-          <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">Switch workspace</DropdownMenuLabel>
+          <DropdownMenuLabel className="flex items-center gap-1 text-xs text-muted-foreground font-normal">
+            Switch workspace
+            <span title="Click the star to set a workspace as your default — it'll be selected automatically when you log in.">
+              <Info className="w-3 h-3 text-muted-foreground/60" />
+            </span>
+          </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {workspaces.map((ws) => (
             <DropdownMenuItem
@@ -199,7 +207,12 @@ export function WorkspaceSwitcher() {
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-400/15 text-amber-500 font-medium flex-shrink-0">default</span>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground capitalize">{ws.type}</p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p className="text-xs text-muted-foreground capitalize">{ws.type}</p>
+                    <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium text-muted-foreground">
+                      {ws.memberCount} member{ws.memberCount !== 1 ? 's' : ''}
+                    </Badge>
+                  </div>
                 </div>
                 {ws.id === currentWorkspaceId && <Check className="w-4 h-4 text-primary flex-shrink-0" />}
                 <button
@@ -271,6 +284,9 @@ export function WorkspaceSwitcherInline() {
           {getIcon(active.type)}
         </div>
         <span className="flex-1 text-left text-xs font-medium text-sidebar-foreground truncate">{active.name}</span>
+        <span title="Click the star to set a workspace as your default — it'll be selected automatically when you log in.">
+          <Info className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
+        </span>
         {expanded
           ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
           : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />}
@@ -293,6 +309,9 @@ export function WorkspaceSwitcherInline() {
                 {getIcon(ws.type)}
               </div>
               <span className="flex-1 text-xs text-foreground truncate">{ws.name}</span>
+              <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium text-muted-foreground">
+                {ws.memberCount} member{ws.memberCount !== 1 ? 's' : ''}
+              </Badge>
               {ws.id === currentWorkspaceId && <Check className="w-3 h-3 text-primary flex-shrink-0" />}
               <button
                 className={`p-0.5 rounded flex-shrink-0 transition-colors ${
