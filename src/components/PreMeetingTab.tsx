@@ -677,7 +677,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
       )}
 
       {/* Meeting Notes panel */}
-      <MeetingNotesPanel meetingId={meetingId} userId={user.id} />
+  <MeetingNotesPanel meetingId={meetingId} workspaceId={activeWorkspace?.id ?? 'default'} projectId={meeting?.projectId ?? null} userId={user.id} />
     </div>
   );
 }
@@ -691,8 +691,17 @@ interface MeetingNote {
   type: 'note' | 'quick-copy';
 }
 
-function MeetingNotesPanel({ meetingId, userId }: { meetingId: string; userId: string }) {
+interface ProjectNote {
+  id: string;
+  title: string;
+  content: string;
+  type: 'note' | 'quick-copy';
+  updated_at: string;
+}
+
+function MeetingNotesPanel({ meetingId, workspaceId, projectId, userId }: { meetingId: string; workspaceId: string; projectId: string | null; userId: string }) {
   const [notes, setNotes] = useState<MeetingNote[]>([]);
+  const [projectNotes, setProjectNotes] = useState<ProjectNote[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -707,12 +716,26 @@ function MeetingNotesPanel({ meetingId, userId }: { meetingId: string; userId: s
       .eq('meeting_id', meetingId)
       .order('created_at', { ascending: true });
     setNotes((data ?? []) as MeetingNote[]);
+
+    if (projectId) {
+      const { data: projectNotesData } = await supabase
+        .from('notes')
+        .select('id, title, content, type, updated_at')
+        .eq('workspace_id', workspaceId)
+        .eq('project_id', projectId)
+        .is('meeting_id', null)
+        .order('updated_at', { ascending: false })
+        .limit(10);
+      setProjectNotes((projectNotesData ?? []) as ProjectNote[]);
+    } else {
+      setProjectNotes([]);
+    }
   };
 
   useEffect(() => {
     if (meetingId) void load();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meetingId]);
+  }, [meetingId, projectId]);
 
   const handleAdd = async () => {
     if (!newTitle.trim()) return;
@@ -795,6 +818,23 @@ function MeetingNotesPanel({ meetingId, userId }: { meetingId: string; userId: s
               )}
             </div>
           ))}
+
+          {projectNotes.length > 0 && (
+            <div className="mt-4">
+              <div className="flex items-center gap-1.5 mb-2 text-xs text-muted-foreground">
+                <FolderOpen className="w-3 h-3" />
+                <span className="font-medium">Project notes ({projectNotes.length})</span>
+              </div>
+              <div className="space-y-1.5">
+                {projectNotes.map((n) => (
+                  <div key={n.id} className="p-2 bg-muted/40 rounded text-xs">
+                    <div className="font-medium text-foreground truncate">{n.title}</div>
+                    <div className="text-muted-foreground/70 line-clamp-2">{n.content}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {showAdd ? (
             <div className="bg-card rounded-lg border border-border/50 p-3 space-y-2">
