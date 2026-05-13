@@ -8,31 +8,27 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Badge } from './ui/badge';
 import { HorizonPicker } from './HorizonPicker';
 import { SmartTaskChips } from './SmartTaskChips';
-import { supabase } from '@/lib/supabase';
 import { parseSmartTaskInput, resolveTaskInput } from '@/lib/parseSmartTaskInput';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useKanbanColumnsStore, useKanbanColumns } from '@/store/useKanbanColumnsStore';
+import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import { toast } from 'sonner';
 import { Users, Copy, X as XIcon } from 'lucide-react';
 import type { Task } from '@/store/types';
 
-interface Category { id: string; name: string; color: string; }
-interface Project { id: string; name: string; }
-interface Member { id: string; user_id: string; name: string; avatar?: string | null; }
-interface Group { id: string; name: string; color: string; }
-interface MemberGroup { member_id: string; group_id: string; }
-
 interface TaskFormDialogProps {
   open: boolean;
   onClose: () => void;
-  /** Pre-set the status column (e.g. from Kanban + button) */
+  /** Pre-set the status column (e.g. from Kanban + button) — ignored when editTask is provided */
   defaultStatus?: Task['status'];
+  /** When provided, dialog acts as edit instead of create. */
+  editTask?: Task;
 }
 
-export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogProps) {
+export function TaskFormDialog({ open, onClose, defaultStatus, editTask }: TaskFormDialogProps) {
   const { user } = useUserStore();
   const { addTask } = useTaskStore();
   const { getUpcoming } = useMeetingStore();
@@ -75,11 +71,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
   const [linkedMeetingId, setLinkedMeetingId] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [memberGroups, setMemberGroups] = useState<MemberGroup[]>([]);
+  const { categories, projects, members, groups, memberGroups } = useWorkspaceReferenceData(wsId);
   const [assignTarget, setAssignTarget] = useState<'members' | 'group'>('members');
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
 
@@ -107,25 +99,27 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
     setStatus(defaultStatus ?? 'not-started');
   }, [defaultStatus]);
 
-  // Load categories, projects, members on open
   useEffect(() => {
-    if (!open || !wsId || wsId === 'default') return;
-    async function load() {
-      const [catRes, projRes, memberRes, groupRes, mgRes] = await Promise.all([
-        supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
-        supabase.from('projects').select('id, name').eq('workspace_id', wsId).order('name'),
-        supabase.from('workspace_members').select('id, user_id, name, avatar').eq('workspace_id', wsId).eq('status', 'active').order('name'),
-        supabase.from('workspace_groups').select('id, name, color').eq('workspace_id', wsId).order('name'),
-        supabase.from('workspace_member_groups').select('member_id, group_id'),
-      ]);
-      if (!catRes.error) setCategories((catRes.data ?? []) as Category[]);
-      if (!projRes.error) setProjects((projRes.data ?? []) as Project[]);
-      if (!memberRes.error) setMembers((memberRes.data ?? []) as Member[]);
-      if (!groupRes.error) setGroups((groupRes.data ?? []) as Group[]);
-      if (!mgRes.error) setMemberGroups((mgRes.data ?? []) as MemberGroup[]);
+    if (!open) return;
+
+    if (editTask) {
+      setTitle(editTask.title);
+      setDescription(editTask.description ?? '');
+      setDueDate(editTask.dueDate ?? '');
+      setPriority(editTask.priority);
+      setStatus(editTask.status);
+      setCategory(editTask.category ?? '');
+      setProjectId(editTask.projectId ?? '');
+      setAssigneeIds((editTask.taskAssignees?.map((a) => a.memberId).filter(Boolean) as string[]) ?? []);
+      setAssignmentMode(editTask.assignmentMode ?? 'shared');
+      setContextNote(editTask.contextNote ?? '');
+      setLinkedMeetingId(editTask.meetingId ?? '');
+      setAssignTarget('members');
+      setSelectedGroupId('');
+    } else {
+      reset();
     }
-    void load();
-  }, [open, wsId]);
+  }, [open, editTask]);
 
   const toggleAssignee = (memberId: string) => {
     setAssigneeIds((prev) =>
@@ -141,7 +135,10 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
     setAssignTarget('members'); setSelectedGroupId('');
   };
 
-  const handleClose = () => { reset(); onClose(); };
+  const handleClose = () => {
+    if (!editTask) reset();
+    onClose();
+  };
 
   const handleSave = async () => {
     if (!title.trim()) return;
@@ -169,6 +166,27 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
       : undefined;
 
     try {
+      if (editTask) {
+        // Multi-assignee re-assignment is out of T2 scope.
+        await updateTask(editTask.id, {
+          title: resolved.cleanTitle || title.trim(),
+          description: description || undefined,
+          dueDate: finalDueDate,
+          priority,
+          status,
+          category: category && category !== '_none' ? category : undefined,
+          project: projectId && projectId !== '_none'
+            ? projects.find((p) => p.id === projectId)?.name
+            : undefined,
+          projectId: projectId && projectId !== '_none' ? projectId : undefined,
+          meetingId: linkedMeetingId && linkedMeetingId !== '_none' ? linkedMeetingId : undefined,
+          contextNote: contextNote.trim() || undefined,
+        }, user.id);
+        toast.success('Task updated');
+        handleClose();
+        return;
+      }
+
       // 1. Create the base task
       const newTaskId = crypto.randomUUID();
       await addTask(
@@ -227,7 +245,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
       toast.success(successMsg);
       handleClose();
     } catch {
-      toast.error('Failed to create task');
+      toast.error(editTask ? 'Failed to update task' : 'Failed to create task');
     } finally {
       setSaving(false);
     }
@@ -237,7 +255,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New Task</DialogTitle>
+          <DialogTitle>{editTask ? 'Edit Task' : 'New Task'}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
           {/* Title */}
@@ -592,7 +610,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus }: TaskFormDialogP
 
         <div className="flex gap-2 pt-2">
           <Button onClick={handleSave} disabled={!title.trim() || saving} className="flex-1">
-            {saving ? 'Saving…' : 'Create Task'}
+            {saving ? 'Saving…' : editTask ? 'Save Changes' : 'Create Task'}
           </Button>
           <Button variant="outline" onClick={handleClose}>Cancel</Button>
         </div>

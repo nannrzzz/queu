@@ -24,7 +24,6 @@ function addDays(days: number): string {
 
 // ─── Priority styling ─────────────────────────────────────────────────────────
 const PRIORITY_STYLES: Record<string, { dot: string; label: string }> = {
-  urgent: { dot: 'bg-red-500',    label: 'text-red-500' },
   high:   { dot: 'bg-orange-500', label: 'text-orange-500' },
   medium: { dot: 'bg-yellow-500', label: 'text-yellow-500' },
   low:    { dot: 'bg-blue-400',   label: 'text-blue-400' },
@@ -110,8 +109,8 @@ export function TaskBurn({ open, onClose }: TaskBurnProps) {
       if (!/^\d{4}-\d{2}-\d{2}/.test(t.dueDate)) return false;
       return t.dueDate.slice(0, 10) <= todayStr;
     }).sort((a, b) => {
-      const order = { urgent: 0, high: 1, medium: 2, low: 3 };
-      return (order[a.priority as keyof typeof order] ?? 2) - (order[b.priority as keyof typeof order] ?? 2);
+      const order = { high: 0, medium: 1, low: 2 };
+      return (order[a.priority as keyof typeof order] ?? 1) - (order[b.priority as keyof typeof order] ?? 1);
     });
     setBurnQueue(queue);
     setIndex(0);
@@ -283,11 +282,6 @@ export function TaskBurn({ open, onClose }: TaskBurnProps) {
 
               {/* Title */}
               <h3 className="text-lg font-semibold text-foreground leading-snug">{currentTask.title}</h3>
-
-              {/* Notes preview */}
-              {currentTask.notes && (
-                <p className="text-sm text-muted-foreground line-clamp-2">{currentTask.notes}</p>
-              )}
 
               {/* Meta row */}
               <div className="flex items-center gap-3 pt-1">

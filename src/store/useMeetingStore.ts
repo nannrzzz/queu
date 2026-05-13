@@ -163,6 +163,11 @@ export const useMeetingStore = create<MeetingStore>()(
 async function upsertMeetingsToSupabase(meetings: Meeting[], userId: string) {
   if (!meetings.length) return;
 
+  if (!userId) {
+    console.warn('[useMeetingStore] Skipping upsert: no userId provided.');
+    return;
+  }
+
   const rows = meetings.map((m) => ({
     id: m.id,
     user_id: userId,
@@ -182,9 +187,37 @@ async function upsertMeetingsToSupabase(meetings: Meeting[], userId: string) {
     updated_at: new Date().toISOString(),
   }));
 
+  const ids = meetings.map((m) => m.id);
+  const { data: existingRows, error: selectErr } = await supabase
+    .from('meetings')
+    .select('id, user_id')
+    .in('id', ids);
+
+  if (selectErr) {
+    console.error('[useMeetingStore] upsert pre-check error:', selectErr);
+    return;
+  }
+
+  const poisonedIds = new Set(
+    (existingRows ?? [])
+      .filter((row) => row.user_id && row.user_id !== userId)
+      .map((row) => row.id)
+  );
+
+  if (poisonedIds.size > 0) {
+    const sample = Array.from(poisonedIds).slice(0, 10);
+    console.warn(
+      `[useMeetingStore] Skipping ${poisonedIds.size} meeting upsert(s) — row(s) have a different user_id (possible historical data). Sample IDs:`,
+      sample
+    );
+  }
+
+  const safeRows = rows.filter((r) => !poisonedIds.has(r.id));
+  if (safeRows.length === 0) return;
+
   const { error } = await supabase
     .from('meetings')
-    .upsert(rows, { onConflict: 'id' });
+    .upsert(safeRows, { onConflict: 'id' });
 
   if (error) {
     console.error('[useMeetingStore] upsert error:', error);

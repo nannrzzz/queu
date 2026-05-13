@@ -45,7 +45,8 @@ const STATUS_COLOR = {
 export function TaskProgressCard({ assignees, mode, isCreator }: TaskProgressCardProps) {
   const [expanded, setExpanded] = useState(false);
 
-  if (!isCreator || assignees.length === 0) return null;
+  if (assignees.length === 0) return null;
+  if (mode === 'delegated' && !isCreator) return null;
 
   const active = assignees.filter((a) => a.status !== 'declined');
   const completed = active.filter((a) => a.status === 'completed').length;

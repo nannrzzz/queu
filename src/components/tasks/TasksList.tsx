@@ -1,0 +1,314 @@
+import { useEffect, useState } from 'react';
+import { Calendar, MoreVertical, Edit, Trash2, ChevronDown, ChevronRight, CheckSquare, AlertCircle, Plus } from 'lucide-react';
+import { Card } from '../ui/card';
+import { Checkbox } from '../ui/checkbox';
+import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
+import { EmptyState } from '../ui/EmptyState';
+import { getTaskStatusStripe, getTaskPriorityBorder } from '@/lib/cardClassNames';
+import { horizonToIsoDate, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
+import { TaskProgressCard } from '../TaskProgressCard';
+import type { Task } from '@/store/types';
+
+const SECTION_KEYS = ['overdue', 'today', 'this-week', 'later', 'no-date', 'completed'] as const;
+type SectionKey = typeof SECTION_KEYS[number];
+
+function emptyCollapsedState(): Record<SectionKey, boolean> {
+  return {
+    overdue: false,
+    today: false,
+    'this-week': false,
+    later: false,
+    'no-date': false,
+    completed: false,
+  };
+}
+
+export function TasksList({
+  allTasks,
+  filteredTasks,
+  isPersonal,
+  workspaceId,
+  bulkMode,
+  selectedIds,
+  onToggleSelect,
+  onNewTask,
+  onOpenDetail,
+  onEdit,
+  onDelete,
+  onToggleComplete,
+  expandedTaskId,
+  onToggleExpanded,
+  getTaskProjectLabel,
+  getMeeting,
+  userId,
+  onMeetingSelect,
+  getStatusColor,
+}: {
+  allTasks: Task[];
+  filteredTasks: Task[];
+  isPersonal: boolean;
+  workspaceId: string;
+  bulkMode: boolean;
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+  onNewTask: () => void;
+  onOpenDetail: (task: Task) => void;
+  onEdit: (task: Task) => void;
+  onDelete: (task: Task) => void;
+  onToggleComplete: (task: Task) => void;
+  expandedTaskId: string | null;
+  onToggleExpanded: (taskId: string | null) => void;
+  getTaskProjectLabel: (task: Task) => string | null;
+  getMeeting: (meetingId: string) => { title: string } | undefined;
+  userId: string;
+  onMeetingSelect?: (meetingId: string) => void;
+  getStatusColor: (status: string) => string;
+}) {
+  const [collapsedSections, setCollapsedSections] = useState<Record<SectionKey, boolean>>(emptyCollapsedState());
+
+  useEffect(() => {
+    if (!workspaceId) {
+      setCollapsedSections(emptyCollapsedState());
+      return;
+    }
+    try {
+      const raw = window.localStorage.getItem(`queu:tasks-list-collapse:${workspaceId}`);
+      if (!raw) {
+        setCollapsedSections(emptyCollapsedState());
+        return;
+      }
+      const parsed = JSON.parse(raw) as Partial<Record<SectionKey, boolean>>;
+      setCollapsedSections({ ...emptyCollapsedState(), ...parsed });
+    } catch {
+      setCollapsedSections(emptyCollapsedState());
+    }
+  }, [workspaceId]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    try {
+      window.localStorage.setItem(`queu:tasks-list-collapse:${workspaceId}`, JSON.stringify(collapsedSections));
+    } catch {
+      // ignore storage failures
+    }
+  }, [workspaceId, collapsedSections]);
+
+  if (allTasks.length === 0) {
+    return (
+      <div className="px-4 py-4 space-y-3">
+        <EmptyState
+          icon={CheckSquare}
+          title="No tasks yet"
+          description={isPersonal
+            ? 'Keep your personal backlog moving. Try the / command palette and type "new task" to create one fast.'
+            : 'Keep the team moving. Try the / command palette and type "new task" to create one fast.'}
+          primaryAction={{ label: 'New Task', onClick: onNewTask, icon: Plus }}
+          className="py-10"
+        />
+      </div>
+    );
+  }
+
+  const todayIso = horizonToIsoDate('today');
+  const weekEndIso = horizonToIsoDate('this-week');
+  const openTasks = filteredTasks.filter((task) => task.status !== 'completed');
+  const completedTasks = filteredTasks.filter((task) => task.status === 'completed');
+
+  const buckets: Record<Exclude<SectionKey, 'completed'>, Task[]> = {
+    overdue: [],
+    today: [],
+    'this-week': [],
+    later: [],
+    'no-date': [],
+  };
+
+  for (const task of openTasks) {
+    const dueDate = task.dueDate;
+    const isNoDate = !dueDate || dueDate === 'No due date' || !/^\d{4}-\d{2}-\d{2}/.test(dueDate);
+    if (isNoDate) {
+      buckets['no-date'].push(task);
+      continue;
+    }
+    if (isOverdue(dueDate)) {
+      buckets.overdue.push(task);
+      continue;
+    }
+    if (todayIso && dueDate === todayIso) {
+      buckets.today.push(task);
+      continue;
+    }
+    if (weekEndIso && dueDate <= weekEndIso) {
+      buckets['this-week'].push(task);
+      continue;
+    }
+    buckets.later.push(task);
+  }
+
+  const sections: Array<{ key: SectionKey; label: string; tasks: Task[] }> = [
+    { key: 'overdue', label: 'Overdue', tasks: buckets.overdue },
+    { key: 'today', label: 'Today', tasks: buckets.today },
+    { key: 'this-week', label: 'This Week', tasks: buckets['this-week'] },
+    { key: 'later', label: 'Later', tasks: buckets.later },
+    { key: 'no-date', label: 'No Date', tasks: buckets['no-date'] },
+    { key: 'completed', label: 'Completed', tasks: completedTasks },
+  ].filter((section) => section.tasks.length > 0);
+
+  const renderTaskCard = (task: Task) => {
+    const displayDate = isoToDisplayLabel(task.dueDate);
+    const overdue = isOverdue(task.dueDate) && task.status !== 'completed';
+    const selected = selectedIds.has(task.id);
+
+    return (
+      <Card
+        key={task.id}
+        className={`bg-card rounded-xl p-4 shadow-sm border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} transition-all duration-200 hover:shadow-md ${selected ? 'ring-2 ring-primary/50 bg-primary/5' : ''}`}
+        onClick={() => {
+          if (bulkMode) onToggleSelect(task.id);
+          else onOpenDetail(task);
+        }}
+      >
+        <div className="flex items-start gap-3">
+          {bulkMode ? (
+            <Checkbox
+              checked={selected}
+              onCheckedChange={() => onToggleSelect(task.id)}
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1"
+            />
+          ) : (
+            <Checkbox
+              checked={task.status === 'completed'}
+              onCheckedChange={() => onToggleComplete(task)}
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1"
+            />
+          )}
+          <div className="flex-1">
+            <div className="flex items-start justify-between mb-2 gap-2">
+              <h3
+                className={`font-medium flex items-center gap-1 cursor-pointer ${task.status === 'completed' ? 'line-through text-muted-foreground/60' : 'text-foreground'}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (bulkMode) onToggleSelect(task.id);
+                  else onOpenDetail(task);
+                }}
+              >
+                {task.title}
+                {task.description && (
+                  expandedTaskId === task.id
+                    ? <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
+                    : <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
+                )}
+              </h3>
+              {!bulkMode && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <MoreVertical className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => onEdit(task)}>
+                      <Edit className="w-4 h-4 mr-2" />
+                      Edit Task
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="text-red-600" onClick={() => onDelete(task)}>
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Delete Task
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+            <div className="flex items-center gap-4 mb-2 flex-wrap">
+              {task.taskAssignees && task.taskAssignees.length > 0 ? (
+                <TaskProgressCard
+                  assignees={task.taskAssignees}
+                  mode={task.assignmentMode ?? 'shared'}
+                  isCreator={task.user_id === userId}
+                />
+              ) : task.assignee ? (
+                <div className="flex items-center gap-2">
+                  <Avatar className="w-6 h-6">
+                    <AvatarImage src={task.assignee.avatar} alt={task.assignee.name} />
+                    <AvatarFallback>{task.assignee.name?.[0] ?? '?'}</AvatarFallback>
+                  </Avatar>
+                  <span className="text-sm text-muted-foreground">{task.assignee.name}</span>
+                </div>
+              ) : null}
+              <div className={`flex items-center gap-1 text-sm ${overdue ? 'text-red-500' : 'text-muted-foreground'}`}>
+                {overdue ? <AlertCircle className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
+                <span>{displayDate || 'No due date'}</span>
+              </div>
+              <Badge variant="secondary" className={`text-xs ${getStatusColor(task.status)}`}>
+                {task.status.replace('-', ' ')}
+              </Badge>
+              {task.category && (
+                <Badge variant="outline" className="text-xs">{task.category}</Badge>
+              )}
+              {getTaskProjectLabel(task) && (
+                <Badge variant="outline" className="text-xs text-blue-600 border-blue-200">{getTaskProjectLabel(task)}</Badge>
+              )}
+            </div>
+            {expandedTaskId === task.id && task.description && (
+              <div className="mt-2 pt-2 border-t border-border/50 text-sm text-muted-foreground whitespace-pre-wrap">
+                {task.description}
+              </div>
+            )}
+            {task.meetingId && getMeeting(task.meetingId) && (
+              <button
+                className="text-xs text-muted-foreground/60 hover:text-primary flex items-center gap-1 cursor-pointer mt-1"
+                onClick={(e) => { e.stopPropagation(); onMeetingSelect?.(task.meetingId!); }}
+              >
+                <Calendar className="w-3 h-3" />
+                From: {getMeeting(task.meetingId)?.title}
+              </button>
+            )}
+          </div>
+        </div>
+      </Card>
+    );
+  };
+
+  const renderSection = (key: SectionKey, label: string, tasks: Task[]) => {
+    const collapsed = collapsedSections[key];
+    return (
+      <section key={key} className="space-y-2">
+        <button
+          type="button"
+          onClick={() => setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }))}
+          className="w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted/40 transition-colors"
+        >
+          <span className="flex items-center gap-1.5">
+            {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            {label}
+          </span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] normal-case tracking-normal text-muted-foreground">
+            {tasks.length}
+          </span>
+        </button>
+        {!collapsed && <div className="space-y-3">{tasks.map(renderTaskCard)}</div>}
+      </section>
+    );
+  };
+
+  return (
+    <div className="px-4 py-4 space-y-3">
+      {sections.length === 0 ? (
+        <p className="text-muted-foreground/60 text-sm text-center py-10">
+          No tasks match your filters.
+        </p>
+      ) : (
+        sections.map((section) => renderSection(section.key, section.label, section.tasks))
+      )}
+    </div>
+  );
+}

@@ -40,6 +40,12 @@ export function HorizonPicker({ value, onChange }: HorizonPickerProps) {
           const isActive =
             h.key === currentKey ||
             (h.key === 'custom' && showDateInput);
+          const customLabel = (() => {
+            if (h.key !== 'custom') return h.label;
+            if (currentKey !== 'custom' || !value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return h.label;
+            const d = new Date(`${value}T12:00:00Z`);
+            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+          })();
           return (
             <button
               key={h.key}
@@ -48,10 +54,10 @@ export function HorizonPicker({ value, onChange }: HorizonPickerProps) {
               className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                 isActive
                   ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-card text-muted-foreground border-border hover:border-border/80 hover:bg-accent'
+                : 'bg-card text-muted-foreground border-border hover:border-border/80 hover:bg-accent'
               }`}
             >
-              {h.label}
+              {customLabel}
             </button>
           );
         })}

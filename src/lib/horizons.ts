@@ -60,35 +60,32 @@ export function isoToDisplayLabel(iso: string | null | undefined): string {
   if (!iso || iso === 'No due date') return 'No due date';
   if (!/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso; // legacy free-text passthrough
 
-  const date = new Date(iso + 'T00:00:00'); // local time
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = todayLocalIso();
+  const date = new Date(iso + 'T12:00:00Z');
 
   const thisWeekEnd = horizonToIsoDate('this-week');
   const thisMonthEnd = horizonToIsoDate('this-month');
   const thisQuarterEnd = horizonToIsoDate('this-quarter');
 
-  if (iso === toIso(today)) return 'Today';
+  if (iso === today) return 'Today';
   if (iso === thisWeekEnd) return 'This Week';
   if (iso === thisMonthEnd) return 'This Month';
   if (iso === thisQuarterEnd) return 'This Quarter';
 
   // Format as "Apr 15" or "Apr 15, 2027" if different year
+  const currentYear = new Date().getFullYear();
   const opts: Intl.DateTimeFormatOptions =
-    date.getFullYear() === today.getFullYear()
+    date.getUTCFullYear() === currentYear
       ? { month: 'short', day: 'numeric' }
       : { month: 'short', day: 'numeric', year: 'numeric' };
-  return date.toLocaleDateString('en-US', opts);
+  return date.toLocaleDateString('en-US', { ...opts, timeZone: 'UTC' });
 }
 
 /** True if an ISO date string is today or in the past */
 export function isOverdue(iso: string | null | undefined): boolean {
   if (!iso || iso === 'No due date') return false;
   if (!/^\d{4}-\d{2}-\d{2}/.test(iso)) return false;
-  const due = new Date(iso + 'T00:00:00');
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return due < today;
+  return iso < todayLocalIso();
 }
 
 /** Return the horizon key that best matches a stored ISO date */
@@ -102,7 +99,14 @@ export function isoToHorizonKey(iso: string | null | undefined): HorizonKey {
 }
 
 function toIso(d: Date): string {
-  return d.toISOString().split('T')[0];
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function todayLocalIso(): string {
+  return toIso(new Date());
 }
 
 /** Kanban column definitions */
