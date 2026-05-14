@@ -2,6 +2,41 @@
   "version": "2026-04-20",
   "entries": [
     {
+      "date": "2026-05-13",
+      "title": "Three tabs, one big day — Tasks, Notes, and Members all got the UX treatment",
+      "items": [
+        "✨ Quick Copy template variables — drop {name}, {topic}, {next_steps} into any Quick Copy and Queu turns it into a fill-in-the-blank form when you click Copy. Last-used values are remembered per variable, per workspace.",
+        "📝 Notes got a real rich-text editor — headings, bold, italic, strikethrough, inline code, bullet and numbered lists, task-list checkboxes, quotes, code blocks, links. Select text for a bubble menu, or type **bold**, ## heading, - bullet, > quote and watch it auto-format. Cmd/Ctrl+Enter saves.",
+        "🔗 Notes now connect to the rest of Queu — link a note to a Project, tag it with a Category, attach it to a meeting on creation, and use the Project filter dropdown to scope your view. Project notes also show on the meeting page now.",
+        "📌 Regular notes can be pinned — not just Quick Copies. Pinned notes float to the top with a pin indicator.",
+        "🪞 Duplicate any Quick Copy with one click — creates a fresh '{title} (copy)' with the same content, category, and project. Starts as private.",
+        "📊 Quick Copy usage counters — cards show 'Used N times' once they've been copied. See what's actually earning its keep.",
+        "🎯 Filter chips on Notes — All / Mine / Shared with me / Pinned, each with a count, persists per workspace. Plus a 'Shared by [name]' label on notes others share with you.",
+        "📱 Notes action buttons (Edit / Delete / Pin / Duplicate) are now visible on mobile — used to be hover-only, which meant invisible on phones.",
+        "📋 Tasks list view now groups by horizon — Overdue / Today / This Week / Later / No Date / Completed. Click a section header to collapse it; preference persists per workspace.",
+        "⬇️ Tasks list view got a Sort dropdown — Default / Due date / Priority / Recently updated / Recently created. Sort applies within each horizon section.",
+        "✏️ Inline editing in the task detail drawer — status, priority, and due date can be changed right from the drawer without opening Edit Task.",
+        "☑️ Bulk select now works in three places — Tasks list (was Kanban-only), Notes, and Members. Toggle 'Select' in the toolbar, check the items you want, then move / delete / add-to-group from the bar at the top.",
+        "🔀 Drag-and-drop reordering within Kanban columns — drag a task within the same column to set its order. Persists per workspace + per status.",
+        "🧹 Filter chip count + Clear filters button on Tasks — see the active filter count at a glance and one-click reset.",
+        "📅 Custom date picker now shows the chosen date inline ('Apr 28' instead of staying stuck on 'Pick a Date').",
+        "🔗 Task detail 'From meeting' is now a clickable link that opens the linked meeting.",
+        "👥 Multi-assignee progress card is now visible to all assignees — previously only the task creator could see it.",
+        "🪟 MemberDetailDrawer — click any member card to slide in a panel with everything in one place: email (with copy button), role, status, groups, shared meetings, and private notes (which save on blur, no more popping open Edit dialog).",
+        "👋 Self-leave workspace — non-owner members can leave a workspace themselves. The confirm dialog spells out exactly what changes (you lose access; things you created stay visible to others).",
+        "📧 Multi-email invite — paste a list of emails separated by commas, semicolons, or newlines. Queu shows 'N valid, M invalid' as you type and the button updates to 'Send 5 invites'.",
+        "📛 No more name field on invites — invitee's name now auto-populates from their Clerk account on accept. Until then the row shows the email.",
+        "🔗 Copy invite link — pending members get a 'Copy invite link' option from the dropdown menu. Send it via Slack, text, anywhere.",
+        "🎯 Members tab got status filter chips (All / Active / Pending / Inactive) + a sort dropdown (Joined date / Name / Status). Both persist per workspace.",
+        "🐛 Fixed: 'Today' / 'Tomorrow' task labels were wrong for users east of the server (same class as last week's calendar fix).",
+        "🐛 Fixed: Selecting 'No project' in Add Task was saving the literal string '_none' as the project name.",
+        "🐛 Fixed: Custom Kanban column labels now appear in the Add/Edit Task status select (used to show hardcoded Backlog/To Do/In Progress/Done).",
+        "🐛 Fixed: 'Private notes saved' toast was firing in a loop while typing — debounced save was fighting with onBlur save.",
+        "🐛 Fixed: Group toggle (adding/removing a member from a group via chips) used to be silent — now toasts.",
+        "🐛 Fixed: Notes formatting wasn't visible because the typography plugin wasn't installed. It is now, and formatting renders properly in both the editor and the card preview."
+      ]
+    },
+    {
       "date": "2026-05-12",
       "title": "Calendar and Projects, restructured — same Queu, way better to live in",
       "items": [
