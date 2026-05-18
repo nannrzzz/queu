@@ -4,6 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { useUserStore } from '@/store/useUserStore';
 import changelogData from '../../public/changelog.json';
 
+const LOCAL_KEY = 'queu:whatsNew:lastSeenVersion';
+
 interface ChangelogEntry {
   date: string;
   title: string;
@@ -34,6 +36,13 @@ export function WhatsNewPopup() {
 
       setLatestVersion(data.version);
 
+      try {
+        const localSeen = localStorage.getItem(LOCAL_KEY);
+        if (localSeen === data.version) return;
+      } catch {
+        /* ignore (private mode, etc.) */
+      }
+
       // 2. Check what version the user last saw
       const { data: row } = await supabase
         .from('user_changelog_seen')
@@ -63,6 +72,11 @@ export function WhatsNewPopup() {
     setShow(false);
     if (!user?.id || !latestVersion) return;
     try {
+      try {
+        if (latestVersion) localStorage.setItem(LOCAL_KEY, latestVersion);
+      } catch {
+        /* ignore */
+      }
       await supabase.from('user_changelog_seen').upsert(
         { user_id: user.id, last_seen_version: latestVersion, updated_at: new Date().toISOString() },
         { onConflict: 'user_id' }
