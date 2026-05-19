@@ -1,6 +1,15 @@
 {
-  "version": "2026-04-20",
+  "version": "2026-05-18",
   "entries": [
+    {
+      "date": "2026-05-18",
+      "title": "Beta hotfix — invited members can see themselves again, and What's New stays dismissed",
+      "items": [
+        "🐛 Fixed: invited users couldn't see their own workspace membership after refresh — the row was there, but row-level security wasn't letting them read it. Now self-read and co-member visibility both work. (This was also why the Friends tab looked empty for some invited users — same root cause.)",
+        "🐛 Fixed: the What's New popup kept reappearing after you dismissed it. Dismiss is now backed by localStorage first with a Supabase fallback, so closing it actually sticks — even if the network round-trip hiccups.",
+        "🙏 Thanks to Zachary Arrington (Poncho) for catching both issues in beta."
+      ]
+    },
     {
       "date": "2026-05-13",
       "title": "Three tabs, one big day — Tasks, Notes, and Members all got the UX treatment",
