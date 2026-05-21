@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { createScopedStorage } from '@/lib/clientStateScope';
 
 interface DigestSchedule {
   enabled: boolean;
@@ -44,6 +45,11 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setDigestSchedule: (s) => set({ digestSchedule: s }),
       setDefaultWorkspace: (id) => set({ defaultWorkspaceId: id }),
     }),
-    { name: 'queu-preferences', version: 1 }
+    {
+      name: 'queu-preferences',
+      version: 1,
+      storage: createJSONStorage(() => createScopedStorage('queu-preferences')),
+      skipHydration: true,
+    }
   )
 );

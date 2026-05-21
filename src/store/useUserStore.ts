@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import type { User } from './types';
+import { createScopedStorage } from '@/lib/clientStateScope';
 
 const DEFAULT_USER: User = {
   id: '',
@@ -21,6 +22,11 @@ export const useUserStore = create<UserStore>()(
       setUser: (updates) =>
         set((state) => ({ user: { ...state.user, ...updates } })),
     }),
-    { name: 'queu-user', version: 1 }
+    {
+      name: 'queu-user',
+      version: 1,
+      storage: createJSONStorage(() => createScopedStorage('queu-user')),
+      skipHydration: true,
+    }
   )
 );

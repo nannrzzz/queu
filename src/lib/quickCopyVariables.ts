@@ -1,3 +1,5 @@
+import { scopedClientKey } from './clientStateScope';
+
 /**
  * Quick Copy template variable utilities.
  *
@@ -53,7 +55,7 @@ export function fillTemplate(template: string, values: Record<string, string>): 
  * localStorage key for remembering last-used variable values per workspace.
  * We store the last 3 unique values per variable name.
  */
-const RECENT_VALUES_KEY = (wsId: string) => `queu:quickcopy-recents:${wsId}`;
+const RECENT_VALUES_KEY = (wsId: string) => scopedClientKey(`queu:quickcopy-recents:${wsId}`);
 
 export interface RecentVariableValues {
   // map of variable name -> array of recent values (most recent first, max 3)
@@ -99,7 +101,7 @@ export function recordFill(wsId: string, values: Record<string, string>): void {
  * Per-Quick-Copy usage counter (localStorage).
  * Used to display "Used N times" on the card.
  */
-const USAGE_KEY = (wsId: string) => `queu:quickcopy-usage:${wsId}`;
+const USAGE_KEY = (wsId: string) => scopedClientKey(`queu:quickcopy-usage:${wsId}`);
 
 export interface QuickCopyUsage {
   [noteId: string]: { count: number; lastUsed: string }; // lastUsed = ISO timestamp

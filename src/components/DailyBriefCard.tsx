@@ -5,6 +5,7 @@ import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
+import { scopedClientKey } from '@/lib/clientStateScope';
 
 interface DailyBriefCardProps {
   userName: string;
@@ -22,7 +23,7 @@ interface CachedDailyBrief {
   brief: DailyBrief;
 }
 
-const CACHE_KEY = 'queu-daily-brief';
+const cacheKey = () => scopedClientKey('queu-daily-brief');
 
 function getTodayIso(): string {
   const today = new Date();
@@ -50,7 +51,7 @@ function isDailyBrief(value: unknown): value is DailyBrief {
 function readCachedBrief(): CachedDailyBrief | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(CACHE_KEY);
+    const raw = window.localStorage.getItem(cacheKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<CachedDailyBrief>;
     if (typeof parsed.date !== 'string' || !isDailyBrief(parsed.brief)) return null;
@@ -62,7 +63,7 @@ function readCachedBrief(): CachedDailyBrief | null {
 
 function saveCachedBrief(date: string, brief: DailyBrief): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(CACHE_KEY, JSON.stringify({ date, brief } satisfies CachedDailyBrief));
+  window.localStorage.setItem(cacheKey(), JSON.stringify({ date, brief } satisfies CachedDailyBrief));
 }
 
 function buildRequest(userName: string) {

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
 import type { Meeting } from './types';
+import { createScopedStorage } from '@/lib/clientStateScope';
 
 interface DbMeeting {
   id: string;
@@ -30,6 +31,7 @@ interface DbMeeting {
 
 interface MeetingStore {
   meetings: Meeting[];
+  isLoaded: boolean;
   addMeeting: (meeting: Omit<Meeting, 'id'>) => void;
   getMeeting: (id: string) => Meeting | undefined;
   getUpcoming: () => Meeting[];
@@ -45,10 +47,12 @@ export const useMeetingStore = create<MeetingStore>()(
   persist(
     (set, get) => ({
       meetings: [],
+      isLoaded: false,
 
       addMeeting: (meeting) =>
         set((state) => ({
           meetings: [...state.meetings, { ...meeting, id: Date.now().toString() }],
+          isLoaded: true,
         })),
 
       getMeeting: (id) => get().meetings.find((m) => m.id === id),
@@ -58,13 +62,12 @@ export const useMeetingStore = create<MeetingStore>()(
       getPast: () => get().meetings.filter((m) => m.isPast),
 
       updateMeeting: async (meetingId, patch, userId) => {
-        // Optimistic update in store
         set((state) => ({
           meetings: state.meetings.map((m) =>
             m.id === meetingId ? { ...m, ...patch } : m
           ),
+          isLoaded: true,
         }));
-        // Persist to Supabase
         const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
         if (patch.title !== undefined) dbPatch.title = patch.title;
         if (patch.rawStart !== undefined) {
@@ -92,6 +95,7 @@ export const useMeetingStore = create<MeetingStore>()(
       updateMeetingLocal: (id, patch) =>
         set((state) => ({
           meetings: state.meetings.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+          isLoaded: true,
         })),
 
       assignProject: async (meetingId, projectId, userId) => {
@@ -99,8 +103,8 @@ export const useMeetingStore = create<MeetingStore>()(
           meetings: state.meetings.map((m) =>
             m.id === meetingId ? { ...m, projectId: projectId ?? undefined } : m
           ),
+          isLoaded: true,
         }));
-        // Persist to Supabase
         const { error } = await supabase
           .from('meetings')
           .update({ project_id: projectId })
@@ -110,8 +114,7 @@ export const useMeetingStore = create<MeetingStore>()(
       },
 
       setMeetings: (meetings, userId) => {
-        set({ meetings });
-        // Persist to Supabase in background if we have a userId
+        set({ meetings, isLoaded: true });
         if (userId) {
           void upsertMeetingsToSupabase(meetings, userId);
         }
@@ -153,10 +156,16 @@ export const useMeetingStore = create<MeetingStore>()(
           briefGeneratedAt: row.brief_generated_at ?? null,
         }));
 
-        set({ meetings });
+        set({ meetings, isLoaded: true });
       },
     }),
-    { name: 'queu-meetings', version: 1 }
+    {
+      name: 'queu-meetings',
+      version: 1,
+      storage: createJSONStorage(() => createScopedStorage('queu-meetings')),
+      skipHydration: true,
+      partialize: (state) => ({ meetings: state.meetings }),
+    }
   )
 );
 

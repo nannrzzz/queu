@@ -7,6 +7,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { WorkspaceSwitcherInline } from './WorkspaceSwitcher';
+import { clearPersistedClientState } from '@/lib/clientState';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -33,11 +34,15 @@ const navigationItems = [
 
 function SignOutButton() {
   const { signOut } = useClerk();
+  const handleSignOut = () => {
+    clearPersistedClientState();
+    void signOut();
+  };
   return (
     <Button
       variant="ghost"
       className="w-full justify-start gap-3 h-10 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-      onClick={() => signOut()}
+      onClick={handleSignOut}
     >
       <LogOut className="w-4 h-4" />
       Sign Out

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
 import type { Task, TaskAssignee } from './types';
+import { createScopedStorage } from '@/lib/clientStateScope';
 
 // ─── DB ↔ store mapping ───────────────────────────────────────────────────────
 
@@ -150,6 +151,7 @@ function taskToDbRow(task: Task, userId: string, workspaceId: string) {
 
 interface TaskStore {
   tasks: Task[];
+  isLoaded: boolean;
   loadFromSupabase: (userId: string) => Promise<void>;
   addTask: (task: Omit<Task, 'id'>, userId?: string, workspaceId?: string, taskId?: string) => Promise<void>;
   updateTask: (id: string, updates: Partial<Task>, userId?: string) => Promise<void>;
@@ -163,6 +165,7 @@ export const useTaskStore = create<TaskStore>()(
   persist(
     (set, get) => ({
       tasks: [],
+      isLoaded: false,
 
       loadFromSupabase: async (userId) => {
         // Fetch tasks where user is creator OR legacy assignee
@@ -199,13 +202,13 @@ export const useTaskStore = create<TaskStore>()(
         }
 
         const allRows = [...(ownedData ?? []) as DbTask[], ...extraTasks];
-        set({ tasks: allRows.map(dbRowToTask) });
+        set({ tasks: allRows.map(dbRowToTask), isLoaded: true });
       },
 
       addTask: async (task, userId, workspaceId = 'default', taskId) => {
         const newTask: Task = { ...task, id: taskId ?? crypto.randomUUID(), workspaceId };
         // Optimistic update
-        set((state) => ({ tasks: [newTask, ...state.tasks] }));
+        set((state) => ({ tasks: [newTask, ...state.tasks], isLoaded: true }));
 
         if (userId) {
           const { error } = await supabase
@@ -220,6 +223,7 @@ export const useTaskStore = create<TaskStore>()(
       updateTask: async (id, updates, userId) => {
         set((state) => ({
           tasks: state.tasks.map((t) => (t.id === id ? { ...t, ...updates } : t)),
+          isLoaded: true,
         }));
 
         if (userId) {
@@ -242,6 +246,7 @@ export const useTaskStore = create<TaskStore>()(
             nextStatus = t.status === 'completed' ? 'not-started' : 'completed';
             return { ...t, status: nextStatus };
           }),
+          isLoaded: true,
         }));
         // Fire event on first-ever task completion (for personal workspace nudge)
         if (nextStatus === 'completed') {
@@ -261,7 +266,7 @@ export const useTaskStore = create<TaskStore>()(
       },
 
       deleteTask: async (id, userId?: string) => {
-        set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id) }));
+        set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id), isLoaded: true }));
         let query = supabase.from('tasks').delete().eq('id', id);
         if (userId) query = query.eq('user_id', userId);
         const { error } = await query;
@@ -276,6 +281,12 @@ export const useTaskStore = create<TaskStore>()(
       getTasksByWorkspace: (workspaceId) =>
         get().tasks.filter((t) => t.workspaceId === workspaceId),
     }),
-    { name: 'queu-tasks', version: 2 }
+    {
+      name: 'queu-tasks',
+      version: 2,
+      storage: createJSONStorage(() => createScopedStorage('queu-tasks')),
+      skipHydration: true,
+      partialize: (state) => ({ tasks: state.tasks }),
+    }
   )
 );

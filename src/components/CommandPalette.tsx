@@ -31,6 +31,7 @@ import {
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { scopedClientKey } from '@/lib/clientStateScope';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -47,12 +48,12 @@ interface CommandPaletteProps {
 }
 
 type RecentItem = { id: string; type: 'meeting'; label: string };
-const STORAGE_KEY = 'queu-cmdk-recent';
+const storageKey = () => scopedClientKey('queu-cmdk-recent');
 
 function getRecent(): RecentItem[] {
   try {
     if (typeof window === 'undefined') return [];
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey());
     if (!raw) return [];
     const arr = JSON.parse(raw);
     return Array.isArray(arr) ? arr.slice(0, 5) : [];
@@ -66,7 +67,7 @@ function pushRecent(item: RecentItem) {
     if (typeof window === 'undefined') return;
     const cur = getRecent().filter((r) => r.id !== item.id);
     const next = [item, ...cur].slice(0, 5);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(storageKey(), JSON.stringify(next));
   } catch {
     // ignore storage failures
   }

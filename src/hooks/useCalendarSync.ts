@@ -5,8 +5,9 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { supabase } from '@/lib/supabase';
 import type { Meeting } from '@/store/types';
+import { scopedClientKey } from '@/lib/clientStateScope';
 
-const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
+const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
 
 interface MeetingRule {
   id: string;
@@ -70,7 +71,7 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
         return;
       }
 
-      const stored = localStorage.getItem(SELECTED_CALENDARS_KEY);
+      const stored = localStorage.getItem(selectedCalendarsKey());
       const calendarIds: string[] | undefined = stored
         ? (JSON.parse(stored) as string[])
         : undefined;

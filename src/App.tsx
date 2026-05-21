@@ -46,6 +46,8 @@ import { usePreferencesStore } from './store/usePreferencesStore';
 import { useCalendarSync } from './hooks/useCalendarSync';
 import { toast } from 'sonner';
 import { setSupabaseToken } from './lib/supabase';
+import { clearPersistedClientState, rehydratePersistedClientState } from './lib/clientState';
+import { setPersistedClientUserId } from './lib/clientStateScope';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -481,6 +483,13 @@ function AuthenticatedApp() {
       }
 
       setSupabaseToken(token);
+
+      const existingUserId = useUserStore.getState().user.id;
+      if (existingUserId && existingUserId !== user.id) {
+        clearPersistedClientState(existingUserId);
+      }
+      setPersistedClientUserId(user.id);
+      await rehydratePersistedClientState();
 
       // Now that the token is live, load data
       setUser({

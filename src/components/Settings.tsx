@@ -19,6 +19,7 @@ import { calendar, zoom, tokens, type CalendarListItem, type CalendarEvent } fro
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { scopedClientKey } from '@/lib/clientStateScope';
 import { AlertCircle } from 'lucide-react';
 import { ProjectMembersPanel } from './ProjectMembersPanel';
 import type { Meeting, Workspace } from '@/store/types';
@@ -31,7 +32,7 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { emailApi } from '@/lib/api';
 import { defaultLayoutFor, mergeLayout, WIDGET_REGISTRY, type HomeWidgetConfig, type HomeWidgetId } from '@/lib/homeWidgets';
 
-const SELECTED_CALENDARS_KEY = 'queu-selected-calendars';
+const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
 
 interface Category {
   id: string;
@@ -902,7 +903,7 @@ interface CalendarTabProps {
 function CalendarTab({ getGoogleToken }: CalendarTabProps) {
   const [calendars, setCalendars] = useState<CalendarListItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const stored = localStorage.getItem(SELECTED_CALENDARS_KEY);
+    const stored = localStorage.getItem(selectedCalendarsKey());
     return stored ? (JSON.parse(stored) as string[]) : [];
   });
   const [isLoading, setIsLoading] = useState(false);
@@ -929,7 +930,7 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
   function toggleCalendar(id: string) {
     setSelectedIds((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      localStorage.setItem(SELECTED_CALENDARS_KEY, JSON.stringify(next));
+      localStorage.setItem(selectedCalendarsKey(), JSON.stringify(next));
       return next;
     });
   }
@@ -940,7 +941,7 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
     try {
       const token = await getGoogleToken();
       if (!token) return;
-      const stored = localStorage.getItem(SELECTED_CALENDARS_KEY);
+      const stored = localStorage.getItem(selectedCalendarsKey());
       const calendarIds: string[] | undefined = stored ? (JSON.parse(stored) as string[]) : undefined;
       const { events } = await calendar.getEvents(token, 14, 7, calendarIds);
       const { setMeetings } = useMeetingStore.getState();

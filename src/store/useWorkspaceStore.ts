@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
 import type { Workspace } from './types';
 import type { HomeWidgetConfig } from '@/lib/homeWidgets';
+import { createScopedStorage } from '@/lib/clientStateScope';
 
 // Version bump clears stale localStorage (old mock workspaces)
 const STORE_VERSION = 5;
@@ -259,6 +260,12 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
     {
       name: 'queu-workspaces',
       version: STORE_VERSION,
+      storage: createJSONStorage(() => createScopedStorage('queu-workspaces')),
+      skipHydration: true,
+      partialize: (state) => ({
+        workspaces: state.workspaces,
+        currentWorkspaceId: state.currentWorkspaceId,
+      }),
       // On version mismatch, Zustand resets to initial state
     }
   )
