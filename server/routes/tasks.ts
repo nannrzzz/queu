@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { logActivity } from './workspace.ts';
+import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
 
 export const tasksRouter = Router();
 
@@ -53,21 +54,31 @@ tasksRouter.post('/assign', async (req, res) => {
     creatorAvatar?: string;
   };
 
-  if (!taskId || !mode || !assignees?.length || !workspaceId || !creatorUserId) {
+  if (!taskId || !mode || !assignees?.length || !workspaceId) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
 
   const supabase = getSupabase();
+  const auth = await verifyClerkJwt(req);
+  if (!auth) return res.status(401).json({ error: 'Unauthorized' });
+
+  if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
 
   // Fetch the base task
   const { data: baseTask, error: taskFetchErr } = await supabase
     .from('tasks')
-    .select('*')
+    .select('*, workspace_id, user_id')
     .eq('id', taskId)
     .single();
 
   if (taskFetchErr || !baseTask) {
     return res.status(404).json({ error: 'Task not found' });
+  }
+
+  if ((baseTask as { workspace_id?: string }).workspace_id !== workspaceId) {
+    return res.status(403).json({ error: 'Forbidden' });
   }
 
   try {
@@ -84,7 +95,7 @@ tasksRouter.post('/assign', async (req, res) => {
         task_id: taskId,
         assignee_user_id: a.userId,
         member_id: a.memberId ?? null,
-        creator_user_id: creatorUserId,
+        creator_user_id: auth.userId,
         status: 'pending',
       }));
       const { error: assigneeErr } = await supabase
@@ -109,7 +120,7 @@ tasksRouter.post('/assign', async (req, res) => {
       // Log activity
       await logActivity({
         workspace_id: workspaceId,
-        actor_user_id: creatorUserId,
+        actor_user_id: auth.userId,
         actor_name: creatorName,
         actor_avatar: creatorAvatar,
         type: 'task_assigned',
@@ -130,7 +141,7 @@ tasksRouter.post('/assign', async (req, res) => {
       // Create one child task per assignee
       const childRows = assignees.map((a) => ({
         id: crypto.randomUUID(),
-        user_id: creatorUserId,               // creator owns all child tasks
+        user_id: auth.userId,                  // creator owns all child tasks
         workspace_id: workspaceId,
         parent_task_id: taskId,
         assignment_mode: 'delegated',
@@ -164,7 +175,7 @@ tasksRouter.post('/assign', async (req, res) => {
         task_id: child.id,
         assignee_user_id: child.assignee_user_id,
         member_id: assignees.find((a) => a.userId === child.assignee_user_id)?.memberId ?? null,
-        creator_user_id: creatorUserId,
+        creator_user_id: auth.userId,
         status: 'pending',
       }));
       await supabase
@@ -187,7 +198,7 @@ tasksRouter.post('/assign', async (req, res) => {
       // Log activity
       await logActivity({
         workspace_id: workspaceId,
-        actor_user_id: creatorUserId,
+        actor_user_id: auth.userId,
         actor_name: creatorName,
         actor_avatar: creatorAvatar,
         type: 'task_assigned',
@@ -214,28 +225,37 @@ tasksRouter.post('/assign', async (req, res) => {
 // =============================================================================
 
 tasksRouter.post('/decline', async (req, res) => {
-  const { taskId, userId, userName, note, creatorUserId } = req.body as {
+  const { taskId, userId, userName, note } = req.body as {
     taskId: string;
     userId: string;
     userName: string;
     note?: string;
-    creatorUserId: string;
   };
 
-  if (!taskId || !userId || !creatorUserId) {
+  if (!taskId) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
 
   const supabase = getSupabase();
+  const auth = await verifyClerkJwt(req);
+  if (!auth) return res.status(401).json({ error: 'Unauthorized' });
 
   // Fetch the task to get its mode
   const { data: task } = await supabase
     .from('tasks')
-    .select('title, assignment_mode, parent_task_id, user_id')
+    .select('title, assignment_mode, parent_task_id, user_id, workspace_id')
     .eq('id', taskId)
     .single();
 
   if (!task) return res.status(404).json({ error: 'Task not found' });
+
+  if (!(await assertWorkspaceMember(supabase, auth.userId, (task as { workspace_id: string }).workspace_id))) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  if (userId && userId !== auth.userId) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
 
   try {
     if (task.assignment_mode === 'shared') {
@@ -244,7 +264,7 @@ tasksRouter.post('/decline', async (req, res) => {
         .from('task_assignees')
         .update({ status: 'declined', updated_at: new Date().toISOString() })
         .eq('task_id', taskId)
-        .eq('assignee_user_id', userId);
+        .eq('assignee_user_id', auth.userId);
     } else {
       // Delegated child task — delete it from assignee's view
       await supabase.from('tasks').delete().eq('id', taskId);
@@ -252,7 +272,7 @@ tasksRouter.post('/decline', async (req, res) => {
 
     // Notify creator
     await supabase.from('notifications').insert({
-      user_id: creatorUserId,
+      user_id: (task as { user_id?: string }).user_id,
       actor_name: userName,
       actor_avatar: null,
       type: 'task_declined',

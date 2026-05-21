@@ -5,3 +5,21 @@ dist
 .vscode
 .env
 .env.local
+
+# Levi workspace files (operational docs for the agent, not the product)
+.openclaw/
+AGENTS.md
+SOUL.md
+IDENTITY.md
+USER.md
+TOOLS.md
+HEARTBEAT.md
+MEMORY.md
+memory/
+tasks/
+dreaming/
+
+# Local scratch
+server-test.log
+*.log
+

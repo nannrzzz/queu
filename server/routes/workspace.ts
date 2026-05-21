@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
+import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
 
 export const workspaceRouter = Router();
 
@@ -41,6 +42,16 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
   }
 
   const supabase = getSupabase();
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
 
   // Upsert invite — if one already exists for this email+workspace, reuse it
   const { data: existing } = await supabase
@@ -60,7 +71,7 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
       .from('workspace_invites')
       .insert({
         workspace_id: workspaceId,
-        invited_by: 'system', // overridden below if userId is passed
+        invited_by: auth.userId,
         email,
         name: toName ?? null,
       })
@@ -68,7 +79,7 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
       .single();
 
     if (error || !newInvite) {
-      res.status(500).json({ error: error?.message ?? 'Failed to create invite' });
+      res.status(500).json({ error: 'Failed to create invite' });
       return;
     }
     inviteToken = (newInvite as { invite_token: string }).invite_token;
@@ -145,7 +156,7 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[workspace/invite]', message);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Invite email failed' });
   }
 });
 
@@ -232,7 +243,7 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
       role: 'member',
     });
     if (memberErr) {
-      console.error('[workspace/accept-invite] member insert error:', memberErr.message);
+      console.error('[workspace/accept-invite] member insert error:', memberErr);
       // Non-fatal — still mark accepted
     }
   }
@@ -273,7 +284,7 @@ workspaceRouter.get('/:workspaceId/columns', async (req: Request, res: Response)
     .order('position', { ascending: true });
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Failed to load columns' });
     return;
   }
 
@@ -287,7 +298,7 @@ workspaceRouter.get('/:workspaceId/columns', async (req: Request, res: Response)
       .order('position', { ascending: true });
 
     if (seedErr) {
-      res.status(500).json({ error: seedErr.message });
+      res.status(500).json({ error: 'Failed to seed columns' });
       return;
     }
     columns = seeded;
@@ -311,22 +322,26 @@ workspaceRouter.post('/:workspaceId/columns', async (req: Request, res: Response
   const { workspaceId } = req.params;
   const { userId, name, color, position } = req.body as AddColumnBody;
 
-  if (!userId || !name?.trim()) {
-    res.status(400).json({ error: 'userId and name are required' });
+  if (!name?.trim()) {
+    res.status(400).json({ error: 'name is required' });
     return;
   }
 
   const supabase = getSupabase();
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
 
   // Verify owner
   const { data: ws } = await supabase
     .from('workspaces')
-    .select('id')
+    .select('id, owner_id')
     .eq('id', workspaceId)
-    .eq('owner_id', userId)
     .maybeSingle();
 
-  if (!ws) {
+  if (!ws || (ws as { owner_id?: string }).owner_id !== auth.userId) {
     res.status(403).json({ error: 'Only the workspace owner can manage columns' });
     return;
   }
@@ -362,7 +377,7 @@ workspaceRouter.post('/:workspaceId/columns', async (req: Request, res: Response
     .single();
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Failed to create column' });
     return;
   }
 
@@ -384,22 +399,21 @@ workspaceRouter.patch('/:workspaceId/columns/:columnId', async (req: Request, re
   const { workspaceId, columnId } = req.params;
   const { userId, name, color, position } = req.body as UpdateColumnBody;
 
-  if (!userId) {
-    res.status(400).json({ error: 'userId is required' });
+  const supabase = getSupabase();
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
     return;
   }
-
-  const supabase = getSupabase();
 
   // Verify owner
   const { data: ws } = await supabase
     .from('workspaces')
-    .select('id')
+    .select('id, owner_id')
     .eq('id', workspaceId)
-    .eq('owner_id', userId)
     .maybeSingle();
 
-  if (!ws) {
+  if (!ws || (ws as { owner_id?: string }).owner_id !== auth.userId) {
     res.status(403).json({ error: 'Only the workspace owner can manage columns' });
     return;
   }
@@ -423,7 +437,7 @@ workspaceRouter.patch('/:workspaceId/columns/:columnId', async (req: Request, re
     .single();
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Failed to update column' });
     return;
   }
 
@@ -439,22 +453,21 @@ workspaceRouter.delete('/:workspaceId/columns/:columnId', async (req: Request, r
   const { workspaceId, columnId } = req.params;
   const { userId } = req.body as { userId: string };
 
-  if (!userId) {
-    res.status(400).json({ error: 'userId is required' });
+  const supabase = getSupabase();
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
     return;
   }
-
-  const supabase = getSupabase();
 
   // Verify owner
   const { data: ws } = await supabase
     .from('workspaces')
-    .select('id')
+    .select('id, owner_id')
     .eq('id', workspaceId)
-    .eq('owner_id', userId)
     .maybeSingle();
 
-  if (!ws) {
+  if (!ws || (ws as { owner_id?: string }).owner_id !== auth.userId) {
     res.status(403).json({ error: 'Only the workspace owner can manage columns' });
     return;
   }
@@ -505,7 +518,7 @@ workspaceRouter.delete('/:workspaceId/columns/:columnId', async (req: Request, r
     .eq('workspace_id', workspaceId);
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Failed to delete column' });
     return;
   }
 
@@ -520,22 +533,26 @@ workspaceRouter.post('/:workspaceId/columns/reorder', async (req: Request, res: 
   const { workspaceId } = req.params;
   const { userId, order } = req.body as { userId: string; order: string[] };
 
-  if (!userId || !Array.isArray(order)) {
-    res.status(400).json({ error: 'userId and order[] are required' });
+  if (!Array.isArray(order)) {
+    res.status(400).json({ error: 'order[] is required' });
     return;
   }
 
   const supabase = getSupabase();
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
 
   // Verify owner
   const { data: ws } = await supabase
     .from('workspaces')
-    .select('id')
+    .select('id, owner_id')
     .eq('id', workspaceId)
-    .eq('owner_id', userId)
     .maybeSingle();
 
-  if (!ws) {
+  if (!ws || (ws as { owner_id?: string }).owner_id !== auth.userId) {
     res.status(403).json({ error: 'Only the workspace owner can manage columns' });
     return;
   }
@@ -582,6 +599,6 @@ export async function logActivity(entry: ActivityLogEntry): Promise<void> {
     detail: entry.detail ?? null,
   });
   if (error) {
-    console.error('[logActivity] error:', error.message);
+    console.error('[logActivity] error:', error);
   }
 }

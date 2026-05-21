@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { verifyClerkJwt } from '../lib/auth.ts';
 
 const router = Router();
 
@@ -14,6 +16,42 @@ function getSupabase() {
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "",
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ""
   );
+}
+
+function getZoomStateSecret() {
+  return process.env.ZOOM_OAUTH_STATE_SECRET || process.env.SUPABASE_SERVICE_KEY || process.env.CLERK_SECRET_KEY || '';
+}
+
+function signZoomState(userId: string): string {
+  const secret = getZoomStateSecret();
+  const nonce = randomBytes(16).toString('hex');
+  const sig = createHmac('sha256', secret).update(`${userId}.${nonce}`).digest('hex');
+  return `${nonce}.${sig}`;
+}
+
+function verifyZoomState(state: string, userId: string): boolean {
+  const secret = getZoomStateSecret();
+  const [nonce, sig] = state.split('.');
+  if (!nonce || !sig) return false;
+  const expected = createHmac('sha256', secret).update(`${userId}.${nonce}`).digest('hex');
+  try {
+    return timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expected, 'hex'));
+  } catch {
+    return false;
+  }
+}
+
+async function storeZoomState(userId: string): Promise<string> {
+  const state = signZoomState(userId);
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const { error } = await getSupabase().from('oauth_state').upsert({
+    state,
+    user_id: userId,
+    expires_at: expiresAt,
+    created_at: new Date().toISOString(),
+  }, { onConflict: 'state' });
+  if (error) throw error;
+  return state;
 }
 
 // ─── Token refresh helper ─────────────────────────────────────────────────────
@@ -71,19 +109,33 @@ async function getValidToken(userId: string): Promise<string | null> {
 }
 
 // GET /api/zoom/connect — redirects to Zoom OAuth consent
-router.get("/connect", (req: Request, res: Response) => {
+router.get(["/connect", "/auth-url"], async (req: Request, res: Response) => {
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
   if (!getZoomClientId()) {
     res.status(503).json({
       error: "Zoom integration not configured. Add ZOOM_CLIENT_ID and ZOOM_CLIENT_SECRET to .env.local",
     });
     return;
   }
-  const { state } = req.query as { state?: string };
+
+  let state: string;
+  try {
+    state = await storeZoomState(auth.userId);
+  } catch {
+    res.status(500).json({ error: 'Failed to prepare Zoom authorization' });
+    return;
+  }
+
   const params = new URLSearchParams({
     response_type: "code",
     client_id: getZoomClientId()!,
     redirect_uri: getZoomRedirectUri(),
-    ...(state ? { state } : {}),
+    state,
   });
   res.redirect(`https://zoom.us/oauth/authorize?${params.toString()}`);
 });
@@ -91,9 +143,8 @@ router.get("/connect", (req: Request, res: Response) => {
 // GET /api/zoom/callback — exchanges code for tokens
 router.get("/callback", async (req: Request, res: Response) => {
   const { code, state } = req.query as { code?: string; state?: string };
-  const userId = state;
 
-  if (!code || !userId) {
+  if (!code || !state) {
     res.status(400).json({ error: "Missing code or state" });
     return;
   }
@@ -103,6 +154,23 @@ router.get("/callback", async (req: Request, res: Response) => {
   }
 
   try {
+    const { data: oauthState, error: stateErr } = await getSupabase()
+      .from('oauth_state')
+      .select('state, user_id, expires_at')
+      .eq('state', state)
+      .maybeSingle();
+    if (stateErr || !oauthState) {
+      res.status(400).json({ error: 'Invalid or expired OAuth state' });
+      return;
+    }
+
+    const row = oauthState as { state: string; user_id: string; expires_at: string };
+    if (new Date(row.expires_at).getTime() < Date.now() || !verifyZoomState(state, row.user_id)) {
+      await getSupabase().from('oauth_state').delete().eq('state', state);
+      res.status(400).json({ error: 'Invalid or expired OAuth state' });
+      return;
+    }
+
     const credentials = Buffer.from(`${getZoomClientId()}:${getZoomClientSecret()}`).toString("base64");
     const tokenRes = await fetch("https://zoom.us/oauth/token", {
       method: "POST",
@@ -136,7 +204,7 @@ router.get("/callback", async (req: Request, res: Response) => {
     const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
 
     await getSupabase().from("user_integrations").upsert({
-      user_id: userId,
+      user_id: row.user_id,
       provider: "zoom",
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token,
@@ -144,6 +212,8 @@ router.get("/callback", async (req: Request, res: Response) => {
       metadata: { zoom_user_id: zoomUser.id, display_name: zoomUser.display_name, email: zoomUser.email },
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id,provider" });
+
+    await getSupabase().from('oauth_state').delete().eq('state', state);
 
     const frontendUrl = process.env.FRONTEND_URL ?? "http://localhost:3000";
     res.redirect(`${frontendUrl}/settings?tab=integrations&zoom=connected`);
@@ -156,13 +226,13 @@ router.get("/callback", async (req: Request, res: Response) => {
 
 // GET /api/zoom/status — returns connection status for a user
 router.get("/status", async (req: Request, res: Response) => {
-  const { userId } = req.query as { userId?: string };
-  if (!userId) { res.json({ connected: false }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
 
   const { data } = await getSupabase()
     .from("user_integrations")
     .select("metadata, expires_at")
-    .eq("user_id", userId)
+    .eq("user_id", auth.userId)
     .eq("provider", "zoom")
     .single();
 
@@ -177,13 +247,13 @@ router.get("/status", async (req: Request, res: Response) => {
 
 // DELETE /api/zoom/disconnect — removes Zoom integration
 router.delete("/disconnect", async (req: Request, res: Response) => {
-  const { userId } = req.body as { userId?: string };
-  if (!userId) { res.status(400).json({ error: "Missing userId" }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
 
   await getSupabase()
     .from("user_integrations")
     .delete()
-    .eq("user_id", userId)
+    .eq("user_id", auth.userId)
     .eq("provider", "zoom");
 
   res.json({ success: true });
@@ -193,12 +263,12 @@ router.delete("/disconnect", async (req: Request, res: Response) => {
 // Fetches the cloud recording transcript for a Zoom meeting.
 router.get("/transcript/:meetingId", async (req: Request, res: Response) => {
   const { meetingId } = req.params;
-  const { userId } = req.query as { userId?: string };
+  const auth = await verifyClerkJwt(req);
 
-  if (!userId) { res.status(400).json({ error: "Missing userId" }); return; }
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
   if (!getZoomClientId()) { res.status(503).json({ error: "Zoom not configured" }); return; }
 
-  const token = await getValidToken(userId);
+  const token = await getValidToken(auth.userId);
   if (!token) {
     res.status(401).json({ error: "Zoom not connected or token expired. Please reconnect Zoom in Settings." });
     return;

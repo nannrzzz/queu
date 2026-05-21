@@ -1,0 +1,77 @@
+import type { Request } from 'express';
+import { createClerkClient, verifyToken } from '@clerk/backend';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+function getSupabase() {
+  return createClient(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
+    process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
+  );
+}
+
+function getClerkTokenFromRequest(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) return authHeader.slice(7).trim() || null;
+
+  const clerkTokenHeader = req.headers['x-clerk-token'];
+  if (typeof clerkTokenHeader === 'string' && clerkTokenHeader.trim()) return clerkTokenHeader.trim();
+
+  const body = req.body as Record<string, unknown> | undefined;
+  const bodyToken = body && typeof body.clerkToken === 'string' ? body.clerkToken : null;
+  if (bodyToken) return bodyToken;
+
+  const queryToken = typeof req.query.clerkToken === 'string' ? req.query.clerkToken : null;
+  return queryToken && queryToken.trim() ? queryToken.trim() : null;
+}
+
+export async function verifyClerkJwt(req: Request): Promise<{ userId: string } | null> {
+  const token = getClerkTokenFromRequest(req);
+  if (!token) return null;
+
+  try {
+    const verified = await verifyToken(token, { secretKey: process.env.CLERK_SECRET_KEY });
+    if (!verified.sub) return null;
+    return { userId: verified.sub };
+  } catch {
+    return null;
+  }
+}
+
+export async function assertWorkspaceMember(
+  supabase: SupabaseClient,
+  userId: string,
+  workspaceId: string
+): Promise<boolean> {
+  if (!workspaceId) return false;
+
+  const { data: workspace } = await supabase
+    .from('workspaces')
+    .select('owner_id')
+    .eq('id', workspaceId)
+    .maybeSingle();
+
+  if ((workspace as { owner_id?: string } | null)?.owner_id === userId) return true;
+
+  const { data: member } = await supabase
+    .from('workspace_members')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .maybeSingle();
+
+  return !!member;
+}
+
+export async function getClerkUser(userId: string) {
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (!secretKey) return null;
+  try {
+    const clerk = createClerkClient({ secretKey });
+    return await clerk.users.getUser(userId);
+  } catch {
+    return null;
+  }
+}
+
+export { getSupabase };

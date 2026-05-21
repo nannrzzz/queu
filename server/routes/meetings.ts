@@ -2,7 +2,8 @@ import { Router, type Request, type Response } from "express";
 import { triggerTaskRules } from './taskRules.ts';
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from 'crypto';
-import { createClerkClient, verifyToken } from "@clerk/backend";
+import { createClerkClient } from "@clerk/backend";
+import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
 
 export const meetingsRouter = Router();
 
@@ -35,20 +36,19 @@ async function getGoogleAccessToken(userId: string): Promise<string | null> {
   }
 }
 
-async function verifyClerkToken(clerkToken: string): Promise<string | null> {
-  try {
-    const verified = await verifyToken(clerkToken, {
-      secretKey: process.env.CLERK_SECRET_KEY,
-    });
-    return verified.sub;
-  } catch {
-    return null;
-  }
-}
-
 interface GoogleCalendarAttendee {
   email: string;
   displayName?: string;
+}
+
+async function assertMeetingOwner(supabase: ReturnType<typeof getSupabase>, meetingId: string, userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('meetings')
+    .select('id')
+    .eq('id', meetingId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  return !!data;
 }
 
 function buildRRule(recurrence: string, recurrenceEndDate?: string): string | null {
@@ -246,18 +246,23 @@ meetingsRouter.post("/create", async (
     recurrenceEndDate,
   } = req.body;
 
-  if (!title || !date || !time || !clerkToken) {
-    res.status(400).json({ error: "title, date, time, and clerkToken are required" });
+  if (!title || !date || !time) {
+    res.status(400).json({ error: "title, date, and time are required" });
     return;
   }
 
-  const userId = await verifyClerkToken(clerkToken);
-  if (!userId) {
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
     res.status(401).json({ error: "Invalid or expired token" });
     return;
   }
+  const { userId } = auth;
 
   const supabase = getSupabase();
+  if (!(await assertWorkspaceMember(supabase, userId, workspaceId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
 
   // Build meeting row — use uuid as id (not a Google Calendar id)
   const meetingId = randomUUID();
@@ -312,7 +317,7 @@ meetingsRouter.post("/create", async (
 
   if (insertError) {
     console.error("[meetings/create] Supabase insert error:", insertError);
-    res.status(500).json({ error: insertError.message });
+    res.status(500).json({ error: 'Failed to create meeting' });
     return;
   }
 
@@ -396,12 +401,23 @@ meetingsRouter.post("/invite", async (
     frontendUrl,
   } = req.body;
 
-  if (!meetingId || !invitees?.length || !invitedBy) {
-    res.status(400).json({ error: "meetingId, invitees, and invitedBy are required" });
+  if (!meetingId || !invitees?.length) {
+    res.status(400).json({ error: "meetingId and invitees are required" });
     return;
   }
 
   const supabase = getSupabase();
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  if (!(await assertMeetingOwner(supabase, meetingId, auth.userId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
   const baseUrl = frontendUrl || process.env.FRONTEND_URL || "http://localhost:3000";
   const results: Array<{ email: string; status: string; isNewUser: boolean }> = [];
 
@@ -411,7 +427,7 @@ meetingsRouter.post("/invite", async (
       .from("meeting_invites")
       .insert({
         meeting_id: meetingId,
-        invited_by: invitedBy,
+        invited_by: auth.userId,
         email: invitee.email,
         name: invitee.name ?? null,
         status: "pending",
@@ -545,7 +561,7 @@ meetingsRouter.post("/workspace-invite", async (
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[workspace-invite]", message);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Failed to send workspace invite' });
   }
 });
 
@@ -608,7 +624,7 @@ meetingsRouter.post("/resend-invite", async (
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Failed to resend invite' });
   }
 });
 
@@ -655,7 +671,7 @@ meetingsRouter.post("/accept-invite", async (
 
   if (updateError) {
     console.error("[meetings/accept-invite] Update error:", updateError);
-    res.status(500).json({ error: updateError.message });
+    res.status(500).json({ error: 'Failed to accept invite' });
     return;
   }
 
@@ -692,13 +708,18 @@ meetingsRouter.post('/update', async (
   res: Response
 ) => {
   const { meetingId, clerkToken, title, date, time, durationMinutes, description, recurrence, recurrenceEndDate, timeZone } = req.body;
-  if (!meetingId || !clerkToken) {
-    res.status(400).json({ error: 'meetingId and clerkToken are required' }); return;
+  if (!meetingId) {
+    res.status(400).json({ error: 'meetingId is required' }); return;
   }
-  const userId = await verifyClerkToken(clerkToken);
-  if (!userId) { res.status(401).json({ error: 'Invalid or expired token' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Invalid or expired token' }); return; }
+  const userId = auth.userId;
 
   const supabase = getSupabase();
+  if (!(await assertWorkspaceMember(supabase, userId, workspaceId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
   const tz = timeZone || 'UTC';
 
   const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -731,6 +752,7 @@ meetingsRouter.post('/update', async (
 
   const { error: dbError } = await supabase.from('meetings').update(dbPatch).eq('id', meetingId).eq('user_id', userId);
   if (dbError) { res.status(500).json({ error: dbError.message }); return; }
+  // stable error message already handled above if needed
 
   // Try patching Google Calendar event
   const { data: meetingRow } = await supabase.from('meetings').select('google_event_id, title').eq('id', meetingId).eq('user_id', userId).single();
@@ -787,13 +809,14 @@ meetingsRouter.post("/pre-populate", async (
 ) => {
   const { meetingId, questions, clerkToken } = req.body;
 
-  if (!meetingId || !questions?.length || !clerkToken) {
-    res.status(400).json({ error: "meetingId, questions, and clerkToken are required" });
+  if (!meetingId || !questions?.length) {
+    res.status(400).json({ error: "meetingId and questions are required" });
     return;
   }
 
-  const userId = await verifyClerkToken(clerkToken);
-  if (!userId) { res.status(401).json({ error: 'Invalid or expired token' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Invalid or expired token' }); return; }
+  const userId = auth.userId;
 
   const supabase = getSupabase();
 

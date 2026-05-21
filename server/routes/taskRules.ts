@@ -14,8 +14,8 @@
 
 import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
-import { verifyToken } from '@clerk/backend';
 import { randomUUID } from 'crypto';
+import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
 
 export const taskRulesRouter = Router();
 
@@ -24,13 +24,6 @@ function getSupabase() {
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
   );
-}
-
-async function verifyClerkToken(clerkToken: string): Promise<string | null> {
-  try {
-    const verified = await verifyToken(clerkToken, { secretKey: process.env.CLERK_SECRET_KEY });
-    return verified.sub;
-  } catch { return null; }
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -60,12 +53,17 @@ interface RuleBody {
 
 taskRulesRouter.get('/', async (req: Request, res: Response) => {
   const { workspaceId, clerkToken } = req.query as { workspaceId: string; clerkToken: string };
-  if (!workspaceId || !clerkToken) { res.status(400).json({ error: 'workspaceId and clerkToken required' }); return; }
+  if (!workspaceId) { res.status(400).json({ error: 'workspaceId required' }); return; }
 
-  const userId = await verifyClerkToken(clerkToken);
-  if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const { userId } = auth;
 
   const supabase = getSupabase();
+  if (!(await assertWorkspaceMember(supabase, userId, workspaceId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
   const { data: rules, error } = await supabase
     .from('meeting_task_rules')
     .select('*, meeting_task_templates(*)')
@@ -73,7 +71,7 @@ taskRulesRouter.get('/', async (req: Request, res: Response) => {
     .eq('workspace_id', workspaceId)
     .order('created_at', { ascending: true });
 
-  if (error) { res.status(500).json({ error: error.message }); return; }
+  if (error) { res.status(500).json({ error: 'Failed to load task rules' }); return; }
 
   // Sort templates by position within each rule
   const sorted = (rules ?? []).map((r) => ({
@@ -89,14 +87,19 @@ taskRulesRouter.get('/', async (req: Request, res: Response) => {
 
 taskRulesRouter.post('/', async (req: Request<object, object, RuleBody>, res: Response) => {
   const { workspaceId, clerkToken, name_pattern, is_active = true, templates } = req.body;
-  if (!workspaceId || !clerkToken || !name_pattern?.trim()) {
-    res.status(400).json({ error: 'workspaceId, clerkToken, name_pattern required' }); return;
+  if (!workspaceId || !name_pattern?.trim()) {
+    res.status(400).json({ error: 'workspaceId and name_pattern required' }); return;
   }
 
-  const userId = await verifyClerkToken(clerkToken);
-  if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const { userId } = auth;
 
   const supabase = getSupabase();
+  if (!(await assertWorkspaceMember(supabase, userId, workspaceId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
 
   const { data: rule, error: ruleErr } = await supabase
     .from('meeting_task_rules')
@@ -104,7 +107,7 @@ taskRulesRouter.post('/', async (req: Request<object, object, RuleBody>, res: Re
     .select('id')
     .single();
 
-  if (ruleErr || !rule) { res.status(500).json({ error: ruleErr?.message ?? 'Failed to create rule' }); return; }
+  if (ruleErr || !rule) { res.status(500).json({ error: 'Failed to create rule' }); return; }
 
   const ruleId = (rule as { id: string }).id;
 
@@ -122,7 +125,7 @@ taskRulesRouter.post('/', async (req: Request<object, object, RuleBody>, res: Re
       position: t.position ?? i,
     }));
     const { error: tmplErr } = await supabase.from('meeting_task_templates').insert(rows);
-    if (tmplErr) { res.status(500).json({ error: tmplErr.message }); return; }
+    if (tmplErr) { res.status(500).json({ error: 'Failed to create templates' }); return; }
   }
 
   res.json({ ruleId });
@@ -133,21 +136,27 @@ taskRulesRouter.post('/', async (req: Request<object, object, RuleBody>, res: Re
 taskRulesRouter.put('/:id', async (req: Request<{ id: string }, object, RuleBody>, res: Response) => {
   const { id } = req.params;
   const { clerkToken, name_pattern, is_active, templates } = req.body;
-  if (!clerkToken) { res.status(400).json({ error: 'clerkToken required' }); return; }
+  
 
-  const userId = await verifyClerkToken(clerkToken);
-  if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const { userId } = auth;
 
   const supabase = getSupabase();
 
   // Verify ownership
-  const { data: existing } = await supabase
+  const { data: existingRule } = await supabase
     .from('meeting_task_rules')
-    .select('id')
+    .select('id, workspace_id')
     .eq('id', id)
     .eq('user_id', userId)
     .maybeSingle();
-  if (!existing) { res.status(404).json({ error: 'Rule not found' }); return; }
+  if (!existingRule) { res.status(404).json({ error: 'Rule not found' }); return; }
+
+  if (!(await assertWorkspaceMember(supabase, userId, (existingRule as { workspace_id: string }).workspace_id))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
 
   // Update rule
   const patch: Record<string, unknown> = {};
@@ -185,21 +194,31 @@ taskRulesRouter.put('/:id', async (req: Request<{ id: string }, object, RuleBody
 
 taskRulesRouter.delete('/:id', async (req: Request<{ id: string }>, res: Response) => {
   const { id } = req.params;
-  const clerkToken = req.headers['x-clerk-token'] as string | undefined
-    ?? (req.query.clerkToken as string | undefined);
-  if (!clerkToken) { res.status(400).json({ error: 'clerkToken required' }); return; }
-
-  const userId = await verifyClerkToken(clerkToken);
-  if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const { userId } = auth;
 
   const supabase = getSupabase();
+  const { data: existingRule } = await supabase
+    .from('meeting_task_rules')
+    .select('workspace_id')
+    .eq('id', id)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (!existingRule) { res.status(404).json({ error: 'Rule not found' }); return; }
+
+  if (!(await assertWorkspaceMember(supabase, userId, (existingRule as { workspace_id: string }).workspace_id))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
   const { error } = await supabase
     .from('meeting_task_rules')
     .delete()
     .eq('id', id)
     .eq('user_id', userId);
 
-  if (error) { res.status(500).json({ error: error.message }); return; }
+  if (error) { res.status(500).json({ error: 'Failed to delete rule' }); return; }
   res.json({ ok: true });
 });
 
@@ -216,6 +235,8 @@ interface TriggerOptions {
 export async function triggerTaskRules(opts: TriggerOptions): Promise<void> {
   const { userId, workspaceId, meetingId, meetingTitle, meetingRawStart } = opts;
   const supabase = getSupabase();
+
+  if (!(await assertWorkspaceMember(supabase, userId, workspaceId))) return;
 
   // Load active rules for this user+workspace
   const { data: rules, error } = await supabase
@@ -302,7 +323,7 @@ export async function triggerTaskRules(opts: TriggerOptions): Promise<void> {
 
     const { error: insertErr } = await supabase.from('tasks').insert(taskRows);
     if (insertErr) {
-      console.error('[triggerTaskRules] Failed to insert tasks for rule', rule.id, insertErr.message);
+      console.error('[triggerTaskRules] Failed to insert tasks for rule', rule.id, insertErr);
     } else {
       console.log(`[triggerTaskRules] Created ${taskRows.length} task(s) for meeting "${meetingTitle}" via rule "${rule.name_pattern}"`);
     }
@@ -316,11 +337,18 @@ taskRulesRouter.post('/trigger', async (req: Request, res: Response) => {
     clerkToken: string; workspaceId: string; meetingId: string;
     meetingTitle: string; meetingRawStart: string;
   };
-  if (!clerkToken || !workspaceId || !meetingId || !meetingTitle || !meetingRawStart) {
+  if (!workspaceId || !meetingId || !meetingTitle || !meetingRawStart) {
     res.status(400).json({ error: 'All fields required' }); return;
   }
-  const userId = await verifyClerkToken(clerkToken);
-  if (!userId) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
+  const { userId } = auth;
+
+  const supabase = getSupabase();
+  if (!(await assertWorkspaceMember(supabase, userId, workspaceId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
 
   await triggerTaskRules({ userId, workspaceId, meetingId, meetingTitle, meetingRawStart });
   res.json({ ok: true });

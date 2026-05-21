@@ -4,6 +4,7 @@ import OpenAI, { toFile } from 'openai';
 import { createClient } from '@supabase/supabase-js';
 import path from 'path';
 import { randomUUID } from 'crypto';
+import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
 
 export const brainDumpRouter = Router();
 
@@ -55,6 +56,12 @@ brainDumpRouter.post(
     }
 
     try {
+      const auth = await verifyClerkJwt(req);
+      if (!auth) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
       const openai = getOpenAI();
 
       // Use OpenAI's toFile() helper, then normalize the file name to a
@@ -90,7 +97,7 @@ brainDumpRouter.post(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('[brain-dump/transcribe]', message);
-      res.status(500).json({ error: message });
+      res.status(500).json({ error: 'Failed to transcribe audio' });
     }
   }
 );
@@ -129,6 +136,18 @@ brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
   }
 
   try {
+    const auth = await verifyClerkJwt(req);
+    if (!auth) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    const supabase = getSupabase();
+    if (workspaceId && !(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+
     const openai = getOpenAI();
 
     const today = new Date().toISOString().split('T')[0];
@@ -196,7 +215,7 @@ Rules:
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[brain-dump/extract]', message);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Failed to extract brain dump items' });
   }
 });
 
@@ -218,11 +237,21 @@ brainDumpRouter.post('/session', async (req: Request, res: Response) => {
   }
 
   try {
+    const auth = await verifyClerkJwt(req);
+    if (!auth) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
     const supabase = getSupabase();
+    if (workspaceId && !(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
 
     const { data: session, error: sessionError } = await supabase
       .from('brain_dump_sessions')
-      .insert({ user_id: userId, workspace_id: workspaceId, transcript, status: 'pending' })
+      .insert({ user_id: auth.userId, workspace_id: workspaceId, transcript, status: 'pending' })
       .select('id')
       .single();
 
@@ -233,7 +262,7 @@ brainDumpRouter.post('/session', async (req: Request, res: Response) => {
     if (items?.length) {
       const rows = items.map((item) => ({
         session_id: session.id,
-        user_id: userId,
+        user_id: auth.userId,
         type: item.type,
         title: item.title,
         description: item.description || null,
@@ -251,7 +280,7 @@ brainDumpRouter.post('/session', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[brain-dump/session]', message);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Failed to save brain dump session' });
   }
 });
 
@@ -260,8 +289,8 @@ brainDumpRouter.post('/session', async (req: Request, res: Response) => {
 // Returns: { sessions: [...] } with nested items
 
 brainDumpRouter.get('/pending', async (req: Request, res: Response) => {
-  const { userId } = req.query as { userId: string };
-  if (!userId) { res.status(400).json({ error: 'userId required' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
 
   try {
     const supabase = getSupabase();
@@ -269,7 +298,7 @@ brainDumpRouter.get('/pending', async (req: Request, res: Response) => {
     const { data, error } = await supabase
       .from('brain_dump_sessions')
       .select('*, brain_dump_items(*)')
-      .eq('user_id', userId)
+      .eq('user_id', auth.userId)
       .eq('status', 'pending')
       .order('created_at', { ascending: false });
 
@@ -277,7 +306,7 @@ brainDumpRouter.get('/pending', async (req: Request, res: Response) => {
     res.json({ sessions: data ?? [] });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Failed to load brain dump sessions' });
   }
 });
 
@@ -288,7 +317,8 @@ brainDumpRouter.patch('/item/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   const { userId, ...updates } = req.body as Record<string, unknown> & { userId?: string };
 
-  if (!userId) { res.status(401).json({ error: 'userId required' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
 
   try {
     const supabase = getSupabase();
@@ -297,12 +327,12 @@ brainDumpRouter.patch('/item/:id', async (req: Request, res: Response) => {
       .from('brain_dump_items')
       .update(updates)
       .eq('id', id)
-      .eq('user_id', userId);
+      .eq('user_id', auth.userId);
     if (error) throw new Error(error.message);
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Failed to update brain dump item' });
   }
 });
 
@@ -314,20 +344,29 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
   if (!itemId || !userId) { res.status(400).json({ error: 'itemId and userId required' }); return; }
 
   try {
+    const auth = await verifyClerkJwt(req);
+    if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
+
     const supabase = getSupabase();
 
     const { data: item, error: fetchErr } = await supabase
       .from('brain_dump_items')
       .select('*')
       .eq('id', itemId)
+      .eq('user_id', auth.userId)
       .single();
 
     if (fetchErr || !item) throw new Error('Item not found');
 
+    if (!(await assertWorkspaceMember(supabase, auth.userId, (item as { workspace_id: string }).workspace_id))) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+
     if (item.type === 'task') {
       const { error } = await supabase.from('tasks').insert({
         id: randomUUID(),
-        user_id: userId,
+        user_id: auth.userId,
         workspace_id: item.workspace_id,
         title: item.title,
         description: item.description ?? null,
@@ -343,7 +382,7 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
       if (error) throw new Error(error.message);
     } else {
       const { error } = await supabase.from('notes').insert({
-        user_id: userId,
+        user_id: auth.userId,
         workspace_id: item.workspace_id,
         type: 'note',
         title: item.title,
@@ -377,7 +416,7 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Failed to commit brain dump item' });
   }
 });
 
@@ -388,17 +427,18 @@ brainDumpRouter.delete('/item/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   const userId = (req.query as { userId?: string }).userId;
 
-  if (!userId) { res.status(401).json({ error: 'userId required' }); return; }
+  const auth = await verifyClerkJwt(req);
+  if (!auth) { res.status(401).json({ error: 'Unauthorized' }); return; }
 
   try {
     const supabase = getSupabase();
 
     // Scope delete to owner — prevents one user from deleting another's items
-    await supabase.from('brain_dump_items').delete().eq('id', id).eq('user_id', userId);
+    await supabase.from('brain_dump_items').delete().eq('id', id).eq('user_id', auth.userId);
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ error: message });
+    res.status(500).json({ error: 'Failed to delete brain dump item' });
   }
 });
 
@@ -421,9 +461,19 @@ brainDumpRouter.post('/audit', async (req: Request, res: Response) => {
   }
 
   try {
+    const auth = await verifyClerkJwt(req);
+    if (!auth) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
     const supabaseAdmin = getSupabase();
+    if (!(await assertWorkspaceMember(supabaseAdmin, auth.userId, workspaceId))) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
     await supabaseAdmin.from('ai_suggestion_audit').insert({
-      user_id: userId,
+      user_id: auth.userId,
       workspace_id: workspaceId,
       source,
       source_id: sourceId ?? null,
