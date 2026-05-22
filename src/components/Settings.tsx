@@ -2065,7 +2065,7 @@ function BoardTab({ workspaceId, userId }: BoardTabProps) {
           title="Delete column?"
           description={`This will permanently delete the "${columns.find((c) => c.id === deletingId)?.name ?? ''}" column. Any tasks in this column must be moved first.`}
           confirmLabel="Delete"
-          variant="destructive"
+          destructive
           onConfirm={() => {
             const col = columns.find((c) => c.id === deletingId);
             if (col) void handleDelete(col);

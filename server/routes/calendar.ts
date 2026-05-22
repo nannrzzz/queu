@@ -1,9 +1,10 @@
 import { Router, type Request, type Response } from 'express';
 import { createClerkClient, verifyToken } from '@clerk/backend';
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '../../src/lib/database';
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
   );
@@ -122,7 +123,7 @@ calendarRouter.get('/test', (_req, res) => {
 
 // POST /api/calendar/list — list user's Google calendars
 calendarRouter.post('/list', async (
-  req: Request<object, object, CalendarListRequestBody>,
+  req: Request<Record<string, string>, object, CalendarListRequestBody>,
   res: Response
 ) => {
   const { clerkToken } = req.body;
@@ -179,7 +180,7 @@ calendarRouter.post('/list', async (
 
 // POST /api/calendar/events
 calendarRouter.post('/events', async (
-  req: Request<object, object, CalendarRequestBody>,
+  req: Request<Record<string, string>, object, CalendarRequestBody>,
   res: Response
 ) => {
   const { clerkToken, daysAhead = 14, daysBehind = 7, calendarIds, timeZone } = req.body;

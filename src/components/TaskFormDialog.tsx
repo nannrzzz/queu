@@ -30,7 +30,7 @@ interface TaskFormDialogProps {
 
 export function TaskFormDialog({ open, onClose, defaultStatus, editTask }: TaskFormDialogProps) {
   const { user } = useUserStore();
-  const { addTask } = useTaskStore();
+  const { addTask, updateTask } = useTaskStore();
   const { getUpcoming } = useMeetingStore();
   // Subscribe directly to the store so wsId is reactive and re-triggers effects
   const wsId = useWorkspaceStore((s) => {

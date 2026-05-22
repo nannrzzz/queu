@@ -2,9 +2,9 @@ import { createRoot } from 'react-dom/client';
 import { ClerkProvider } from '@clerk/clerk-react';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
-import App from './App.tsx';
-import { AuthGate } from './components/AuthGate.tsx';
-import { LegalPage } from './components/LegalPage.tsx';
+import App from './App';
+import { AuthGate } from './components/AuthGate';
+import { LegalPage } from './components/LegalPage';
 import './index.css';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;

@@ -115,7 +115,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
   const assigneeMenuRef = useRef<HTMLDivElement>(null);
 
   const { getMeeting } = useMeetingStore();
-  const { addTask } = useTaskStore();
+  const { addTask, updateTask } = useTaskStore();
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const { getToken } = useAuth();
@@ -291,7 +291,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
         await addTask(
           {
             title: content,
-            description: null,
+            description: undefined,
             assignedBy: { name: user.name, avatar: user.avatar },
             dueDate: '',
             priority: 'medium',

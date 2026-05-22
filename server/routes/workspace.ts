@@ -3,13 +3,15 @@ import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { assertWorkspaceMember, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
 import { findClerkUserByEmail } from '../lib/clerk.ts';
+import type { Database } from '../../src/lib/database';
 
 export const workspaceRouter = Router();
+type TaskStatus = Database['public']['Tables']['tasks']['Row']['status'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
   );
@@ -686,7 +688,7 @@ workspaceRouter.delete('/:workspaceId/columns/:columnId', async (req: Request, r
     .from('tasks')
     .select('id', { count: 'exact', head: true })
     .eq('workspace_id', workspaceId)
-    .eq('status', column.status_key);
+    .eq('status', column.status_key as TaskStatus);
 
   if ((taskCount ?? 0) > 0) {
     res.status(400).json({

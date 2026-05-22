@@ -5,6 +5,7 @@ import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { ai } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import type { Json } from '@/lib/database';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import type { Meeting, MeetingBrief } from '@/store/types';
 
@@ -271,7 +272,7 @@ export function MeetingBriefPanel({ meetingId, meeting, workspaceId, userId }: M
 
       await supabase
         .from('meetings')
-        .update({ brief_data: normalized, brief_generated_at: now })
+        .update({ brief_data: normalized as unknown as Json, brief_generated_at: now })
         .eq('id', meetingId);
 
       useMeetingStore.getState().updateMeetingLocal(meetingId, {

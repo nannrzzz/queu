@@ -189,8 +189,10 @@ export const useTaskStore = create<TaskStore>()(
 
         let extraTasks: DbTask[] = [];
         if (!assignedErr && assignedData && assignedData.length > 0) {
-          const assignedTaskIds = assignedData.map((r) => r.task_id as string);
-          const ownedIds = new Set((ownedData ?? []).map((t) => t.id as string));
+          const assignedRows = assignedData as Array<{ task_id: string }>;
+          const ownedRows = (ownedData ?? []) as DbTask[];
+          const assignedTaskIds = assignedRows.map((r) => r.task_id as string);
+          const ownedIds = new Set(ownedRows.map((t) => t.id as string));
           const newIds = assignedTaskIds.filter((id) => !ownedIds.has(id));
           if (newIds.length > 0) {
             const { data: extraData } = await supabase
@@ -239,11 +241,11 @@ export const useTaskStore = create<TaskStore>()(
       },
 
       toggleTaskStatus: async (id, userId) => {
-        let nextStatus: Task['status'] = 'not-started';
+        const currentTask = get().tasks.find((task) => task.id === id);
+        const nextStatus: Task['status'] = currentTask?.status === 'completed' ? 'not-started' : 'completed';
         set((state) => ({
           tasks: state.tasks.map((t) => {
             if (t.id !== id) return t;
-            nextStatus = t.status === 'completed' ? 'not-started' : 'completed';
             return { ...t, status: nextStatus };
           }),
           isLoaded: true,

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
+import type { Json } from '@/lib/database';
 import type { Meeting } from './types';
 import { createScopedStorage } from '@/lib/clientStateScope';
 
@@ -205,7 +206,7 @@ async function upsertMeetingsToSupabase(meetings: Meeting[], userId: string) {
     project: m.project,
     project_color: m.projectColor,
     is_past: m.isPast,
-    attendees: m.attendees,
+    attendees: m.attendees as unknown as Json[],
     additional_attendees: m.additionalAttendees ?? null,
     project_id: m.projectId ?? null,
     workspace_id: m.workspaceId ?? null,

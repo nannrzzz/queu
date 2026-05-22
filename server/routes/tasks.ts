@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { logActivity } from './workspace.ts';
 import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
+import type { Database } from '../../src/lib/database';
 
 export const tasksRouter = Router();
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_KEY!
   );
@@ -96,7 +97,7 @@ tasksRouter.post('/assign', async (req, res) => {
         assignee_user_id: a.userId,
         member_id: a.memberId ?? null,
         creator_user_id: auth.userId,
-        status: 'pending',
+        status: 'pending' as const,
       }));
       const { error: assigneeErr } = await supabase
         .from('task_assignees')
@@ -144,12 +145,12 @@ tasksRouter.post('/assign', async (req, res) => {
         user_id: auth.userId,                  // creator owns all child tasks
         workspace_id: workspaceId,
         parent_task_id: taskId,
-        assignment_mode: 'delegated',
+        assignment_mode: 'delegated' as const,
         title: baseTask.title,
         description: baseTask.description ?? null,
         due_date: baseTask.due_date ?? null,
         priority: baseTask.priority ?? 'medium',
-        status: 'requested',                  // lands in assignee's inbox
+        status: 'requested' as const,                  // lands in assignee's inbox
         category: baseTask.category ?? null,
         project: baseTask.project ?? null,
         project_id: baseTask.project_id ?? null,
@@ -176,7 +177,7 @@ tasksRouter.post('/assign', async (req, res) => {
         assignee_user_id: child.assignee_user_id,
         member_id: assignees.find((a) => a.userId === child.assignee_user_id)?.memberId ?? null,
         creator_user_id: auth.userId,
-        status: 'pending',
+        status: 'pending' as const,
       }));
       await supabase
         .from('task_assignees')

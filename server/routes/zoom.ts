@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { verifyClerkJwt } from '../lib/auth.ts';
+import type { Database } from '../../src/lib/database';
 
 const router = Router();
 
@@ -12,7 +13,7 @@ const getZoomRedirectUri = () =>
   process.env.ZOOM_REDIRECT_URI ?? "http://localhost:3001/api/zoom/callback";
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "",
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ""
   );

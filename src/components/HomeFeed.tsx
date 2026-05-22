@@ -24,6 +24,7 @@ import { DailyBriefCard } from './DailyBriefCard';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { formatMeetingWhen } from '@/lib/meetingFormat';
+import { toast } from 'sonner';
 import type { Task } from '@/store/types';
 import { mergeLayout, type HomeWidgetId } from '@/lib/homeWidgets';
 
@@ -96,6 +97,7 @@ interface TaskColumnProps {
   expandedTaskId: string | null;
   inlineDateTaskId: string | null;
   inlineDateDraft: string;
+  onInlineDateDraftChange: (value: string) => void;
   onToggle: (id: string) => void;
   onExpand: (id: string) => void;
   onInlineDate: (id: string, date: string) => void;
@@ -111,7 +113,7 @@ interface TaskColumnProps {
 function TaskColumn({
   title, tasks, bucket, todayStr, pinnedTaskIds, completedPulse,
   expandedTaskId, inlineDateTaskId, inlineDateDraft,
-  onToggle, onExpand, onInlineDate, onInlineSave, onInlineCancel,
+  onToggle, onExpand, onInlineDate, onInlineSave, onInlineCancel, onInlineDateDraftChange,
   onPin, onMeetingSelect, getMeeting, onAddTask, onViewAll,
 }: TaskColumnProps) {
   const endOfWeek = getEndOfWeek(todayStr);
@@ -213,7 +215,7 @@ function TaskColumn({
                     <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground flex-wrap">
                       {inlineDateTaskId === task.id ? (
                         <div className="w-full" onClick={(e) => e.stopPropagation()}>
-                          <HorizonPicker value={inlineDateDraft} onChange={setInlineDateDraft} />
+                          <HorizonPicker value={inlineDateDraft} onChange={onInlineDateDraftChange} />
                           <div className="flex gap-2 mt-1">
                             <button onClick={() => onInlineSave(task.id)} className="text-xs font-semibold text-primary hover:underline">Save</button>
                             <button onClick={onInlineCancel} className="text-xs text-muted-foreground hover:underline">Cancel</button>
@@ -860,6 +862,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         expandedTaskId={expandedTaskId}
         inlineDateTaskId={inlineDateTaskId}
         inlineDateDraft={inlineDateDraft}
+        onInlineDateDraftChange={setInlineDateDraft}
         onToggle={handleToggleTask}
         onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
         onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
@@ -883,6 +886,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       expandedTaskId={expandedTaskId}
       inlineDateTaskId={inlineDateTaskId}
       inlineDateDraft={inlineDateDraft}
+      onInlineDateDraftChange={setInlineDateDraft}
       onToggle={handleToggleTask}
       onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
       onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
@@ -909,6 +913,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         expandedTaskId={expandedTaskId}
         inlineDateTaskId={inlineDateTaskId}
         inlineDateDraft={inlineDateDraft}
+        onInlineDateDraftChange={setInlineDateDraft}
         onToggle={handleToggleTask}
         onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
         onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
@@ -932,6 +937,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       expandedTaskId={expandedTaskId}
       inlineDateTaskId={inlineDateTaskId}
       inlineDateDraft={inlineDateDraft}
+      onInlineDateDraftChange={setInlineDateDraft}
       onToggle={handleToggleTask}
       onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
       onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}

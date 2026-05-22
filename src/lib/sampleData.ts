@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { Json } from './database';
 
 /**
  * Injects sample data into a freshly-created workspace.
@@ -142,7 +143,7 @@ export async function injectSampleData(
         title: task.title,
         description: task.description,
         priority: task.priority,
-        status: 'not-started',
+        status: 'not-started' as const,
         due_date: task.due_date,
         assigned_by_name: 'Queu',
         assigned_by_avatar: '',

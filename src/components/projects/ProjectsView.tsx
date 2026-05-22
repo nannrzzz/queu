@@ -222,12 +222,15 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
     if (!data) return;
 
     setRules(
-      data.map((r) => ({
-        id: r.id as string,
-        name_pattern: r.name_pattern as string,
-        project_id: r.project_id as string,
-        project_name: (r.projects as { name: string } | null)?.name,
-      }))
+      (data as Array<{ id: string; name_pattern: string; project_id: string | null; projects?: { name: string; description: string | null } | null }>).map((r) => {
+        const projectRow = Array.isArray(r.projects) ? r.projects[0] : r.projects;
+        return {
+          id: r.id as string,
+          name_pattern: r.name_pattern as string,
+          project_id: r.project_id as string,
+          project_name: projectRow?.name,
+        };
+      })
     );
   }, [wsId, user.id]);
 

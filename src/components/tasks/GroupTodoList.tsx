@@ -45,7 +45,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>(defaultView);
   const [showAddTask, setShowAddTask] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | Task['status']>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | Exclude<Task['status'], 'requested' | 'backlog'>>('all');
   const [filterPriority, setFilterPriority] = useState<'all' | Task['priority']>('all');
   const [filterGroup, setFilterGroup] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'default' | 'due-date' | 'priority' | 'recently-updated' | 'recently-created'>('default');

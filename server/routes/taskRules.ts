@@ -16,11 +16,13 @@ import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
+import type { Database } from '../../src/lib/database';
 
 export const taskRulesRouter = Router();
+type TaskStatus = Database['public']['Tables']['tasks']['Row']['status'];
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
   );
@@ -33,7 +35,7 @@ interface TaskTemplate {
   title: string;
   description?: string;
   priority: 'low' | 'medium' | 'high';
-  status_key: string;
+  status_key: TaskStatus;
   assignee_member_id?: string | null;
   category_id?: string | null;
   due_offset_days?: number | null;
@@ -74,7 +76,7 @@ taskRulesRouter.get('/', async (req: Request, res: Response) => {
   if (error) { res.status(500).json({ error: 'Failed to load task rules' }); return; }
 
   // Sort templates by position within each rule
-  const sorted = (rules ?? []).map((r) => ({
+  const sorted = ((rules ?? []) as Array<{ id: string; name_pattern: string; meeting_task_templates?: TaskTemplate[] }>).map((r) => ({
     ...r,
     meeting_task_templates: ((r.meeting_task_templates as TaskTemplate[]) ?? [])
       .sort((a, b) => a.position - b.position),
@@ -85,7 +87,7 @@ taskRulesRouter.get('/', async (req: Request, res: Response) => {
 
 // ─── POST /api/task-rules ─────────────────────────────────────────────────────
 
-taskRulesRouter.post('/', async (req: Request<object, object, RuleBody>, res: Response) => {
+taskRulesRouter.post('/', async (req: Request<Record<string, string>, object, RuleBody>, res: Response) => {
   const { workspaceId, clerkToken, name_pattern, is_active = true, templates } = req.body;
   if (!workspaceId || !name_pattern?.trim()) {
     res.status(400).json({ error: 'workspaceId and name_pattern required' }); return;
@@ -109,7 +111,7 @@ taskRulesRouter.post('/', async (req: Request<object, object, RuleBody>, res: Re
 
   if (ruleErr || !rule) { res.status(500).json({ error: 'Failed to create rule' }); return; }
 
-  const ruleId = (rule as { id: string }).id;
+  const ruleId = ((rule as { id: string }) ?? { id: '' }).id;
 
   if (templates?.length) {
     const rows = templates.map((t, i) => ({
@@ -153,7 +155,7 @@ taskRulesRouter.put('/:id', async (req: Request<{ id: string }, object, RuleBody
     .maybeSingle();
   if (!existingRule) { res.status(404).json({ error: 'Rule not found' }); return; }
 
-  if (!(await assertWorkspaceMember(supabase, userId, (existingRule as { workspace_id: string }).workspace_id))) {
+  if (!(await assertWorkspaceMember(supabase, userId, ((existingRule as { workspace_id: string }) ?? { workspace_id: '' }).workspace_id))) {
     res.status(403).json({ error: 'Forbidden' });
     return;
   }
@@ -239,19 +241,19 @@ export async function triggerTaskRules(opts: TriggerOptions): Promise<void> {
   if (!(await assertWorkspaceMember(supabase, userId, workspaceId))) return;
 
   // Load active rules for this user+workspace
-  const { data: rules, error } = await supabase
-    .from('meeting_task_rules')
-    .select('id, name_pattern, meeting_task_templates(*)')
-    .eq('user_id', userId)
-    .eq('workspace_id', workspaceId)
-    .eq('is_active', true);
+    const { data: rules, error } = await supabase
+      .from('meeting_task_rules')
+      .select('id, name_pattern, meeting_task_templates(*)')
+      .eq('user_id', userId)
+      .eq('workspace_id', workspaceId)
+      .eq('is_active', true);
 
   if (error || !rules?.length) return;
 
   const titleLower = meetingTitle.toLowerCase();
   const meetingDate = new Date(meetingRawStart);
 
-  for (const rule of rules) {
+    for (const rule of (rules ?? []) as Array<{ id: string; name_pattern: string; meeting_task_templates?: TaskTemplate[] }>) {
     const pattern = (rule.name_pattern as string).toLowerCase().trim();
     if (!titleLower.includes(pattern)) continue;
 
