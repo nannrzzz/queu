@@ -10,18 +10,28 @@ function getSupabase() {
 }
 
 function getClerkTokenFromRequest(req: Request): string | null {
+  // Preferred: Authorization: Bearer <jwt>
   const authHeader = req.headers.authorization;
   if (authHeader?.startsWith('Bearer ')) return authHeader.slice(7).trim() || null;
 
+  // Legacy: x-clerk-token header. Some older client code still sends this.
   const clerkTokenHeader = req.headers['x-clerk-token'];
   if (typeof clerkTokenHeader === 'string' && clerkTokenHeader.trim()) return clerkTokenHeader.trim();
 
+  // Legacy: clerkToken in request body. Used by a handful of routes
+  // (calendar, meeting create/update). New code should always use the
+  // Authorization header instead.
   const body = req.body as Record<string, unknown> | undefined;
   const bodyToken = body && typeof body.clerkToken === 'string' ? body.clerkToken : null;
   if (bodyToken) return bodyToken;
 
-  const queryToken = typeof req.query.clerkToken === 'string' ? req.query.clerkToken : null;
-  return queryToken && queryToken.trim() ? queryToken.trim() : null;
+  // Pass 64: the query-string fallback (?clerkToken=...) was removed.
+  // Tokens in URLs end up in Railway/Vercel/CDN access logs, browser
+  // history, and Referer headers leaked to third-party domains. Never
+  // safe; no current call site relies on it. If a future flow needs to
+  // pass a token via URL (e.g. an OAuth-style redirect), use a one-time
+  // code that can be exchanged for the JWT, not the JWT itself.
+  return null;
 }
 
 export async function verifyClerkJwt(req: Request): Promise<{ userId: string } | null> {

@@ -17,7 +17,7 @@ async function verifyAdminToken(authHeader: string | undefined): Promise<string 
 
 // ─── GET /api/admin/users ─────────────────────────────────────────────────────
 // Returns Clerk user list (name + email + id) for the admin panel.
-// Only callable by the admin user — verified via the x-user-id header set by the client.
+// Only callable by an admin — verified via Authorization: Bearer <Clerk JWT>.
 
 adminRouter.get('/users', async (req: Request, res: Response) => {
   const requestingUserId = await verifyAdminToken(req.headers['authorization']);

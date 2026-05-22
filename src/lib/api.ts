@@ -437,9 +437,10 @@ export interface DebriefAIResult {
 }
 
 export async function aiDebrief(meetingTitle: string, meetingDate: string, input: string): Promise<DebriefAIResult> {
+  const headers = authHeaders({ 'Content-Type': 'application/json' });
   const res = await fetch('/api/ai/debrief', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ meetingTitle, meetingDate, input }),
   });
   if (!res.ok) throw new Error('AI debrief failed');

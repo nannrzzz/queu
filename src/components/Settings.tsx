@@ -2613,8 +2613,12 @@ function AutomationsTab({ workspaceId }: { workspaceId: string }) {
     setLoading(true);
     try {
       const token = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      // Pass 64: send Clerk JWT via Authorization header instead of ?clerkToken=
+      // query string (tokens in URLs leak through access logs / Referer).
       const [rulesRes, membersRes, catsRes] = await Promise.all([
-        fetch(`/api/task-rules?workspaceId=${workspaceId}&clerkToken=${encodeURIComponent(token)}`),
+        fetch(`/api/task-rules?workspaceId=${workspaceId}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }),
         supabase.from('workspace_members').select('id, name').eq('workspace_id', workspaceId).eq('status', 'active').order('name'),
         supabase.from('categories').select('id, name, color').eq('workspace_id', workspaceId).order('name'),
       ]);

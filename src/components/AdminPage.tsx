@@ -105,10 +105,15 @@ export function AdminPage() {
     setLoading(false);
   };
 
-  const loadInviteData = async (userId: string) => {
+  const loadInviteData = async (_userId: string) => {
+    // Pass 64 hardened the beta-invite routes to require a verified Clerk JWT
+    // instead of an unauthenticated x-user-id header. Send Bearer token.
+    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token;
+    if (!clerkToken) { console.warn('[AdminPage] loadInviteData: no Clerk token yet'); return; }
+    const authHeaders = { 'Authorization': `Bearer ${clerkToken}` };
     const [waitlistRes, invitesRes] = await Promise.all([
-      fetch('/api/beta-invite/waitlist', { headers: { 'x-user-id': userId } }),
-      fetch('/api/beta-invite/list', { headers: { 'x-user-id': userId } }),
+      fetch('/api/beta-invite/waitlist', { headers: authHeaders }),
+      fetch('/api/beta-invite/list', { headers: authHeaders }),
     ]);
     if (waitlistRes.ok) {
       const d = await waitlistRes.json() as { waitlist: WaitlistEntry[] };
@@ -123,14 +128,18 @@ export function AdminPage() {
   const sendInvite = async (email: string, name: string, key: string) => {
     setSendingInvite(key);
     try {
+      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token;
+      if (!clerkToken) throw new Error('No Clerk token available');
       const res = await fetch('/api/beta-invite/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${clerkToken}`,
+        },
         body: JSON.stringify({
           email,
           name,
           inviterName: currentUser.name || 'The Queu Team',
-          requestingUserId: currentUser.id,
         }),
       });
       if (!res.ok) throw new Error('Failed');

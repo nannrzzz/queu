@@ -1,8 +1,29 @@
 import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { ADMIN_USER_IDS } from '../lib/admins.ts';
+import { verifyClerkJwt } from '../lib/auth.ts';
 
 export const betaInviteRouter = Router();
+
+// ─── Admin guard ───────────────────────────────────────────────────────────────────────────
+// Verifies the caller's Clerk JWT and confirms the verified Clerk user id is
+// in the admin allowlist. Replaces the pre-Pass-64 pattern of reading the
+// admin id from request body (`requestingUserId`) or `x-user-id` header,
+// which was trivially spoofable — the admin Clerk ids are baked into the
+// client bundle. Returns the verified userId on success, or null on any
+// failure (the caller has already 401/403'd the response by then).
+async function requireAdmin(req: Request, res: Response): Promise<string | null> {
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return null;
+  }
+  if (!ADMIN_USER_IDS.has(auth.userId)) {
+    res.status(403).json({ error: 'Forbidden' });
+    return null;
+  }
+  return auth.userId;
+}
 
 function getSupabase() {
   return createClient(
@@ -101,19 +122,16 @@ function betaInviteEmail({
 }
 
 // ─── POST /api/beta-invite/send ───────────────────────────────────────────────
-// Body: { email, name?, inviterName, requestingUserId }
+// Body: { email, name?, inviterName }
+// Auth: admin Clerk JWT in Authorization: Bearer header.
 betaInviteRouter.post('/send', async (req: Request, res: Response) => {
-  const { email, name, inviterName, requestingUserId } = req.body as {
+  if (!(await requireAdmin(req, res))) return;
+
+  const { email, name, inviterName } = req.body as {
     email: string;
     name?: string;
     inviterName: string;
-    requestingUserId: string;
   };
-
-  if (!ADMIN_USER_IDS.has(requestingUserId)) {
-    res.status(403).json({ error: 'Forbidden' });
-    return;
-  }
 
   if (!email) {
     res.status(400).json({ error: 'email is required' });
@@ -173,12 +191,9 @@ betaInviteRouter.post('/send', async (req: Request, res: Response) => {
 });
 
 // ─── GET /api/beta-invite/waitlist ────────────────────────────────────────────
+// Auth: admin Clerk JWT in Authorization: Bearer header.
 betaInviteRouter.get('/waitlist', async (req: Request, res: Response) => {
-  const requestingUserId = req.headers['x-user-id'] as string;
-  if (!ADMIN_USER_IDS.has(requestingUserId)) {
-    res.status(403).json({ error: 'Forbidden' });
-    return;
-  }
+  if (!(await requireAdmin(req, res))) return;
 
   const supabase = getSupabase();
   const { data, error } = await supabase
@@ -195,12 +210,9 @@ betaInviteRouter.get('/waitlist', async (req: Request, res: Response) => {
 });
 
 // ─── GET /api/beta-invite/list ────────────────────────────────────────────────
+// Auth: admin Clerk JWT in Authorization: Bearer header.
 betaInviteRouter.get('/list', async (req: Request, res: Response) => {
-  const requestingUserId = req.headers['x-user-id'] as string;
-  if (!ADMIN_USER_IDS.has(requestingUserId)) {
-    res.status(403).json({ error: 'Forbidden' });
-    return;
-  }
+  if (!(await requireAdmin(req, res))) return;
 
   const supabase = getSupabase();
   const { data, error } = await supabase
