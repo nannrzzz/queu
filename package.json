@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "server": "tsx --tsconfig server/tsconfig.json server/index.ts",
-    "dev:all": "fuser -k 3000/tcp 2>/dev/null; fuser -k 3001/tcp 2>/dev/null; sleep 1; concurrently \"npm run server\" \"npm run dev\""
+    "dev:all": "fuser -k 3000/tcp 2>/dev/null; fuser -k 3001/tcp 2>/dev/null; sleep 1; concurrently \"npm run server\" \"npm run dev\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
+    "smoke:server": "node scripts/smoke-server.mjs"
   },
   "dependencies": {
     "@clerk/backend": "^1.34.0",
@@ -87,6 +90,7 @@
     "concurrently": "^9.1.2",
     "tailwindcss": "4.1.12",
     "tsx": "^4.19.3",
+    "typescript": "^5.4.5",
     "vite": "6.3.5"
   }
 }
