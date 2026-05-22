@@ -700,6 +700,7 @@ interface UpdateMeetingBody {
   durationMinutes?: number;
   description?: string;
   workspaceId?: string;
+  projectId?: string | null;
   recurrence?: string;
   recurrenceEndDate?: string;
   timeZone?: string;
@@ -709,7 +710,7 @@ meetingsRouter.post('/update', async (
   req: Request<object, object, UpdateMeetingBody>,
   res: Response
 ) => {
-  const { meetingId, clerkToken, title, date, time, durationMinutes, description, workspaceId, recurrence, recurrenceEndDate, timeZone } = req.body;
+  const { meetingId, clerkToken, title, date, time, durationMinutes, description, workspaceId, projectId, recurrence, recurrenceEndDate, timeZone } = req.body;
   if (!meetingId) {
     res.status(400).json({ error: 'meetingId is required' }); return;
   }
@@ -741,6 +742,8 @@ meetingsRouter.post('/update', async (
   if (title !== undefined) dbPatch.title = title.trim();
   if (description !== undefined) dbPatch.description = description;
   if (workspaceId !== undefined) dbPatch.workspace_id = workspaceId;
+  // projectId === null is meaningful ("clear the project"); only undefined skips.
+  if (projectId !== undefined) dbPatch.project_id = projectId;
   if (recurrence !== undefined) dbPatch.recurrence = recurrence !== 'none' ? recurrence : null;
   if (recurrenceEndDate !== undefined) dbPatch.recurrence_end_date = recurrenceEndDate || null;
   if (durationMinutes !== undefined) dbPatch.duration_minutes = durationMinutes;

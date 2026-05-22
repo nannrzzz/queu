@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, AlignLeft, Repeat, Pencil, Video } from 'lucide-react';
+import { Calendar, Clock, AlignLeft, Repeat, Pencil, Video, Briefcase, FolderOpen } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -7,8 +7,16 @@ import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+
+interface DbProject {
+  id: string;
+  name: string;
+  color: string;
+}
 
 interface EditMeetingModalProps {
   meetingId: string;
@@ -37,6 +45,7 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
   const { getToken } = useAuth();
   const { getMeeting, updateMeeting } = useMeetingStore();
   const { user } = useUserStore();
+  const { workspaces, currentWorkspaceId } = useWorkspaceStore();
   const meeting = getMeeting(meetingId);
 
   const [title, setTitle] = useState('');
@@ -47,6 +56,9 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
   const [recurrence, setRecurrence] = useState('none');
   const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
   const [zoomMeetingId, setZoomMeetingId] = useState('');
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState('_none');
+  const [projects, setProjects] = useState<DbProject[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   // Pre-fill from existing meeting when modal opens
@@ -58,6 +70,10 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
     setRecurrence(meeting.recurrence ?? 'none');
     setRecurrenceEndDate(meeting.recurrenceEndDate ?? '');
     setZoomMeetingId(meeting.zoomMeetingId ?? '');
+    // Workspace defaults to the meeting's existing workspace, else the active one,
+    // else the first available workspace. Empty string => no selection.
+    setSelectedWorkspaceId(meeting.workspaceId ?? currentWorkspaceId ?? workspaces[0]?.id ?? '');
+    setSelectedProjectId(meeting.projectId ?? '_none');
 
     // Parse date + time from rawStart (reliable) or fallback to display strings
     if (meeting.rawStart) {
@@ -70,7 +86,40 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
       const hhmm = d.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false });
       setTime(hhmm);
     }
-  }, [open, meeting?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, meeting?.id, currentWorkspaceId, workspaces]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Load projects for the selected workspace. Reset project picker when the
+  // user switches workspaces (the previously-picked project belongs to a
+  // different workspace and isn't valid anymore).
+  useEffect(() => {
+    if (!open || !selectedWorkspaceId) {
+      setProjects([]);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const { data, error } = await supabase
+        .from('projects')
+        .select('id, name, color')
+        .eq('workspace_id', selectedWorkspaceId)
+        .eq('status', 'active')
+        .order('name');
+      if (cancelled) return;
+      if (error) {
+        console.error('[EditMeetingModal] load projects error:', error);
+        setProjects([]);
+        return;
+      }
+      setProjects((data ?? []) as DbProject[]);
+      // If the currently-selected project doesn't belong to this workspace,
+      // reset it. Keep '_none' as-is.
+      if (selectedProjectId !== '_none') {
+        const stillValid = (data ?? []).some((p) => (p as DbProject).id === selectedProjectId);
+        if (!stillValid) setSelectedProjectId('_none');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [open, selectedWorkspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!meeting) return null;
 
@@ -84,6 +133,7 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
       const clerkToken = await getToken({ template: 'google-calendar' });
       if (!clerkToken) throw new Error('Could not get auth token');
 
+      const projectIdForPayload = selectedProjectId === '_none' ? null : selectedProjectId;
       const res = await fetch('/api/meetings/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -95,6 +145,8 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
           time,
           durationMinutes,
           description: description.trim() || undefined,
+          workspaceId: selectedWorkspaceId || undefined,
+          projectId: projectIdForPayload,
           recurrence: recurrence !== 'none' ? recurrence : 'none',
           recurrenceEndDate: recurrenceEndDate || undefined,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -139,6 +191,8 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
         recurrenceEndDate: recurrenceEndDate || undefined,
         isPast: new Date(rawStart) < new Date(),
         zoomMeetingId: zoomMeetingId.trim() || undefined,
+        workspaceId: selectedWorkspaceId || undefined,
+        projectId: projectIdForPayload ?? undefined,
       }, user.id);
 
       toast.success('Meeting updated');
@@ -210,6 +264,58 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          {/* Workspace + Project */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+                <Briefcase className="w-3.5 h-3.5" />Workspace
+              </label>
+              <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select workspace" />
+                </SelectTrigger>
+                <SelectContent>
+                  {workspaces.length === 0 && (
+                    <SelectItem value="_empty" disabled>No workspaces yet</SelectItem>
+                  )}
+                  {workspaces.map((ws) => (
+                    <SelectItem key={ws.id} value={ws.id}>
+                      <div className="flex items-center gap-2">
+                        <div className={`w-2.5 h-2.5 rounded-full ${ws.color}`} />
+                        {ws.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+                <FolderOpen className="w-3.5 h-3.5" />Project
+                <span className="text-xs text-muted-foreground ml-1">(optional)</span>
+              </label>
+              <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="None" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none">None</SelectItem>
+                  {projects.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      <div className="flex items-center gap-2">
+                        <div className={`w-2.5 h-2.5 rounded-full ${p.color}`} />
+                        {p.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                  {projects.length === 0 && (
+                    <SelectItem value="_empty" disabled>No projects in this workspace</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           {/* Recurrence */}
