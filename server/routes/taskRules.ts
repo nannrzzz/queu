@@ -2,7 +2,7 @@
  * /api/task-rules — Meeting → Auto-Task Rules
  *
  * Routes:
- *   GET    /api/task-rules?workspaceId=&clerkToken=   list rules + templates
+ *   GET    /api/task-rules?workspaceId=   list rules + templates (auth: Bearer <Clerk JWT>)
  *   POST   /api/task-rules                             create rule + templates
  *   PUT    /api/task-rules/:id                         update rule + replace templates
  *   DELETE /api/task-rules/:id                         delete rule (cascades templates)

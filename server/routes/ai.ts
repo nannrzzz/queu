@@ -1,8 +1,31 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import OpenAI from 'openai';
 import { withQueuVoice, withQueuVoiceJson } from '../lib/queuVoice.ts';
+import { verifyClerkJwt } from '../lib/auth.ts';
 
 export const aiRouter = Router();
+
+// ─── Auth middleware ──────────────────────────────────────────────────────────────
+// Every AI route burns OPENAI_API_KEY tokens on each call. Before Pass 64,
+// these endpoints had no auth, no rate limit, and no workspace check —
+// anyone could curl them and run up an arbitrary OpenAI bill. Gate with
+// Clerk JWT at the router level so EVERY current and future /api/ai/*
+// route is protected by default.
+//
+// Per-user request quotas (Postgres counter or Upstash Redis) are a
+// follow-up; this PR just closes the bypass.
+async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  // Stash for downstream handlers that want the user id without re-verifying.
+  (req as Request & { authUserId?: string }).authUserId = auth.userId;
+  next();
+}
+
+aiRouter.use(requireAuth);
 
 // Lazy init — dotenv must run before this is called
 function getOpenAI() {
