@@ -518,61 +518,15 @@ function ApiTab() {
               <details className="group" open>
                 <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5">
                   <ChevronDown className="w-3 h-3 transition-transform group-open:rotate-180" />
-                  Claude Desktop (config file)
-                </summary>
-                <div className="mt-2 pl-4 space-y-2 text-[11px] text-muted-foreground">
-                  <p>1. Open <code className="bg-muted px-1 py-0.5 rounded">claude_desktop_config.json</code></p>
-                  <p>2. Add this entry under <code className="bg-muted px-1 py-0.5 rounded">mcpServers</code>:</p>
-                  <div className="flex gap-2">
-                    <pre className="flex-1 bg-muted p-2 rounded text-[10px] overflow-x-auto leading-relaxed">{`{
-  "queu": {
-    "command": "npx",
-    "args": [
-      "-y", "mcp-remote",
-      "${typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp",
-      "--header",
-      "Authorization:Bearer ${justCreatedRaw}"
-    ]
-  }
-}`}</pre>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="self-start"
-                      onClick={() => {
-                        const origin = typeof window !== 'undefined' ? window.location.origin : '';
-                        const config = `{
-  "queu": {
-    "command": "npx",
-    "args": [
-      "-y", "mcp-remote",
-      "${origin}/api/mcp",
-      "--header",
-      "Authorization:Bearer ${justCreatedRaw}"
-    ]
-  }
-}`;
-                        handleCopy(config);
-                      }}
-                    >
-                      Copy
-                    </Button>
-                  </div>
-                  <p>3. Restart Claude Desktop. You'll see Queu's tools appear.</p>
-                </div>
-              </details>
-
-              <details className="group">
-                <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5">
-                  <ChevronDown className="w-3 h-3 transition-transform group-open:rotate-180" />
-                  Claude.ai or Claude Desktop (Custom Connector — no token needed)
+                  Claude.ai or Claude Desktop (Connectors — recommended)
                 </summary>
                 <div className="mt-2 pl-4 space-y-1 text-[11px] text-muted-foreground">
-                  <p>If your client supports the "Add Custom Connector" flow, you don't need this token at all — it'll guide you through Queu's secure OAuth login instead.</p>
-                  <p>1. In Claude, click <strong>Add Custom Connector</strong></p>
-                  <p>2. For the URL, paste: <code className="bg-muted px-1 py-0.5 rounded">{typeof window !== 'undefined' ? `${window.location.origin}/api/mcp` : '/api/mcp'}</code></p>
-                  <p>3. Click <strong>Add</strong>. You'll be redirected to Queu, asked to choose a workspace + scopes, then bounced back to Claude.</p>
-                  <p className="italic">No token, no config file. Recommended for non-technical users.</p>
+                  <p>This is how Anthropic actually wants you to set it up. No config files, no JSON — you'll be guided through Queu's secure OAuth login.</p>
+                  <p>1. In Claude, open <strong>Settings → Connectors</strong></p>
+                  <p>2. Click <strong>Add Custom Connector</strong> (or <strong>Browse connectors</strong> on Claude Desktop)</p>
+                  <p>3. For the URL, paste: <code className="bg-muted px-1 py-0.5 rounded">{typeof window !== 'undefined' ? `${window.location.origin}/api/mcp` : '/api/mcp'}</code></p>
+                  <p>4. Click <strong>Add</strong>. You'll be redirected to Queu, asked to choose a workspace + scopes, then bounced back to Claude.</p>
+                  <p className="italic">No token from this page needed for the Connectors flow. The token below is only for clients that don't support Connectors (Cursor, Zed, etc.).</p>
                 </div>
               </details>
 
