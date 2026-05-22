@@ -1,6 +1,5 @@
-// Single source of truth for admin user IDs.
-// To add an admin: append their Clerk user ID here.
-export const ADMIN_USER_IDS = new Set([
-  'user_3C5INNVjByhoPpuBYPqUnrbssxt', // Jared Nolan
-  'user_3C5QVIsAj6AcW4PY5ZOwCBIgSBY', // Zachary Arrington
-]);
+// Admin allowlist for server-side guards.
+// Re-exports the canonical list from /shared/admins.ts so the server and
+// client cannot drift (Quinn QA M1, 2026-05-22). To add an admin, edit
+// /shared/admins.ts — never edit this file directly.
+export { ADMIN_USER_IDS, isAdminUserId } from '../../shared/admins';
