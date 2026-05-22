@@ -21,6 +21,42 @@ import { oauthRouter } from './routes/oauth.ts';
 import { mcpHandler } from './lib/mcp.ts';
 import './lib/mcpTools.ts';
 
+// ─── Required-env preflight ─────────────────────────────────────────────────
+// Closes Quinn QA M2 (5/22): the server used to silently fall back to the
+// anon Supabase key if SUPABASE_SERVICE_KEY was unset, which meant some
+// routes would succeed (RLS allowed them) and others would fail in confusing
+// ways. Fail loud at boot instead.
+//
+// Skipped in NODE_ENV=test so CI smoke-server can boot with placeholder env.
+if (process.env.NODE_ENV !== 'test') {
+  const required: Array<{ key: string; hint: string }> = [
+    { key: 'CLERK_SECRET_KEY', hint: 'Clerk dashboard → API Keys → Secret key' },
+    { key: 'OPENAI_API_KEY', hint: 'OpenAI dashboard → API Keys' },
+  ];
+  // Supabase service key: accept either SUPABASE_SERVICE_KEY (preferred,
+  // server-only) or SUPABASE_URL+SUPABASE_SERVICE_ROLE_KEY as a synonym some
+  // env templates use. Falling back to VITE_SUPABASE_ANON_KEY is what M2
+  // flagged — that's now refused.
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl) {
+    console.error('[boot] FAIL: SUPABASE_URL (or VITE_SUPABASE_URL) is not set.');
+    process.exit(1);
+  }
+  if (!supabaseServiceKey) {
+    console.error('[boot] FAIL: SUPABASE_SERVICE_KEY is not set. The server requires the service-role key — anon key is not accepted (would silently degrade to RLS-gated reads for service-role writes).');
+    console.error('       Set it in your Railway / .env.local from Supabase dashboard → Project Settings → API → service_role.');
+    process.exit(1);
+  }
+  const missing = required.filter(({ key }) => !process.env[key]);
+  if (missing.length > 0) {
+    for (const { key, hint } of missing) {
+      console.error(`[boot] FAIL: ${key} is not set. ${hint}`);
+    }
+    process.exit(1);
+  }
+}
+
 const app = express();
 app.disable('x-powered-by');
 const PORT = Number(process.env.PORT ?? 3001);
