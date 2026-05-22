@@ -13,15 +13,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
-
       - name: Install dependencies
         run: npm ci
-
       - name: Build
         run: npm run build
         env:
@@ -30,3 +27,54 @@ jobs:
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_placeholder
           VITE_SUPABASE_URL: https://placeholder.supabase.co
           VITE_SUPABASE_ANON_KEY: placeholder
+
+  smoke-server:
+    name: Smoke (server boots)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Boot server
+        # Spawns `npm run server` and asserts it logs "API server running"
+        # within 12 seconds. Catches the class of bug that crashed prod on
+        # 2026-05-22 (duplicate const meetingRow shipped to Railway because
+        # Vite's client-only typecheck didn't see the server file).
+        run: npm run smoke:server
+        env:
+          # Bootstrap env. Real secrets stay in Railway; placeholders just
+          # need to be present so dotenv-style guards don't throw.
+          PORT: "0"
+          CLERK_SECRET_KEY: sk_test_smoke
+          OPENAI_API_KEY: sk-smoke
+          SUPABASE_URL: https://placeholder.supabase.co
+          SUPABASE_SERVICE_KEY: placeholder
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: placeholder
+          ALLOWED_ORIGIN: http://localhost:3000
+
+  typecheck:
+    name: Typecheck (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Informational while we burn down pre-existing TS debt surfaced by
+    # Pass 65. Flip to required (drop continue-on-error) once
+    # `npm run typecheck` and `npm run typecheck:server` are both green.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Client typecheck
+        run: npm run typecheck
+      - name: Server typecheck
+        run: npm run typecheck:server

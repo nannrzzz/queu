@@ -25,4 +25,11 @@ export default defineConfig({
     target: 'esnext',
     outDir: 'build',
   },
+  esbuild: {
+    // Strip every console.* and debugger statement out of the production bundle.
+    // Closes Quinn QA L2 (5/22): 64 console.log/error sites were shipping with
+    // workspace/user ids visible in devtools. console.warn + .error stay in
+    // dev (vite dev never applies this) so we can still debug locally.
+    drop: ['console', 'debugger'],
+  },
 });
