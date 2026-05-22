@@ -1,19 +1,31 @@
 import { useState, useEffect, useRef } from 'react';
 import { Bell } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Button } from './ui/button';
 import { supabase } from '@/lib/supabase';
 import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { toast } from 'sonner';
+
+interface WorkspaceInviteMetadata {
+  inviteToken?: string;
+  workspaceId?: string;
+  workspaceName?: string;
+  inviterName?: string;
+  workspaceColor?: string;
+}
 
 interface Notification {
   id: string;
   actor_name: string;
   actor_avatar: string | null;
   type: string;
-  meeting_title: string;
-  meeting_id: string;
+  meeting_title?: string | null;
+  meeting_id?: string | null;
   content: string;
   is_read: boolean;
   created_at: string;
+  metadata?: WorkspaceInviteMetadata | null;
 }
 
 function typeLabel(type: string): string {
@@ -43,6 +55,7 @@ interface NotificationBellProps {
 
 export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
   const { user } = useUserStore();
+  const { loadFromSupabase: loadWorkspacesFromSupabase, setCurrentWorkspace } = useWorkspaceStore();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -96,13 +109,77 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
   };
 
+  const markOneRead = async (notificationId: string) => {
+    const { error } = await supabase.from('notifications').update({ is_read: true }).eq('id', notificationId);
+    if (error) {
+      console.error('[NotificationBell] mark read error:', error);
+      return;
+    }
+    setNotifications((prev) => prev.map((n) => (n.id === notificationId ? { ...n, is_read: true } : n)));
+  };
+
   const handleNotificationClick = async (n: Notification) => {
+    if (n.type === 'workspace_invite') {
+      if (!n.is_read) await markOneRead(n.id);
+      return;
+    }
+
     if (!n.is_read) {
-      await supabase.from('notifications').update({ is_read: true }).eq('id', n.id);
-      setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, is_read: true } : x));
+      await markOneRead(n.id);
     }
     setOpen(false);
-    onMeetingSelect(n.meeting_id);
+    if (n.meeting_id) onMeetingSelect(n.meeting_id);
+  };
+
+  const handleInviteAction = async (n: Notification, action: 'accept' | 'decline') => {
+    const token = n.metadata?.inviteToken;
+    if (!token) {
+      toast.error('Missing invite token');
+      return;
+    }
+
+    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+    const authHeaders = clerkToken ? { Authorization: `Bearer ${clerkToken}` } : {};
+
+    if (action === 'accept') {
+      const res = await fetch('/api/workspace/accept-invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({
+          token,
+          userId: user.id,
+          email: user.email,
+          name: user.name || user.email.split('@')[0],
+        }),
+      });
+      const data = await res.json().catch(() => ({} as { error?: string }));
+      if (!res.ok) {
+        toast.error(data.error ?? 'Failed to accept invite');
+        console.error('[NotificationBell] accept invite error:', data.error ?? res.statusText);
+        return;
+      }
+
+      if (n.metadata?.workspaceId) {
+        await loadWorkspacesFromSupabase(user.id);
+        setCurrentWorkspace(n.metadata.workspaceId);
+      }
+      await markOneRead(n.id);
+      return;
+    }
+
+    const res = await fetch('/api/workspace/decline-invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify({ token, userId: user.id }),
+    });
+    const data = await res.json().catch(() => ({} as { error?: string }));
+    if (!res.ok) {
+      toast.error(data.error ?? 'Failed to decline invite');
+      console.error('[NotificationBell] decline invite error:', data.error ?? res.statusText);
+      return;
+    }
+
+    await markOneRead(n.id);
   };
 
   return (
@@ -142,30 +219,74 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
               </div>
             ) : (
               notifications.map((n) => (
-                <button
-                  key={n.id}
-                  onClick={() => void handleNotificationClick(n)}
-                  className={`w-full flex gap-3 px-4 py-3 text-left hover:bg-muted/30 transition-colors border-b border-border/50 last:border-0 ${
-                    !n.is_read ? 'bg-primary/5' : ''
-                  }`}
-                >
-                  <Avatar className="w-8 h-8 flex-shrink-0 mt-0.5">
-                    <AvatarImage src={n.actor_avatar ?? undefined} />
-                    <AvatarFallback className="text-xs">{n.actor_name?.[0] ?? '?'}</AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-foreground leading-snug">
-                      <span className="font-semibold">{n.actor_name}</span>
-                      {' '}{typeLabel(n.type)}{' '}
-                      <span className="font-medium">{n.meeting_title}</span>
-                    </p>
-                    <p className="text-xs text-muted-foreground/70 mt-0.5 truncate">{n.content}</p>
-                    <p className="text-[10px] text-muted-foreground/40 mt-0.5">{relativeTime(n.created_at)}</p>
+                n.type === 'workspace_invite' ? (
+                  <div
+                    key={n.id}
+                    onClick={() => void handleNotificationClick(n)}
+                    className={`w-full flex gap-3 px-4 py-3 text-left hover:bg-muted/30 transition-colors border-b border-border/50 last:border-0 ${
+                      !n.is_read ? 'bg-primary/5' : ''
+                    }`}
+                  >
+                    <Avatar className="w-8 h-8 flex-shrink-0 mt-0.5">
+                      <AvatarImage src={n.actor_avatar ?? undefined} />
+                      <AvatarFallback className="text-xs">{n.actor_name?.[0] ?? '?'}</AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <p className="text-xs text-foreground leading-snug">
+                        <span className="font-semibold">{n.actor_name}</span>
+                        {' '}invited you to{' '}
+                        <span className="font-medium">{n.metadata?.workspaceName ?? n.meeting_title ?? 'a workspace'}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground/70 truncate">{n.content}</p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          className="h-7 px-3 text-xs"
+                          onClick={(e) => { e.stopPropagation(); void handleInviteAction(n, 'accept'); }}
+                        >
+                          Accept
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-3 text-xs"
+                          onClick={(e) => { e.stopPropagation(); void handleInviteAction(n, 'decline'); }}
+                        >
+                          Decline
+                        </Button>
+                        <p className="text-[10px] text-muted-foreground/40 ml-auto">{relativeTime(n.created_at)}</p>
+                      </div>
+                    </div>
+                    {!n.is_read && (
+                      <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />
+                    )}
                   </div>
-                  {!n.is_read && (
-                    <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />
-                  )}
-                </button>
+                ) : (
+                  <button
+                    key={n.id}
+                    onClick={() => void handleNotificationClick(n)}
+                    className={`w-full flex gap-3 px-4 py-3 text-left hover:bg-muted/30 transition-colors border-b border-border/50 last:border-0 ${
+                      !n.is_read ? 'bg-primary/5' : ''
+                    }`}
+                  >
+                    <Avatar className="w-8 h-8 flex-shrink-0 mt-0.5">
+                      <AvatarImage src={n.actor_avatar ?? undefined} />
+                      <AvatarFallback className="text-xs">{n.actor_name?.[0] ?? '?'}</AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs text-foreground leading-snug">
+                        <span className="font-semibold">{n.actor_name}</span>
+                        {' '}{typeLabel(n.type)}{' '}
+                        <span className="font-medium">{n.meeting_title ?? ''}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground/70 mt-0.5 truncate">{n.content}</p>
+                      <p className="text-[10px] text-muted-foreground/40 mt-0.5">{relativeTime(n.created_at)}</p>
+                    </div>
+                    {!n.is_read && (
+                      <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />
+                    )}
+                  </button>
+                )
               ))
             )}
           </div>

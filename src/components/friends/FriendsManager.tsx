@@ -20,6 +20,14 @@ import { EditGroupDialog } from './EditGroupDialog';
 import { MemberDetailDrawer } from './MemberDetailDrawer';
 import type { DbMember, DbMemberGroup, Group, Member } from './types';
 
+interface PendingInvite {
+  id: string;
+  email: string;
+  name: string | null;
+  invite_token: string;
+  created_at: string;
+}
+
 export function FriendsManager() {
   const { currentWorkspace } = useWorkspaceStore();
   const { user } = useUserStore();
@@ -30,6 +38,7 @@ export function FriendsManager() {
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [expandedMeetingHistoryId, setExpandedMeetingHistoryId] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
+  const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'pending' | 'inactive'>('all');
@@ -62,16 +71,27 @@ export function FriendsManager() {
   async function loadMembers() {
     if (!workspaceId || workspaceId === 'default') {
       setMembers([]);
+      setPendingInvites([]);
       return;
     }
 
-    const membersRes = await supabase
-      .from('workspace_members')
-      .select('*')
-      .eq('workspace_id', workspaceId)
-      .order('joined_at', { ascending: false });
+    const [membersRes, invitesRes] = await Promise.all([
+      supabase
+        .from('workspace_members')
+        .select('*')
+        .eq('workspace_id', workspaceId)
+        .neq('status', 'pending')
+        .order('joined_at', { ascending: false }),
+      supabase
+        .from('workspace_invites')
+        .select('id, email, name, invite_token, created_at')
+        .eq('workspace_id', workspaceId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false }),
+    ]);
 
     if (membersRes.error) console.error('[FriendsManager] loadMembers:', membersRes.error);
+    if (invitesRes.error) console.error('[FriendsManager] loadPendingInvites:', invitesRes.error);
 
     const dbMembers = (membersRes.data ?? []) as DbMember[];
     const dbMemberGroups = (memberGroups ?? []).map((r: any) => ({
@@ -86,6 +106,7 @@ export function FriendsManager() {
       private_notes: m.private_notes ?? null,
     }));
     setMembers(membersWithGroups);
+    setPendingInvites((invitesRes.data ?? []) as PendingInvite[]);
   }
 
   useEffect(() => {
@@ -147,51 +168,33 @@ export function FriendsManager() {
 
     let success = 0;
     let fail = 0;
+    const failedEmails: string[] = [];
+    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
 
     for (const email of validEmails) {
       try {
-        // Name is intentionally not collected up front. The schema requires
-        // `name not null`, so we seed it with the email itself; the invitee's
-        // real name populates from Clerk when they accept.
-        const { data, error } = await supabase
-          .from('workspace_members')
-          .insert({
-            workspace_id: workspaceId,
-            name: email,
+        const res = await fetch('/api/workspace/invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(clerkToken ? { 'x-clerk-token': clerkToken } : {}) },
+          body: JSON.stringify({
+            workspaceId,
             email,
-            status: 'pending',
-          })
-          .select()
-          .single();
+            inviterName: user.name || 'Someone',
+            workspaceName: activeWorkspace?.name ?? 'Queu',
+          }),
+        });
 
-        if (error || !data) throw error ?? new Error('Invite insert failed');
-
-        if (inviteGroups.length > 0) {
-          const memberId = (data as DbMember).id;
-          await supabase.from('workspace_member_groups').insert(
-            inviteGroups.map((gid) => ({ member_id: memberId, group_id: gid }))
-          );
-        }
-
-        try {
-          await fetch('/api/workspace/invite', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              workspaceId,
-              email,
-              inviterName: user.name || 'Someone',
-              workspaceName: activeWorkspace?.name ?? 'Queu',
-            }),
-          });
-        } catch {
-          console.warn('[FriendsManager] invite email failed');
+        const data = await res.json().catch(() => ({} as { error?: string }));
+        if (!res.ok) {
+          console.error('[FriendsManager] invite error:', { email, error: data.error ?? 'Invite failed', response: data });
+          throw new Error(data.error ?? 'Invite failed');
         }
 
         success += 1;
       } catch (error) {
         console.error('[FriendsManager] sendInvites:', error);
         fail += 1;
+        failedEmails.push(email);
       }
     }
 
@@ -199,7 +202,13 @@ export function FriendsManager() {
     setInviteGroups([]);
     setShowInviteDialog(false);
 
-    toast.success(`Sent ${success} invite${success !== 1 ? 's' : ''}${fail > 0 ? `, ${fail} failed` : ''}`);
+    if (success > 0) {
+      toast.success(`Sent ${success} invite${success !== 1 ? 's' : ''}`);
+    }
+    if (fail > 0) {
+      toast.error(`Failed to invite: ${failedEmails.join(', ')}`);
+    }
+    await loadMembers();
     await refetchReferenceData();
   }
 
@@ -283,12 +292,39 @@ export function FriendsManager() {
     await refetchReferenceData();
   }
 
-  async function resendInvite(member: Member) {
-    setResendingId(member.id);
+  async function resendInvite(invite: PendingInvite) {
+    setResendingId(invite.id);
     try {
+      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
       const res = await fetch('/api/workspace/invite', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(clerkToken ? { 'x-clerk-token': clerkToken } : {}) },
+        body: JSON.stringify({
+          workspaceId,
+          email: invite.email,
+          toName: invite.name ?? invite.email,
+          inviterName: user.name || 'Someone',
+          workspaceName: activeWorkspace?.name ?? 'Queu',
+        }),
+      });
+      const data = await res.json().catch(() => ({} as { error?: string }));
+      if (!res.ok) throw new Error(data.error ?? 'Failed to resend');
+      toast.success(`Invite resent to ${invite.email}`);
+    } catch (error) {
+      console.error('[FriendsManager] resendInvite:', error);
+      toast.error('Failed to resend invite');
+    } finally {
+      setResendingId(null);
+    }
+  }
+
+  async function resendInviteForMember(member: Member) {
+    setResendingId(member.id);
+    try {
+      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      const res = await fetch('/api/workspace/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(clerkToken ? { 'x-clerk-token': clerkToken } : {}) },
         body: JSON.stringify({
           workspaceId,
           email: member.email,
@@ -297,17 +333,28 @@ export function FriendsManager() {
           workspaceName: activeWorkspace?.name ?? 'Queu',
         }),
       });
-      if (!res.ok) throw new Error('Failed to resend');
+      const data = await res.json().catch(() => ({} as { error?: string }));
+      if (!res.ok) throw new Error(data.error ?? 'Failed to resend');
       toast.success(`Invite resent to ${member.email}`);
-    } catch {
+    } catch (error) {
+      console.error('[FriendsManager] resendInviteForMember:', error);
       toast.error('Failed to resend invite');
     } finally {
       setResendingId(null);
     }
   }
 
-  async function copyInviteLink(member: Member) {
-    // Fetch the most recent pending invite token for this member's email + workspace
+  async function copyInviteLink(invite: PendingInvite) {
+    const url = `${window.location.origin}/?workspace_invite_token=${encodeURIComponent(invite.invite_token)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Invite link copied');
+    } catch {
+      toast.error('Could not copy to clipboard');
+    }
+  }
+
+  async function copyInviteLinkForMember(member: Member) {
     const { data, error } = await supabase
       .from('workspace_invites')
       .select('invite_token')
@@ -490,32 +537,35 @@ export function FriendsManager() {
         </TabsList>
 
         <TabsContent value="members">
-          <MembersTab
-            allMembers={members}
-            members={filteredMembers}
-            groups={groups}
+        <MembersTab
+          allMembers={members}
+          members={filteredMembers}
+          groups={groups}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             selectedGroup={selectedGroup}
             setSelectedGroup={setSelectedGroup}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
-            sortBy={sortBy}
-            setSortBy={setSortBy}
-            isOwner={isOwner}
-            isDuplicate={isDuplicate}
-            meetings={meetings}
-            resendingId={resendingId}
-            expandedMeetingHistoryId={expandedMeetingHistoryId}
-            setExpandedMeetingHistoryId={setExpandedMeetingHistoryId}
-            onEditMember={setEditingMember}
-            onDeleteMember={(id) => setConfirmDeleteMemberId(id)}
-            onResendInvite={resendInvite}
-            onCopyInviteLink={copyInviteLink}
-            onToggleMemberRole={(member) => void updateMemberRole(member.id, member.role === 'admin' ? 'member' : 'admin')}
-            onToggleMemberGroup={toggleMemberGroup}
-            onOpenMemberDetail={(member) => setDrawerMember(member)}
-            onUpdateMember={updateMemberFields}
+          sortBy={sortBy}
+          setSortBy={setSortBy}
+          isOwner={isOwner}
+          isDuplicate={isDuplicate}
+          meetings={meetings}
+          resendingId={resendingId}
+          expandedMeetingHistoryId={expandedMeetingHistoryId}
+          setExpandedMeetingHistoryId={setExpandedMeetingHistoryId}
+          onEditMember={setEditingMember}
+          onDeleteMember={(id) => setConfirmDeleteMemberId(id)}
+          onResendInvite={resendInviteForMember}
+          onCopyInviteLink={copyInviteLinkForMember}
+          pendingInvites={pendingInvites}
+          onResendPendingInvite={resendInvite}
+          onCopyPendingInviteLink={copyInviteLink}
+          onToggleMemberRole={(member) => void updateMemberRole(member.id, member.role === 'admin' ? 'member' : 'admin')}
+          onToggleMemberGroup={toggleMemberGroup}
+          onOpenMemberDetail={(member) => setDrawerMember(member)}
+          onUpdateMember={updateMemberFields}
             bulkMode={bulkMode}
             selectedIds={selectedIds}
             onToggleSelect={toggleSelect}

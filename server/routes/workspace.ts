@@ -1,7 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
-import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
+import { assertWorkspaceMember, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
+import { findClerkUserByEmail } from '../lib/clerk.ts';
 
 export const workspaceRouter = Router();
 
@@ -17,6 +18,71 @@ function getSupabase() {
 function getResendApiKey() {
   return process.env.RESEND_API_KEY;
 }
+
+async function markInviteNotificationRead(supabase: ReturnType<typeof getSupabase>, userId: string, token: string) {
+  const { data } = await supabase
+    .from('notifications')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('type', 'workspace_invite')
+    .contains('metadata', { inviteToken: token });
+
+  const ids = (data ?? []).map((row) => (row as { id: string }).id);
+  if (!ids.length) return;
+
+  await supabase
+    .from('notifications')
+    .update({ is_read: true })
+    .in('id', ids);
+}
+
+async function getWorkspaceInvitePreview(supabase: ReturnType<typeof getSupabase>, token: string) {
+  const { data: invite, error } = await supabase
+    .from('workspace_invites')
+    .select('workspace_id, status, invited_by')
+    .eq('invite_token', token)
+    .maybeSingle();
+
+  if (error || !invite) return { error: 'Invite not found' as const };
+
+  const inv = invite as { workspace_id: string; status: string; invited_by: string };
+  if (inv.status === 'expired') return { error: 'expired' as const };
+
+  const { data: workspace } = await supabase
+    .from('workspaces')
+    .select('id, name, type, color')
+    .eq('id', inv.workspace_id)
+    .maybeSingle();
+
+  if (!workspace) return { error: 'Workspace no longer exists' as const };
+
+  const ws = workspace as { id: string; name: string; type: string; color: string };
+  const inviter = await getClerkUser(inv.invited_by);
+  const inviterName = inviter
+    ? [inviter.firstName, inviter.lastName].filter(Boolean).join(' ').trim() || undefined
+    : undefined;
+
+  return {
+    workspaceId: ws.id,
+    workspaceName: ws.name,
+    workspaceType: ws.type,
+    workspaceColor: ws.color,
+    status: inv.status,
+    inviterName,
+  } as const;
+}
+
+workspaceRouter.get('/invite/:token', async (req: Request, res: Response) => {
+  const supabase = getSupabase();
+  const preview = await getWorkspaceInvitePreview(supabase, req.params.token);
+
+  if ('error' in preview) {
+    res.status(preview.error === 'expired' ? 410 : 404).json({ error: preview.error });
+    return;
+  }
+
+  res.json(preview);
+});
 
 // ─── POST /api/workspace/invite ───────────────────────────────────────────────
 // Replaces the old /api/meetings/workspace-invite.
@@ -53,12 +119,22 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
     return;
   }
 
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const { data: workspace } = await supabase
+    .from('workspaces')
+    .select('id, color')
+    .eq('id', workspaceId)
+    .maybeSingle();
+
+  const workspaceColor = (workspace as { color?: string } | null)?.color ?? 'bg-blue-500';
+
   // Upsert invite — if one already exists for this email+workspace, reuse it
   const { data: existing } = await supabase
     .from('workspace_invites')
     .select('invite_token')
     .eq('workspace_id', workspaceId)
-    .eq('email', email)
+    .eq('email', normalizedEmail)
     .eq('status', 'pending')
     .maybeSingle();
 
@@ -72,7 +148,7 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
       .insert({
         workspace_id: workspaceId,
         invited_by: auth.userId,
-        email,
+        email: normalizedEmail,
         name: toName ?? null,
       })
       .select('invite_token')
@@ -90,10 +166,53 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
   const signupLink = `${baseUrl}/sign-up?workspace_invite_token=${inviteToken}`;
   const existingUserLink = `${baseUrl}/?workspace_invite_token=${inviteToken}`;
 
+  let notifiedExistingUser = false;
+  const clerkUser = await findClerkUserByEmail(normalizedEmail);
+  if (clerkUser) {
+    notifiedExistingUser = true;
+    const { data: existingNotification } = await supabase
+      .from('notifications')
+      .select('id')
+      .eq('user_id', clerkUser.id)
+      .eq('type', 'workspace_invite')
+      .contains('metadata', { inviteToken })
+      .maybeSingle();
+
+    if (!existingNotification) {
+      const { error: notificationError } = await supabase.from('notifications').insert({
+        user_id: clerkUser.id,
+        actor_name: inviterName,
+        actor_avatar: null,
+        type: 'workspace_invite',
+        meeting_id: null,
+        meeting_title: null,
+        content: `${workspaceName} invite from ${inviterName}`,
+        is_read: false,
+        metadata: {
+          inviteToken,
+          workspaceId,
+          workspaceName,
+          inviterName,
+          workspaceColor,
+        },
+      });
+
+      if (notificationError) {
+        console.error('[workspace/invite] notification insert error:', notificationError);
+      }
+    }
+  }
+
   const apiKey = getResendApiKey();
   if (!apiKey) {
-    // Dev mode — return token so it can be tested without email
-    res.json({ ok: true, inviteToken, signupLink, existingUserLink, emailSent: false });
+    res.status(503).json({
+      error: 'Email service unavailable',
+      inviteToken,
+      signupLink,
+      existingUserLink,
+      emailSent: false,
+      notifiedExistingUser,
+    });
     return;
   }
 
@@ -146,13 +265,14 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
     const emailRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: 'Queu <invites@queu.app>', to: [email], subject, html: htmlBody }),
+      body: JSON.stringify({ from: 'Queu <invites@queu.app>', to: [normalizedEmail], subject, html: htmlBody }),
     });
     if (!emailRes.ok) {
       const err = await emailRes.text();
+      console.error('[workspace/invite] resend error response:', { status: emailRes.status, body: err });
       throw new Error(err);
     }
-    res.json({ ok: true, emailSent: true });
+    res.json({ ok: true, emailSent: true, notifiedExistingUser });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[workspace/invite]', message);
@@ -244,7 +364,8 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
     });
     if (memberErr) {
       console.error('[workspace/accept-invite] member insert error:', memberErr);
-      // Non-fatal — still mark accepted
+      res.status(500).json({ error: 'Failed to join workspace' });
+      return;
     }
   }
 
@@ -254,12 +375,75 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
     .update({ status: 'accepted', accepted_at: new Date().toISOString() })
     .eq('invite_token', token);
 
+  await markInviteNotificationRead(supabase, userId, token);
+
   res.json({
     workspaceId: ws.id,
     workspaceName: ws.name,
     workspaceType: ws.type,
     workspaceColor: ws.color,
   });
+});
+
+// ─── POST /api/workspace/decline-invite ─────────────────────────────────────
+// Body: { token, userId }
+
+workspaceRouter.post('/decline-invite', async (req: Request, res: Response) => {
+  const { token, userId } = req.body as { token?: string; userId?: string };
+  if (!token || !userId) {
+    res.status(400).json({ error: 'token and userId are required' });
+    return;
+  }
+
+  const auth = await verifyClerkJwt(req);
+  if (!auth || auth.userId !== userId) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const clerkUser = await getClerkUser(auth.userId);
+  const primaryEmailAddressId = clerkUser?.primaryEmailAddressId;
+  const email =
+    clerkUser?.emailAddresses?.find((addr) => addr.id === primaryEmailAddressId)?.emailAddress?.trim().toLowerCase() ??
+    clerkUser?.emailAddresses?.[0]?.emailAddress?.trim().toLowerCase() ??
+    '';
+  if (!email) {
+    res.status(403).json({ error: 'Unable to verify email address' });
+    return;
+  }
+
+  const supabase = getSupabase();
+  const { data: invite, error: fetchErr } = await supabase
+    .from('workspace_invites')
+    .select('email, status')
+    .eq('invite_token', token)
+    .maybeSingle();
+
+  if (fetchErr || !invite) {
+    res.status(404).json({ error: 'Invite not found' });
+    return;
+  }
+
+  const inv = invite as { email: string; status: string };
+  if (inv.email.trim().toLowerCase() !== email) {
+    res.status(403).json({ error: 'Invite email does not match your account' });
+    return;
+  }
+
+  if (inv.status === 'pending') {
+    const { error } = await supabase
+      .from('workspace_invites')
+      .update({ status: 'expired' })
+      .eq('invite_token', token);
+    if (error) {
+      res.status(500).json({ error: 'Failed to decline invite' });
+      return;
+    }
+  }
+
+  await markInviteNotificationRead(supabase, userId, token);
+
+  res.json({ ok: true });
 });
 
 // ─── GET /api/workspace/:workspaceId/columns ─────────────────────────────────

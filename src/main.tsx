@@ -3,6 +3,7 @@ import { ClerkProvider } from '@clerk/clerk-react';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
 import App from './App.tsx';
+import { AuthGate } from './components/AuthGate.tsx';
 import { LegalPage } from './components/LegalPage.tsx';
 import './index.css';
 
@@ -16,6 +17,15 @@ if (path === '/privacy' || path === '/terms') {
   root.render(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <LegalPage page={path === '/privacy' ? 'privacy' : 'terms'} />
+    </ThemeProvider>
+  );
+} else if (path === '/sign-up' && PUBLISHABLE_KEY) {
+  root.render(
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
+        <AuthGate mode="sign-up" />
+        <Toaster position="bottom-right" richColors />
+      </ClerkProvider>
     </ThemeProvider>
   );
 } else if (PUBLISHABLE_KEY) {
