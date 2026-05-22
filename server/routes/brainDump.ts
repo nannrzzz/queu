@@ -5,17 +5,19 @@ import { createClient } from '@supabase/supabase-js';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
+import type { Database } from '../../src/lib/database';
 
 export const brainDumpRouter = Router();
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
+type TaskStatus = Database['public']['Tables']['tasks']['Row']['status'];
 
 function getOpenAI() {
   return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 }
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
   );
@@ -379,7 +381,7 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
         description: item.description ?? null,
         priority: item.priority ?? 'medium',
         due_date: item.due_date ?? null,
-        status: (item as { status?: string }).status ?? 'backlog',
+        status: ((item as { status?: string }).status ?? 'backlog') as TaskStatus,
         category: (item as { category?: string }).category ?? null,
         assigned_by_name: 'Brain Dump',
         assigned_by_avatar: '',

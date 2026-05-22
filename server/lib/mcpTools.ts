@@ -2,8 +2,28 @@ import { registerMcpTool } from './mcp.ts';
 import { getHelpArticlesForSearch } from './mcpResources.ts';
 import { supabaseAdmin } from './supabase.ts';
 import { DEFAULT_ORDER } from '../../src/lib/homeWidgets.ts';
+import type { Database } from '../../src/lib/database';
 
 const registerTool = registerMcpTool;
+type TaskRow = Database['public']['Tables']['tasks']['Row'];
+type TaskStatus = TaskRow['status'];
+type TaskPriority = TaskRow['priority'];
+type HomeWidgetId = import('../../src/lib/homeWidgets').HomeWidgetId;
+
+const TASK_STATUSES = ['requested', 'backlog', 'not-started', 'in-progress', 'completed'] as const;
+const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
+
+function isTaskStatus(value: string): value is TaskStatus {
+  return (TASK_STATUSES as readonly string[]).includes(value);
+}
+
+function isTaskPriority(value: string): value is TaskPriority {
+  return (TASK_PRIORITIES as readonly string[]).includes(value);
+}
+
+function isHomeWidgetId(value: string): value is HomeWidgetId {
+  return ALLOWED_WIDGET_IDS.has(value as HomeWidgetId);
+}
 
 const ALLOWED_BG_COLORS = new Set([
   'bg-sky-400',
@@ -90,9 +110,9 @@ registerMcpTool(
       .order('due_date', { ascending: true, nullsFirst: false })
       .limit(limit);
 
-    if (params.status) q = q.eq('status', params.status);
+    if (params.status && isTaskStatus(params.status)) q = q.eq('status', params.status);
     if (params.project_id) q = q.eq('project_id', params.project_id);
-    if (params.priority) q = q.eq('priority', params.priority);
+    if (params.priority && isTaskPriority(params.priority)) q = q.eq('priority', params.priority);
 
     const { data, error } = await q;
     if (error) throw new Error(error.message);
@@ -271,7 +291,7 @@ registerTool(
 
     const ilikePattern = `%${q.replace(/[%_]/g, '\\$&')}%`;
 
-    const queries: Array<Promise<{ type: string; items: unknown[] }>> = [];
+    const queries: Array<PromiseLike<{ type: string; items: unknown[] }>> = [];
 
     if (allowedTypes.has('task')) {
       queries.push(
@@ -282,7 +302,7 @@ registerTool(
           .eq('user_id', ctx.userId)
           .or(`title.ilike.${ilikePattern},description.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'task', items: r.data ?? [] }))
+          .then((r) => ({ type: 'task', items: (r.data ?? []) as unknown[] }))
       );
     }
     if (allowedTypes.has('meeting')) {
@@ -294,7 +314,7 @@ registerTool(
           .eq('user_id', ctx.userId)
           .or(`title.ilike.${ilikePattern},description.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'meeting', items: r.data ?? [] }))
+          .then((r) => ({ type: 'meeting', items: (r.data ?? []) as unknown[] }))
       );
     }
     if (allowedTypes.has('note')) {
@@ -306,7 +326,7 @@ registerTool(
           .eq('user_id', ctx.userId)
           .or(`title.ilike.${ilikePattern},content.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'note', items: r.data ?? [] }))
+          .then((r) => ({ type: 'note', items: (r.data ?? []) as unknown[] }))
       );
     }
     if (allowedTypes.has('project')) {
@@ -317,7 +337,7 @@ registerTool(
           .eq('workspace_id', ctx.workspaceId)
           .or(`name.ilike.${ilikePattern},description.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'project', items: r.data ?? [] }))
+          .then((r) => ({ type: 'project', items: (r.data ?? []) as unknown[] }))
       );
     }
 
@@ -660,10 +680,10 @@ registerTool(
     const layout = a.layout.map((item) => {
       const id = String(item.id ?? '').trim();
       if (!id) throw new Error('each layout item requires an id');
-      if (!ALLOWED_WIDGET_IDS.has(id)) throw new Error(`Unknown widget id: ${id}`);
+      if (!isHomeWidgetId(id)) throw new Error(`Unknown widget id: ${id}`);
       if (seen.has(id)) throw new Error(`Duplicate widget id: ${id}`);
       seen.add(id);
-      return { id, enabled: Boolean(item.enabled) };
+      return { id: id as HomeWidgetId, enabled: Boolean(item.enabled) };
     });
 
     const { data: workspace, error: workspaceErr } = await supabaseAdmin
@@ -709,10 +729,10 @@ registerTool(
       const title = String(task.title ?? '').trim();
       if (!title) throw new Error(`tasks[${index}].title is required`);
 
-      const allowedPriorities = new Set(['low', 'medium', 'high']);
-      const allowedStatuses = new Set(['not-started', 'in-progress', 'completed', 'backlog']);
-      const priority = typeof task.priority === 'string' && allowedPriorities.has(task.priority) ? task.priority : 'medium';
-      const status = typeof task.status === 'string' && allowedStatuses.has(task.status) ? task.status : 'not-started';
+      const priority: TaskPriority =
+        typeof task.priority === 'string' && isTaskPriority(task.priority) ? task.priority : 'medium';
+      const status: TaskStatus =
+        typeof task.status === 'string' && isTaskStatus(task.status) ? task.status : 'not-started';
       const projectId = typeof task.project_id === 'string' && task.project_id.trim() ? task.project_id.trim() : null;
       const project = await resolveProjectName(projectId, ctx.workspaceId);
 
@@ -772,10 +792,8 @@ registerTool(
     };
     if (!a.title?.trim()) throw new Error('title is required');
 
-    const allowedPriorities = new Set(['low', 'medium', 'high']);
-    const allowedStatuses = new Set(['not-started', 'in-progress', 'completed', 'backlog']);
-    const priority = a.priority && allowedPriorities.has(a.priority) ? a.priority : 'medium';
-    const status = a.status && allowedStatuses.has(a.status) ? a.status : 'not-started';
+    const priority: TaskPriority = a.priority && isTaskPriority(a.priority) ? a.priority : 'medium';
+    const status: TaskStatus = a.status && isTaskStatus(a.status) ? a.status : 'not-started';
     const projectId = a.project_id && a.project_id.trim() ? a.project_id.trim() : null;
     const project = await resolveProjectName(projectId, ctx.workspaceId);
 

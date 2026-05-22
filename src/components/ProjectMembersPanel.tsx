@@ -19,6 +19,16 @@ interface WsMember { id: string; name: string; email: string; avatar: string | n
 interface ProjMember { id: string; member_id: string; name: string; avatar: string | null; }
 interface WsGroup { id: string; name: string; color: string; }
 interface ProjGroup { id: string; group_id: string; name: string; color: string; }
+interface ProjectMemberRow {
+  id: string;
+  member_id: string;
+  workspace_members?: { name: string; avatar: string | null } | null;
+}
+interface ProjectGroupRow {
+  id: string;
+  group_id: string;
+  workspace_groups?: { name: string; color: string } | null;
+}
 
 interface ProjectMembersPanelProps {
   projectId: string;
@@ -53,23 +63,42 @@ export function ProjectMembersPanel({
       supabase.from('workspace_groups').select('id, name, color').eq('workspace_id', workspaceId).order('name'),
       supabase.from('project_groups').select('id, group_id, workspace_groups(name, color)').eq('project_id', projectId),
     ]);
-    setWsMembers((wmRes.data ?? []) as WsMember[]);
+    setWsMembers((wmRes.data ?? []).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      email: r.email as string,
+      avatar: r.avatar as string | null,
+    })));
     setProjMembers(
-      (pmRes.data ?? []).map((r) => ({
-        id: r.id as string,
-        member_id: r.member_id as string,
-        name: (r.workspace_members as { name: string; avatar: string | null } | null)?.name ?? 'Unknown',
-        avatar: (r.workspace_members as { name: string; avatar: string | null } | null)?.avatar ?? null,
-      }))
+      ((pmRes.data ?? []) as ProjectMemberRow[]).map((r) => {
+        const workspaceMember = Array.isArray((r as { workspace_members?: unknown }).workspace_members)
+          ? ((r as { workspace_members?: Array<{ name: string; avatar: string | null }> }).workspace_members?.[0] ?? null)
+          : ((r as { workspace_members?: { name: string; avatar: string | null } | null }).workspace_members ?? null);
+        return {
+          id: r.id as string,
+          member_id: r.member_id as string,
+          name: workspaceMember?.name ?? 'Unknown',
+          avatar: workspaceMember?.avatar ?? null,
+        };
+      })
     );
-    setWsGroups((wgRes.data ?? []) as WsGroup[]);
+    setWsGroups((wgRes.data ?? []).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      color: r.color as string,
+    })));
     setProjGroups(
-      (pgRes.data ?? []).map((r) => ({
-        id: r.id as string,
-        group_id: r.group_id as string,
-        name: (r.workspace_groups as { name: string; color: string } | null)?.name ?? 'Unknown',
-        color: (r.workspace_groups as { name: string; color: string } | null)?.color ?? 'bg-blue-500',
-      }))
+      ((pgRes.data ?? []) as ProjectGroupRow[]).map((r) => {
+        const workspaceGroup = Array.isArray((r as { workspace_groups?: unknown }).workspace_groups)
+          ? ((r as { workspace_groups?: Array<{ name: string; color: string }> }).workspace_groups?.[0] ?? null)
+          : ((r as { workspace_groups?: { name: string; color: string } | null }).workspace_groups ?? null);
+        return {
+          id: r.id as string,
+          group_id: r.group_id as string,
+          name: workspaceGroup?.name ?? 'Unknown',
+          color: workspaceGroup?.color ?? 'bg-blue-500',
+        };
+      })
     );
     setLoading(false);
   };

@@ -1,9 +1,10 @@
 import type { Request } from 'express';
 import { createClerkClient, verifyToken } from '@clerk/backend';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '../../src/lib/database';
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
   );

@@ -22,6 +22,7 @@ import { formatMeetingWhen } from "@/lib/meetingFormat";
 import type {
   MeetingDebrief, DebriefTopic, DebriefLoop, DebriefActionItem,
 } from "../store/types";
+import type { Json } from "@/lib/database";
 
 interface DebriefViewProps {
   meetingId: string;
@@ -114,10 +115,10 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
           workspaceId: data.workspace_id as string,
           entryType: data.entry_type as MeetingDebrief["entryType"],
           rawInput: (data.raw_input as string | null) ?? undefined,
-          topics: (data.topics as DebriefTopic[]) ?? [],
+          topics: (data.topics as unknown as DebriefTopic[]) ?? [],
           broadSummary: (data.broad_summary as string) ?? "",
-          openLoops: (data.open_loops as DebriefLoop[]) ?? [],
-          actionItems: (data.action_items as DebriefActionItem[]) ?? [],
+          openLoops: (data.open_loops as unknown as DebriefLoop[]) ?? [],
+          actionItems: (data.action_items as unknown as DebriefActionItem[]) ?? [],
         });
       }
       setLoading(false);
@@ -162,18 +163,19 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
 
   async function saveDebrief(updated: MeetingDebrief) {
     setDebrief(updated);
-    const { error } = await supabase.from("meeting_debrief").upsert({
+    const payload: Record<string, unknown> = {
       meeting_id: updated.meetingId,
       user_id: updated.userId,
       workspace_id: updated.workspaceId,
       entry_type: updated.entryType,
       raw_input: updated.rawInput ?? null,
-      topics: updated.topics,
+      topics: updated.topics as unknown as Json,
       broad_summary: updated.broadSummary,
-      open_loops: updated.openLoops,
-      action_items: updated.actionItems,
+      open_loops: updated.openLoops as unknown as Json,
+      action_items: updated.actionItems as unknown as Json,
       updated_at: new Date().toISOString(),
-    }, { onConflict: "meeting_id,user_id" });
+    };
+    const { error } = await supabase.from("meeting_debrief").upsert(payload, { onConflict: "meeting_id,user_id" });
     if (error) {
       console.error("[DebriefView] saveDebrief error:", error);
       toast.error("Failed to save debrief");

@@ -4,13 +4,14 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from 'crypto';
 import { createClerkClient } from "@clerk/backend";
 import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
+import type { Database } from '../../src/lib/database';
 
 export const meetingsRouter = Router();
 
 // ─── Lazy getters ──────────────────────────────────────────────────────────────
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "",
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ""
   );
@@ -228,7 +229,7 @@ interface CreateMeetingBody {
 }
 
 meetingsRouter.post("/create", async (
-  req: Request<object, object, CreateMeetingBody>,
+  req: Request<Record<string, string>, object, CreateMeetingBody>,
   res: Response
 ) => {
   const {
@@ -388,7 +389,7 @@ interface InviteBody {
 }
 
 meetingsRouter.post("/invite", async (
-  req: Request<object, object, InviteBody>,
+  req: Request<Record<string, string>, object, InviteBody>,
   res: Response
 ) => {
   const {
@@ -494,7 +495,7 @@ interface WorkspaceInviteBody {
 }
 
 meetingsRouter.post("/workspace-invite", async (
-  req: Request<object, object, WorkspaceInviteBody>,
+  req: Request<Record<string, string>, object, WorkspaceInviteBody>,
   res: Response
 ) => {
   const { email, toName, inviterName, workspaceName, frontendUrl } = req.body;
@@ -580,7 +581,7 @@ interface ResendInviteBody {
 }
 
 meetingsRouter.post("/resend-invite", async (
-  req: Request<object, object, ResendInviteBody>,
+  req: Request<Record<string, string>, object, ResendInviteBody>,
   res: Response
 ) => {
   const { email, inviterName, meetingId, meetingTitle, meetingDate, meetingTime, frontendUrl } = req.body;
@@ -638,7 +639,7 @@ interface AcceptInviteBody {
 }
 
 meetingsRouter.post("/accept-invite", async (
-  req: Request<object, object, AcceptInviteBody>,
+  req: Request<Record<string, string>, object, AcceptInviteBody>,
   res: Response
 ) => {
   const { token, userId, email } = req.body;
@@ -707,7 +708,7 @@ interface UpdateMeetingBody {
 }
 
 meetingsRouter.post('/update', async (
-  req: Request<object, object, UpdateMeetingBody>,
+  req: Request<Record<string, string>, object, UpdateMeetingBody>,
   res: Response
 ) => {
   const { meetingId, clerkToken, title, date, time, durationMinutes, description, workspaceId, projectId, recurrence, recurrenceEndDate, timeZone } = req.body;
@@ -826,7 +827,7 @@ interface PrePopulateBody {
 }
 
 meetingsRouter.post("/pre-populate", async (
-  req: Request<object, object, PrePopulateBody>,
+  req: Request<Record<string, string>, object, PrePopulateBody>,
   res: Response
 ) => {
   const { meetingId, questions, clerkToken } = req.body;
@@ -884,7 +885,7 @@ interface SendDebriefBody {
   senderName: string;
 }
 
-meetingsRouter.post('/send-debrief', async (req: Request<object, object, SendDebriefBody>, res: Response) => {
+meetingsRouter.post('/send-debrief', async (req: Request<Record<string, string>, object, SendDebriefBody>, res: Response) => {
   const { meetingTitle, meetingDate, broadSummary, topics, actionItems, openLoops, attendeeEmails, senderName } = req.body;
   const apiKey = getResendApiKey();
   if (!apiKey) { res.status(503).json({ error: 'Email service not configured. Add RESEND_API_KEY.' }); return; }
@@ -949,7 +950,7 @@ interface SendDigestBody {
   upcomingMeetings: string[];
 }
 
-meetingsRouter.post('/send-digest', async (req: Request<object, object, SendDigestBody>, res: Response) => {
+meetingsRouter.post('/send-digest', async (req: Request<Record<string, string>, object, SendDigestBody>, res: Response) => {
   const { toEmail, userName, completedTasks, openTasks, overdueTasks, meetingsThisWeek, upcomingMeetings } = req.body;
   const apiKey = getResendApiKey();
   if (!apiKey) { res.status(503).json({ error: 'Email service not configured. Add RESEND_API_KEY.' }); return; }

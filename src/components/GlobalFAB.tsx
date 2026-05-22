@@ -216,15 +216,16 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
     const fullDescription = type === 'bug'
       ? [description.trim(), errorLog.trim() ? `--- Error Log ---\n${errorLog.trim()}` : ''].filter(Boolean).join('\n\n')
       : description.trim();
-    const { error } = await supabase.from('feedback').insert({
+    const payload: Record<string, unknown> = {
       user_id: user.id,
-      user_email: user.email,
-      user_name: user.name,
+      user_email: user.email ?? undefined,
+      user_name: user.name ?? undefined,
       type,
       title: title.trim(),
       description: fullDescription || null,
       status: 'new',
-    });
+    };
+    const { error } = await supabase.from('feedback').insert(payload);
     setSaving(false);
     if (error) { toast.error('Failed to submit — try again'); return; }
     toast.success('Feedback submitted — thank you! 🙌');

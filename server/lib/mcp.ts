@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { supabaseAdmin } from './supabase.ts';
 import { getRegisteredPrompts, getRegisteredPrompt } from './mcpPrompts.ts';
 import { getRegisteredResources, readRegisteredResource } from './mcpResources.ts';
+import type { Json } from '../../src/lib/database';
 
 const FULL_ACCESS_USER_IDS = (process.env.MCP_FULL_ACCESS_USER_IDS ?? '')
   .split(',')
@@ -195,6 +196,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       }
       const tool = tools.get(params.name);
       if (!tool) {
+        const auditArgs = params.arguments === undefined ? null : (params.arguments as Json);
         void supabaseAdmin
           .from('mcp_audit_log')
           .insert({
@@ -202,7 +204,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
             user_id: ctx.userId,
             workspace_id: ctx.workspaceId,
             tool_name: params.name,
-            args: params.arguments ?? null,
+            args: auditArgs,
             result_status: 'error',
             error_message: `unknown tool: ${params.name}`,
           })
@@ -270,6 +272,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       }
       const limit = checkRateLimit(ctx.tokenId);
       if (!limit.allowed) {
+        const auditArgs = params.arguments === undefined ? null : (params.arguments as Json);
         void supabaseAdmin
           .from('mcp_audit_log')
           .insert({
@@ -277,7 +280,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
             user_id: ctx.userId,
             workspace_id: ctx.workspaceId,
             tool_name: params.name,
-            args: params.arguments ?? null,
+            args: auditArgs,
             result_status: 'rate_limited',
             error_message: `retry after ${limit.retryAfter}s`,
           })
@@ -313,6 +316,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       try {
         const result = await tool.handler(params.arguments ?? {}, ctx);
         const durationMs = Date.now() - startedAt;
+        const auditArgs = params.arguments === undefined ? null : (params.arguments as Json);
         void supabaseAdmin
           .from('mcp_audit_log')
           .insert({
@@ -320,7 +324,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
             user_id: ctx.userId,
             workspace_id: ctx.workspaceId,
             tool_name: params.name,
-            args: params.arguments ?? null,
+            args: auditArgs,
             result_status: 'success',
             duration_ms: durationMs,
           })
@@ -351,6 +355,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        const auditArgs = params.arguments === undefined ? null : (params.arguments as Json);
         void supabaseAdmin
           .from('mcp_audit_log')
           .insert({
@@ -358,7 +363,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
             user_id: ctx.userId,
             workspace_id: ctx.workspaceId,
             tool_name: params.name,
-            args: params.arguments ?? null,
+            args: auditArgs,
             result_status: 'error',
             error_message: message,
             duration_ms: Date.now() - startedAt,
@@ -453,7 +458,7 @@ export async function mcpHandler(req: Request, res: Response): Promise<void> {
     userId: tokenRow.user_id,
     workspaceId: tokenRow.workspace_id,
     tokenId: tokenRow.id,
-    scope: tokenRow.scope === undefined ? undefined : tokenRow.scope,
+    scope: tokenRow.scope ?? undefined,
     tier: tokenRow.tier,
   };
 

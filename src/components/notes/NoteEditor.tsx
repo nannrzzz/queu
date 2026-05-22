@@ -301,7 +301,7 @@ export function NoteEditor({ initialContent, onChange, placeholder = 'Start writ
 
       <div className="relative">
         {editor && (
-          <BubbleMenu editor={editor} tippyOptions={{ duration: 100 }} className="flex items-center gap-0.5 bg-popover border border-border rounded-lg shadow-lg p-1">
+          <BubbleMenu editor={editor} className="flex items-center gap-0.5 bg-popover border border-border rounded-lg shadow-lg p-1">
             <Btn active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()} title="Bold">
               <Bold className="w-3.5 h-3.5" />
             </Btn>

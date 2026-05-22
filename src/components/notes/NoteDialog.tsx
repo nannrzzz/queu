@@ -96,9 +96,9 @@ export function NoteDialog({
 
         if (effectiveVisibility === 'shared') {
           await supabase.from('note_shares').delete().eq('note_id', initial.id);
-          const rows = [
-            ...selectedMemberIds.map((id) => ({ note_id: initial.id, shared_type: 'member', shared_with_id: id })),
-            ...selectedGroupIds.map((id) => ({ note_id: initial.id, shared_type: 'group', shared_with_id: id })),
+          const rows: Array<{ note_id: string; shared_type: 'member' | 'group'; shared_with_id: string }> = [
+            ...selectedMemberIds.map((id): { note_id: string; shared_type: 'member'; shared_with_id: string } => ({ note_id: initial.id, shared_type: 'member' as const, shared_with_id: id })),
+            ...selectedGroupIds.map((id): { note_id: string; shared_type: 'group'; shared_with_id: string } => ({ note_id: initial.id, shared_type: 'group' as const, shared_with_id: id })),
           ];
           if (rows.length > 0) await supabase.from('note_shares').insert(rows);
         } else {
@@ -115,9 +115,9 @@ export function NoteDialog({
 
         if (effectiveVisibility === 'shared' && data) {
           const noteId = (data as { id: string }).id;
-          const rows = [
-            ...selectedMemberIds.map((id) => ({ note_id: noteId, shared_type: 'member', shared_with_id: id })),
-            ...selectedGroupIds.map((id) => ({ note_id: noteId, shared_type: 'group', shared_with_id: id })),
+          const rows: Array<{ note_id: string; shared_type: 'member' | 'group'; shared_with_id: string }> = [
+            ...selectedMemberIds.map((id): { note_id: string; shared_type: 'member'; shared_with_id: string } => ({ note_id: noteId, shared_type: 'member' as const, shared_with_id: id })),
+            ...selectedGroupIds.map((id): { note_id: string; shared_type: 'group'; shared_with_id: string } => ({ note_id: noteId, shared_type: 'group' as const, shared_with_id: id })),
           ];
           if (rows.length > 0) await supabase.from('note_shares').insert(rows);
         }

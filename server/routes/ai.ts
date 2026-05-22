@@ -162,7 +162,7 @@ function sanitizeDailyBrief(raw: unknown): DailyBriefResult['brief'] {
   };
 }
 
-aiRouter.post('/chat', async (req: Request<object, object, ChatRequestBody>, res: Response) => {
+aiRouter.post('/chat', async (req: Request<Record<string, string>, object, ChatRequestBody>, res: Response) => {
   const { messages, context } = req.body;
   if (!messages?.length) { res.status(400).json({ error: 'messages array required' }); return; }
 
@@ -180,7 +180,7 @@ aiRouter.post('/chat', async (req: Request<object, object, ChatRequestBody>, res
   }
 });
 
-aiRouter.post('/summarize', async (req: Request<object, object, { meetingTitle: string; activities: string[] }>, res: Response) => {
+aiRouter.post('/summarize', async (req: Request<Record<string, string>, object, { meetingTitle: string; activities: string[] }>, res: Response) => {
   const { meetingTitle, activities } = req.body;
   if (!meetingTitle || !activities?.length) { res.status(400).json({ error: 'meetingTitle and activities required' }); return; }
 
@@ -211,7 +211,7 @@ ${activities.map((a, i) => `${i + 1}. ${a}`).join('\n')}`;
   }
 });
 
-aiRouter.post('/extract-actions', async (req: Request<object, object, { text: string }>, res: Response) => {
+aiRouter.post('/extract-actions', async (req: Request<Record<string, string>, object, { text: string }>, res: Response) => {
   const { text } = req.body;
   if (!text) { res.status(400).json({ error: 'text required' }); return; }
 
@@ -236,7 +236,7 @@ aiRouter.post('/extract-actions', async (req: Request<object, object, { text: st
   }
 });
 
-aiRouter.post('/brief', async (req: Request<object, object, BriefRequestBody>, res: Response) => {
+aiRouter.post('/brief', async (req: Request<Record<string, string>, object, BriefRequestBody>, res: Response) => {
   const {
     meetingTitle,
     meetingDate,
@@ -293,7 +293,7 @@ aiRouter.post('/brief', async (req: Request<object, object, BriefRequestBody>, r
   }
 });
 
-aiRouter.post('/daily-brief', async (req: Request<object, object, DailyBriefRequestBody>, res: Response) => {
+aiRouter.post('/daily-brief', async (req: Request<Record<string, string>, object, DailyBriefRequestBody>, res: Response) => {
   const {
     userName,
     todayDate,
@@ -369,7 +369,7 @@ Style:
 });
 
 // POST /api/ai/debrief — processes meeting notes/transcript into structured debrief
-aiRouter.post('/debrief', async (req: Request<object, object, { meetingTitle: string; meetingDate: string; input: string }>, res: Response) => {
+aiRouter.post('/debrief', async (req: Request<Record<string, string>, object, { meetingTitle: string; meetingDate: string; input: string }>, res: Response) => {
   const { meetingTitle, meetingDate, input } = req.body;
 
   if (!input?.trim()) {
@@ -430,7 +430,7 @@ interface AgendaRequestBody {
   durationMinutes?: number;
 }
 
-aiRouter.post('/agenda', async (req: Request<object, object, AgendaRequestBody>, res: Response) => {
+aiRouter.post('/agenda', async (req: Request<Record<string, string>, object, AgendaRequestBody>, res: Response) => {
   const { meetingTitle, attendees, tasks, notes, durationMinutes } = req.body;
   if (!meetingTitle) { res.status(400).json({ error: 'meetingTitle required' }); return; }
 

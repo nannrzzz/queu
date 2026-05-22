@@ -159,7 +159,9 @@ export function TasksList({
     { key: 'later', label: 'Later', tasks: buckets.later },
     { key: 'no-date', label: 'No Date', tasks: buckets['no-date'] },
     { key: 'completed', label: 'Completed', tasks: completedTasks },
-  ].filter((section) => section.tasks.length > 0);
+  ];
+
+  const visibleSections = sections.filter((section) => section.tasks.length > 0);
 
   const renderTaskCard = (task: Task) => {
     const displayDate = isoToDisplayLabel(task.dueDate);
@@ -302,12 +304,12 @@ export function TasksList({
 
   return (
     <div className="px-4 py-4 space-y-3">
-      {sections.length === 0 ? (
+      {visibleSections.length === 0 ? (
         <p className="text-muted-foreground/60 text-sm text-center py-10">
           No tasks match your filters.
         </p>
       ) : (
-        sections.map((section) => renderSection(section.key, section.label, section.tasks))
+        <>{visibleSections.map((section) => renderSection(section.key, section.label, section.tasks))}</>
       )}
     </div>
   );

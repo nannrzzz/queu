@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '../../src/lib/database';
 
-let client: ReturnType<typeof createClient> | null = null;
+let client: ReturnType<typeof createClient<Database>> | null = null;
 
 function getSupabaseClient() {
   if (!client) {
@@ -11,7 +12,7 @@ function getSupabaseClient() {
       console.warn('[Queu] Missing Supabase server env vars — server database features may fail.');
     }
 
-    client = createClient(
+    client = createClient<Database>(
       supabaseUrl || 'https://placeholder.supabase.co',
       supabaseServiceKey || 'placeholder'
     );
@@ -20,7 +21,7 @@ function getSupabaseClient() {
   return client;
 }
 
-export const supabaseAdmin = new Proxy({} as ReturnType<typeof createClient>, {
+export const supabaseAdmin = new Proxy({} as ReturnType<typeof createClient<Database>>, {
   get(_target, prop, receiver) {
     const value = Reflect.get(getSupabaseClient(), prop, receiver);
     return typeof value === 'function' ? value.bind(getSupabaseClient()) : value;

@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { ADMIN_USER_IDS } from '../lib/admins.ts';
 import { verifyClerkJwt } from '../lib/auth.ts';
+import type { Database } from '../../src/lib/database';
 
 export const betaInviteRouter = Router();
 
@@ -26,7 +27,7 @@ async function requireAdmin(req: Request, res: Response): Promise<string | null>
 }
 
 function getSupabase() {
-  return createClient(
+  return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
     process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
   );

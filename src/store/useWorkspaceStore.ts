@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
 import type { Workspace } from './types';
 import type { HomeWidgetConfig } from '@/lib/homeWidgets';
+import type { Json } from '@/lib/database';
 import { createScopedStorage } from '@/lib/clientStateScope';
 
 // Version bump clears stale localStorage (old mock workspaces)
@@ -111,7 +112,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           memberCount: (row.member_count as number) ?? 1,
           eventLabel: (row.event_label as string | null) ?? undefined,
           brainDumpDefaultDue: (row.brain_dump_default_due as Workspace['brainDumpDefaultDue']) ?? 'this_week',
-          homeWidgetLayout: row.home_widget_layout ?? null,
+          homeWidgetLayout: (row.home_widget_layout as unknown as HomeWidgetConfig[] | null) ?? null,
         }));
 
         set((state) => ({
@@ -152,7 +153,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           memberCount: (data.member_count as number) ?? 1,
           eventLabel: (data.event_label as string | null) ?? undefined,
           brainDumpDefaultDue: (data.brain_dump_default_due as Workspace['brainDumpDefaultDue']) ?? 'this_week',
-          homeWidgetLayout: data.home_widget_layout ?? null,
+          homeWidgetLayout: (data.home_widget_layout as unknown as HomeWidgetConfig[] | null) ?? null,
         };
 
         set((state) => ({
@@ -220,7 +221,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
         const { error } = await supabase
           .from('workspaces')
-          .update({ home_widget_layout: layout })
+          .update({ home_widget_layout: layout as unknown as Json[] })
           .eq('id', workspaceId);
 
         if (error) {

@@ -28,9 +28,7 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
 
   const [state, setState] = useState<State>('loading');
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
-  const [displayName, setDisplayName] = useState(
-    user?.firstName ? `${user.firstName}${user.lastName ? ' ' + user.lastName : ''}` : ''
-  );
+  const [displayName, setDisplayName] = useState(user?.name ?? '');
   const [errorMsg, setErrorMsg] = useState('');
 
   // Pre-fetch invite info so we can show the workspace name
@@ -66,7 +64,7 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
     if (!user?.id || !inviteInfo) return;
     setState('joining');
 
-    const email = user.primaryEmailAddress?.emailAddress ?? '';
+    const email = user.email ?? '';
 
     try {
       const res = await fetch('/api/workspace/accept-invite', {

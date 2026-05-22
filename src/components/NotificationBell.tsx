@@ -149,12 +149,15 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
     }
 
     const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
-    const authHeaders = clerkToken ? { Authorization: `Bearer ${clerkToken}` } : {};
+    const authHeaders = new Headers({ 'Content-Type': 'application/json' });
+    if (clerkToken) {
+      authHeaders.set('Authorization', `Bearer ${clerkToken}`);
+    }
 
     if (action === 'accept') {
       const res = await fetch('/api/workspace/accept-invite', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        headers: authHeaders,
         body: JSON.stringify({
           token,
           userId: user.id,
@@ -179,7 +182,7 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
 
     const res = await fetch('/api/workspace/decline-invite', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      headers: authHeaders,
       body: JSON.stringify({ token, userId: user.id }),
     });
     const data = await res.json().catch(() => ({} as { error?: string }));
