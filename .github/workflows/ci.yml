@@ -59,13 +59,12 @@ jobs:
           ALLOWED_ORIGIN: http://localhost:3000
 
   typecheck:
-    name: Typecheck (informational)
+    name: Typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Informational while we burn down pre-existing TS debt surfaced by
-    # Pass 65. Flip to required (drop continue-on-error) once
-    # `npm run typecheck` and `npm run typecheck:server` are both green.
-    continue-on-error: true
+    # Required gate as of Pass 65c (2026-05-22). Pass 65b drove 198
+    # pre-existing errors down to 0; this job now blocks merges if a
+    # type error sneaks in.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
