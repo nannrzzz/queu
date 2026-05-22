@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-05-18",
+  "lastUpdated": "2026-05-21",
   "sections": [
     {
       "id": "getting-started",
@@ -198,8 +198,8 @@
         {
           "id": "clerk-auth",
           "title": "Authentication",
-          "summary": "Secure, seamless sign-in — powered by Clerk.",
-          "content": "Queu uses Clerk for authentication. It handles the security layer so you don't have to think about it.\n\n**Signing In:**\nUse **Google Sign-In** for the best experience — it handles auth and calendar connection in one step. No separate password to manage.\n\n**Staying Signed In:**\nQueu keeps you signed in across sessions. Close the tab, come back later — you're still logged in. You'll only need to sign in again if you explicitly sign out or your session expires.\n\n**Signing Out:**\nFind the **Sign Out** button at the bottom of the sidebar on desktop, or in **Settings** on mobile.\n\n**Multiple Devices:**\nSign in with the same Google account on any device — your data (tasks, meetings, notes, workspaces) loads immediately. Everything is stored in the cloud, not locally.\n\n**Account Issues:**\n- Logged out unexpectedly? Sign back in with the same Google account — your data is still there.\n- Wrong account? Sign out and sign in with the correct account.\n- Blank screen after sign-in? Try a hard refresh: **Ctrl+Shift+R** (Windows/Linux) or **Cmd+Shift+R** (Mac).\n\n**Tips:**\n- Use the same Google account you use for your primary calendar — it connects everything in one step\n- Queu doesn't store passwords — auth is handled by Clerk and Google"
+          "summary": "Secure, seamless sign-in — powered by Clerk, with per-user isolation on shared browsers.",
+          "content": "Queu uses Clerk for authentication. It handles the security layer so you don't have to think about it.\n\n**Signing In:**\nUse **Google Sign-In** for the best experience — it handles auth and calendar connection in one step. No separate password to manage.\n\n**Staying Signed In:**\nQueu keeps you signed in across sessions. Close the tab, come back later — you're still logged in. You'll only need to sign in again if you explicitly sign out or your session expires.\n\n**Signing Out:**\nFind the **Sign Out** button at the bottom of the sidebar on desktop, or in **Settings** on mobile.\n\n**Shared Browsers (Important):**\nWhen you sign out of Queu, your tasks, meetings, notes, and workspace data are fully cleared from the browser. If someone else signs in afterwards on the same machine, they'll see their own data — never yours. Each signed-in user gets their own isolated client storage scope under the hood, so there's no overlap between accounts on a shared device.\n\n**Multiple Devices:**\nSign in with the same Google account on any device — your data (tasks, meetings, notes, workspaces) loads immediately. Everything is stored in the cloud, not locally.\n\n**Account Issues:**\n- Logged out unexpectedly? Sign back in with the same Google account — your data is still there.\n- Wrong account? Sign out and sign in with the correct account.\n- Blank screen after sign-in? Try a hard refresh: **Ctrl+Shift+R** (Windows/Linux) or **Cmd+Shift+R** (Mac).\n\n**Tips:**\n- Use the same Google account you use for your primary calendar — it connects everything in one step\n- Queu doesn't store passwords — auth is handled by Clerk and Google"
         }
       ]
     },

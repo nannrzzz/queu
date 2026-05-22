@@ -1,6 +1,17 @@
 {
-  "version": "2026-05-18",
+  "version": "2026-05-21",
   "entries": [
+    {
+      "date": "2026-05-21",
+      "title": "Quiet but important — sign-out actually wipes your data, and the back end got a security pass",
+      "items": [
+        "🔒 Shared-browser fix: signing out now fully clears your tasks, meetings, notes, and workspaces from the browser. If you sign in as a different person on the same machine, you'll see *their* data immediately — not a flash of the previous user's. (P0 fix from the 2026-05-21 audit.)",
+        "🛡️ Server hardening: every write endpoint that touches your data — task assign/decline, workspace invites, kanban column edits, Zoom OAuth, brain-dump capture, task rules, meeting invites — now verifies your Clerk session on the server before doing anything. The server no longer trusts user IDs sent from the browser.",
+        "🛡️ Zoom OAuth now uses an HMAC-signed state token backed by a server-side `oauth_state` table — harder to forge, harder to replay.",
+        "🐛 Fixed: a couple of row-level security loops (workspace members reading each other, and shared notes referencing their parent) could deadlock and leave the app stuck on a loading state. Both broken cycles are replaced with security-definer helpers that resolve cleanly.",
+        "🤫 Under the hood: error messages from write routes no longer leak internal exception text. You get a stable 401/403 instead of a database error string."
+      ]
+    },
     {
       "date": "2026-05-18",
       "title": "Beta hotfix — invited members can see themselves again, and What's New stays dismissed",
