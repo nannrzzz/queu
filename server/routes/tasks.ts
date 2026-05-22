@@ -119,13 +119,13 @@ tasksRouter.post('/assign', async (req, res) => {
 
       // Log activity
       await logActivity({
-        workspace_id: workspaceId,
-        actor_user_id: auth.userId,
-        actor_name: creatorName,
-        actor_avatar: creatorAvatar,
-        type: 'task_assigned',
-        target_title: baseTask.title,
-        target_id: taskId,
+        workspaceId,
+        actorUserId: auth.userId,
+        actorName: creatorName,
+        actorAvatar: creatorAvatar,
+        eventType: 'task_assigned',
+        entityTitle: baseTask.title,
+        entityId: taskId,
       });
 
       return res.json({ ok: true, mode: 'shared', taskId });
@@ -197,13 +197,13 @@ tasksRouter.post('/assign', async (req, res) => {
 
       // Log activity
       await logActivity({
-        workspace_id: workspaceId,
-        actor_user_id: auth.userId,
-        actor_name: creatorName,
-        actor_avatar: creatorAvatar,
-        type: 'task_assigned',
-        target_title: baseTask.title,
-        target_id: taskId,
+        workspaceId,
+        actorUserId: auth.userId,
+        actorName: creatorName,
+        actorAvatar: creatorAvatar,
+        eventType: 'task_assigned',
+        entityTitle: baseTask.title,
+        entityId: taskId,
       });
 
       return res.json({ ok: true, mode: 'delegated', taskId, childTaskIds: (children ?? []).map((c) => c.id) });
