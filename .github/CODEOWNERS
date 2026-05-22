@@ -1,0 +1,32 @@
+# CODEOWNERS — auto-requests review when matching paths are touched
+# Syntax: <path-pattern> <owner1> <owner2> ...
+# Owners must be GitHub users with at least read access to the repo.
+#
+# Notes:
+# - Nova (help-content agent) does not have a GitHub identity. Her PRs are reviewed by @nannrzzz.
+# - Levi (this builder agent) does not have a GitHub identity either; Levi commits as @nannrzzz.
+# - Last matching pattern wins.
+
+# Default fallback — Jared reviews anything not matched below
+*                               @nannrzzz
+
+# Help content (Nova's lane)
+src/components/HelpDrawer.tsx   @nannrzzz
+src/help/                       @nannrzzz
+
+# Server routes — security-sensitive, dual review
+server/routes/                  @nannrzzz @zacharyarrington
+server/lib/admins.ts            @nannrzzz @zacharyarrington
+
+# Database migrations — destructive, Jared always reviews
+supabase/migrations/            @nannrzzz
+
+# Auth + secrets
+.env*                           @nannrzzz
+src/lib/admins.ts               @nannrzzz @zacharyarrington
+
+# Build / deploy config
+railway.json                    @nannrzzz
+vercel.json                     @nannrzzz
+package.json                    @nannrzzz
+package-lock.json               @nannrzzz
