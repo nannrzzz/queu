@@ -4,6 +4,12 @@ import { supabase } from '@/lib/supabase';
 import type { Meeting } from './types';
 import { createScopedStorage } from '@/lib/clientStateScope';
 
+declare module './types' {
+  interface Meeting {
+    workspaceId?: string;
+  }
+}
+
 interface DbMeeting {
   id: string;
   user_id: string;
@@ -17,6 +23,7 @@ interface DbMeeting {
   attendees: Meeting['attendees'] | null;
   additional_attendees: number | null;
   project_id: string | null;
+  workspace_id: string | null;
   zoom_meeting_id: string | null;
   zoom_join_url: string | null;
   recurrence: string | null;
@@ -36,8 +43,9 @@ interface MeetingStore {
   getMeeting: (id: string) => Meeting | undefined;
   getUpcoming: () => Meeting[];
   getPast: () => Meeting[];
+  getByWorkspace: (workspaceId: string, includeUnassigned?: boolean) => Meeting[];
   setMeetings: (meetings: Meeting[], userId?: string) => void;
-  assignProject: (meetingId: string, projectId: string | null, userId: string) => Promise<void>;
+  assignProject: (meetingId: string, projectId: string | null, userId: string, workspaceId?: string | null) => Promise<void>;
   updateMeeting: (meetingId: string, patch: Partial<Meeting>, userId: string) => Promise<void>;
   updateMeetingLocal: (id: string, patch: Partial<Meeting>) => void;
   loadFromSupabase: (userId: string) => Promise<void>;
@@ -60,6 +68,12 @@ export const useMeetingStore = create<MeetingStore>()(
       getUpcoming: () => get().meetings.filter((m) => !m.isPast),
 
       getPast: () => get().meetings.filter((m) => m.isPast),
+
+      getByWorkspace: (workspaceId, includeUnassigned = true) =>
+        get().meetings.filter((m) => {
+          if (!workspaceId) return includeUnassigned ? !m.workspaceId : false;
+          return m.workspaceId === workspaceId || (includeUnassigned && !m.workspaceId);
+        }),
 
       updateMeeting: async (meetingId, patch, userId) => {
         set((state) => ({
@@ -84,6 +98,7 @@ export const useMeetingStore = create<MeetingStore>()(
         if (patch.durationMinutes !== undefined) dbPatch.duration_minutes = patch.durationMinutes;
         if (patch.location !== undefined) dbPatch.location = patch.location;
         if (patch.description !== undefined) dbPatch.description = patch.description;
+        if (patch.workspaceId !== undefined) dbPatch.workspace_id = patch.workspaceId ?? null;
         const { error } = await supabase
           .from('meetings')
           .update(dbPatch)
@@ -98,16 +113,18 @@ export const useMeetingStore = create<MeetingStore>()(
           isLoaded: true,
         })),
 
-      assignProject: async (meetingId, projectId, userId) => {
+      assignProject: async (meetingId, projectId, userId, workspaceId) => {
         set((state) => ({
           meetings: state.meetings.map((m) =>
-            m.id === meetingId ? { ...m, projectId: projectId ?? undefined } : m
+            m.id === meetingId ? { ...m, projectId: projectId ?? undefined, workspaceId: workspaceId ?? m.workspaceId } : m
           ),
           isLoaded: true,
         }));
+        const dbPatch: Record<string, unknown> = { project_id: projectId };
+        if (workspaceId !== undefined) dbPatch.workspace_id = workspaceId;
         const { error } = await supabase
           .from('meetings')
-          .update({ project_id: projectId })
+          .update(dbPatch)
           .eq('id', meetingId)
           .eq('user_id', userId);
         if (error) console.error('[useMeetingStore] assignProject error:', error);
@@ -123,7 +140,7 @@ export const useMeetingStore = create<MeetingStore>()(
       loadFromSupabase: async (userId) => {
         const { data, error } = await supabase
           .from('meetings')
-          .select('*')
+          .select('id, user_id, title, date_label, time_label, raw_start, project, project_color, is_past, attendees, additional_attendees, project_id, workspace_id, zoom_meeting_id, zoom_join_url, recurrence, recurrence_end_date, duration_minutes, google_event_id, location, description, brief_data, brief_generated_at')
           .eq('user_id', userId)
           .order('raw_start', { ascending: true });
 
@@ -144,6 +161,7 @@ export const useMeetingStore = create<MeetingStore>()(
           additionalAttendees: row.additional_attendees ?? undefined,
           rawStart: row.raw_start ?? undefined,
           projectId: row.project_id ?? undefined,
+          workspaceId: row.workspace_id ?? undefined,
           zoomMeetingId: row.zoom_meeting_id ?? undefined,
           zoomJoinUrl: row.zoom_join_url ?? undefined,
           recurrence: row.recurrence ?? undefined,
@@ -190,6 +208,7 @@ async function upsertMeetingsToSupabase(meetings: Meeting[], userId: string) {
     attendees: m.attendees,
     additional_attendees: m.additionalAttendees ?? null,
     project_id: m.projectId ?? null,
+    workspace_id: m.workspaceId ?? null,
     zoom_meeting_id: m.zoomMeetingId ?? null,
     zoom_join_url: m.zoomJoinUrl ?? null,
     // brief_data and brief_generated_at are managed by MeetingBriefPanel directly

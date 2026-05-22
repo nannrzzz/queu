@@ -301,6 +301,7 @@ meetingsRouter.post("/create", async (
     id: meetingId,
     user_id: userId,
     title,
+    workspace_id: workspaceId,
     date_label: dateLabel,
     time_label: timeLabel,
     raw_start: rawStart,
@@ -698,6 +699,7 @@ interface UpdateMeetingBody {
   time?: string;
   durationMinutes?: number;
   description?: string;
+  workspaceId?: string;
   recurrence?: string;
   recurrenceEndDate?: string;
   timeZone?: string;
@@ -707,7 +709,7 @@ meetingsRouter.post('/update', async (
   req: Request<object, object, UpdateMeetingBody>,
   res: Response
 ) => {
-  const { meetingId, clerkToken, title, date, time, durationMinutes, description, recurrence, recurrenceEndDate, timeZone } = req.body;
+  const { meetingId, clerkToken, title, date, time, durationMinutes, description, workspaceId, recurrence, recurrenceEndDate, timeZone } = req.body;
   if (!meetingId) {
     res.status(400).json({ error: 'meetingId is required' }); return;
   }
@@ -716,7 +718,20 @@ meetingsRouter.post('/update', async (
   const userId = auth.userId;
 
   const supabase = getSupabase();
-  if (!(await assertWorkspaceMember(supabase, userId, workspaceId))) {
+  const { data: meetingRow } = await supabase
+    .from('meetings')
+    .select('workspace_id')
+    .eq('id', meetingId)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (!meetingRow) {
+    res.status(404).json({ error: 'Meeting not found' });
+    return;
+  }
+
+  const targetWorkspaceId = workspaceId ?? (meetingRow as { workspace_id?: string | null }).workspace_id ?? '';
+  if (targetWorkspaceId && !(await assertWorkspaceMember(supabase, userId, targetWorkspaceId))) {
     res.status(403).json({ error: 'Forbidden' });
     return;
   }
@@ -725,6 +740,7 @@ meetingsRouter.post('/update', async (
   const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (title !== undefined) dbPatch.title = title.trim();
   if (description !== undefined) dbPatch.description = description;
+  if (workspaceId !== undefined) dbPatch.workspace_id = workspaceId;
   if (recurrence !== undefined) dbPatch.recurrence = recurrence !== 'none' ? recurrence : null;
   if (recurrenceEndDate !== undefined) dbPatch.recurrence_end_date = recurrenceEndDate || null;
   if (durationMinutes !== undefined) dbPatch.duration_minutes = durationMinutes;

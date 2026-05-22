@@ -15,6 +15,14 @@ interface WorkspaceInviteMetadata {
   workspaceColor?: string;
 }
 
+interface MeetingAssignmentMetadata {
+  meetingId?: string;
+  meetingTitle?: string;
+  activityId?: string;
+  type?: 'question' | 'note' | 'file' | 'action_item';
+  excerpt?: string;
+}
+
 interface Notification {
   id: string;
   actor_name: string;
@@ -25,7 +33,7 @@ interface Notification {
   content: string;
   is_read: boolean;
   created_at: string;
-  metadata?: WorkspaceInviteMetadata | null;
+  metadata?: (WorkspaceInviteMetadata & MeetingAssignmentMetadata) | null;
 }
 
 function typeLabel(type: string): string {
@@ -33,6 +41,7 @@ function typeLabel(type: string): string {
     case 'prep_question': return 'added a question to';
     case 'prep_note': return 'added a note to';
     case 'prep_file': return 'uploaded a file to';
+    case 'meeting_assignment': return 'assigned you in';
     case 'workspace_invite': return 'invited you to';
     case 'project_added': return 'added you to project';
     default: return 'updated';
@@ -128,7 +137,8 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
       await markOneRead(n.id);
     }
     setOpen(false);
-    if (n.meeting_id) onMeetingSelect(n.meeting_id);
+    const meetingId = n.type === 'meeting_assignment' ? n.metadata?.meetingId : n.meeting_id;
+    if (meetingId) onMeetingSelect(meetingId);
   };
 
   const handleInviteAction = async (n: Notification, action: 'accept' | 'decline') => {
@@ -277,9 +287,11 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
                       <p className="text-xs text-foreground leading-snug">
                         <span className="font-semibold">{n.actor_name}</span>
                         {' '}{typeLabel(n.type)}{' '}
-                        <span className="font-medium">{n.meeting_title ?? ''}</span>
+                        <span className="font-medium">{n.type === 'meeting_assignment' ? n.metadata?.meetingTitle ?? n.meeting_title ?? '' : n.meeting_title ?? ''}</span>
                       </p>
-                      <p className="text-xs text-muted-foreground/70 mt-0.5 truncate">{n.content}</p>
+                      <p className="text-xs text-muted-foreground/70 mt-0.5 truncate">
+                        {n.type === 'meeting_assignment' ? n.metadata?.excerpt ?? n.content : n.content}
+                      </p>
                       <p className="text-[10px] text-muted-foreground/40 mt-0.5">{relativeTime(n.created_at)}</p>
                     </div>
                     {!n.is_read && (
