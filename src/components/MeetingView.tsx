@@ -24,6 +24,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { supabase } from '@/lib/supabase';
 import { ai } from '@/lib/api';
+import { sanitizeStorageFilename } from '@/lib/storageFilename';
 import { DebriefView } from './DebriefView';
 import { EditMeetingModal } from './EditMeetingModal';
 import { NoteDrawer } from './ui/NoteDrawer';
@@ -546,9 +547,10 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
     setIsUploading(true);
-    const path = `${user.id}/${meetingId}/${file.name}`;
-    const { error: upErr } = await supabase.storage.from('meeting-files').upload(path, file, { upsert: true });
-    if (upErr) { toast.error('Upload failed'); setIsUploading(false); return; }
+    const safeName = sanitizeStorageFilename(file.name);
+    const path = `${user.id}/${meetingId}/${Date.now()}-${safeName}`;
+    const { error: upErr } = await supabase.storage.from('meeting-files').upload(path, file, { upsert: true, contentType: file.type || undefined });
+    if (upErr) { console.error('[MeetingView] upload error:', upErr, 'path:', path); toast.error(`Upload failed: ${upErr.message}`); setIsUploading(false); return; }
     const { data: signed } = await supabase.storage.from('meeting-files').createSignedUrl(path, 604800);
     if (signed) await supabase.from('meeting_activity').insert({ meeting_id: meetingId, user_id: user.id, user_name: user.name, user_avatar: user.avatar, type: 'file', content: file.name, file_url: signed.signedUrl, file_name: file.name });
     setIsUploading(false);

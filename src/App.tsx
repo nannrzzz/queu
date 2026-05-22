@@ -46,6 +46,7 @@ import { usePreferencesStore } from './store/usePreferencesStore';
 import { useCalendarSync } from './hooks/useCalendarSync';
 import { toast } from 'sonner';
 import { setSupabaseToken } from './lib/supabase';
+import { setApiClerkToken } from './lib/api';
 import { clearPersistedClientState, rehydratePersistedClientState } from './lib/clientState';
 import { setPersistedClientUserId } from './lib/clientStateScope';
 
@@ -466,7 +467,7 @@ function AuthenticatedApp() {
   // Keep Supabase token in sync with Clerk session so RLS auth.uid() works.
   // After setting the token, immediately load user data so RLS resolves correctly.
   useEffect(() => {
-    if (!session || !user) { setSupabaseToken(null); return; }
+    if (!session || !user) { setSupabaseToken(null); setApiClerkToken(null); return; }
 
     const init = async () => {
       // Must use the 'supabase' JWT template so the token is signed with the
@@ -520,13 +521,20 @@ function AuthenticatedApp() {
     }, 50_000);
 
     // Expose a raw Clerk token globally so non-hook components (e.g. Automations tab)
-    // can authenticate API calls without prop-drilling.
+    // can authenticate API calls without prop-drilling, AND stash it inside src/lib/api.ts
+    // so post() and the brain-dump helpers can attach Authorization headers automatically.
     void session.getToken().then((t) => {
-      if (t) (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = t;
+      if (t) {
+        (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = t;
+        setApiClerkToken(t);
+      }
     });
     const rawInterval = setInterval(() => {
       void session.getToken().then((t) => {
-        if (t) (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = t;
+        if (t) {
+          (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = t;
+          setApiClerkToken(t);
+        }
       });
     }, 50_000);
 
