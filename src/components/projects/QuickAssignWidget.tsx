@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Clock, Repeat } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { supabase } from '@/lib/supabase';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { toast } from 'sonner';
 import { DbProject, formatMeetingWhen } from './projectUtils';
 
@@ -15,6 +16,10 @@ interface QuickAssignProps {
   projects: DbProject[];
   workspaceId: string;
   onRuleCreated: () => void;
+}
+
+interface ProjectOption extends DbProject {
+  workspace_id: string;
 }
 
 const PERSISTENT_DISMISS_KEY = 'queu-quick-assign-dismissed';
@@ -42,21 +47,65 @@ function savePersistentDismissed(set: Set<string>) {
 export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: QuickAssignProps) {
   const { meetings, assignProject } = useMeetingStore();
   const { user } = useUserStore();
+  const { workspaces, currentWorkspaceId } = useWorkspaceStore();
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [persistentDismissed, setPersistentDismissed] = useState<Set<string>>(() => loadPersistentDismissed());
   const [showRuleDialog, setShowRuleDialog] = useState(false);
   const [ruleProjectId, setRuleProjectId] = useState('');
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(workspaceId || currentWorkspaceId || workspaces[0]?.id || '');
+  const [selectedWorkspaceProjects, setSelectedWorkspaceProjects] = useState<ProjectOption[]>([]);
 
   const queue = meetings.filter((m) => !m.projectId && !m.isPast && !dismissed.includes(m.id) && !persistentDismissed.has(m.id));
 
-  if (queue.length === 0 || projects.length === 0) return null;
+  const activeProjects = useMemo(() => {
+    if (!selectedWorkspaceId) return [];
+    if (selectedWorkspaceId === workspaceId) {
+      return projects.map((p) => ({ ...p, workspace_id: selectedWorkspaceId }));
+    }
+    return selectedWorkspaceProjects;
+  }, [projects, selectedWorkspaceId, selectedWorkspaceProjects, workspaceId]);
+
+  useEffect(() => {
+    setSelectedWorkspaceId(workspaceId || currentWorkspaceId || workspaces[0]?.id || '');
+  }, [currentWorkspaceId, workspaces, workspaceId]);
+
+  useEffect(() => {
+    const loadProjects = async () => {
+      setRuleProjectId('');
+      if (!selectedWorkspaceId || selectedWorkspaceId === workspaceId) {
+        setSelectedWorkspaceProjects([]);
+        return;
+      }
+      const { data, error } = await supabase
+        .from('projects')
+        .select('id, name, color, description, status, workspace_id')
+        .eq('workspace_id', selectedWorkspaceId)
+        .eq('status', 'active')
+        .order('name');
+      if (error) {
+        console.error('[QuickAssignWidget] loadProjects:', error);
+        setSelectedWorkspaceProjects([]);
+        return;
+      }
+      setSelectedWorkspaceProjects((data ?? []) as ProjectOption[]);
+    };
+    void loadProjects();
+  }, [selectedWorkspaceId, workspaceId]);
+
+  if (queue.length === 0) return null;
 
   const current = queue[0];
   const stackPeek = queue.slice(1, 3);
 
-  const handleAssign = async (projectId: string) => {
-    await assignProject(current.id, projectId, user.id);
+  const handleAssign = async (projectId: string, projectWorkspaceId: string) => {
+    await assignProject(current.id, projectId, user.id, projectWorkspaceId);
     toast.success('Meeting assigned');
+  };
+
+  const handleAssignWorkspace = async () => {
+    if (!selectedWorkspaceId) return;
+    await assignProject(current.id, null, user.id, selectedWorkspaceId);
+    toast.success('Workspace assigned');
   };
 
   const handleSkipForNow = () => setDismissed((d) => [...d, current.id]);
@@ -71,11 +120,13 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
 
   const handleCreateRule = async () => {
     if (!ruleProjectId) return;
+    const project = activeProjects.find((p) => p.id === ruleProjectId);
+    if (!project) return;
     const { error } = await supabase
       .from('meeting_rules')
       .upsert({
         user_id: user.id,
-        workspace_id: workspaceId,
+        workspace_id: project.workspace_id,
         name_pattern: current.title,
         project_id: ruleProjectId,
       }, { onConflict: 'user_id,workspace_id,name_pattern' });
@@ -85,8 +136,7 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
       return;
     }
 
-    // Also assign this meeting immediately
-    await assignProject(current.id, ruleProjectId, user.id);
+    await assignProject(current.id, ruleProjectId, user.id, project.workspace_id);
     toast.success(`Rule created — "${current.title}" will auto-assign from now on`);
     setShowRuleDialog(false);
     setRuleProjectId('');
@@ -99,13 +149,12 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
         <div>
           <h2 className="text-lg font-semibold text-foreground">Quick Assign</h2>
           <p className="text-sm text-muted-foreground">
-            {queue.length} meeting{queue.length !== 1 ? 's' : ''} need a project
+            {queue.length} meeting{queue.length !== 1 ? 's' : ''} need a project or workspace
           </p>
         </div>
       </div>
 
       <div className="relative">
-        {/* Shadow cards */}
         {stackPeek.map((m, i) => (
           <div
             key={m.id}
@@ -120,7 +169,6 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
           />
         ))}
 
-        {/* Front card */}
         <Card className="relative z-20 p-5 bg-card">
           <div className="flex items-start justify-between mb-4">
             <div>
@@ -142,45 +190,86 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
             )}
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm text-muted-foreground mr-1">Assign to:</span>
-            {projects.map((p) => (
+          <div className="space-y-3">
+            <div className="grid gap-2 md:grid-cols-[1.2fr_1fr_auto] md:items-end">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">Workspace</label>
+                <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Pick a workspace" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {workspaces.map((ws) => (
+                      <SelectItem key={ws.id} value={ws.id}>
+                        <div className="flex items-center gap-2">
+                          <div className={`w-2.5 h-2.5 ${ws.color} rounded-full`} />
+                          {ws.name}
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">Project</label>
+                <Select value={ruleProjectId} onValueChange={setRuleProjectId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={activeProjects.length ? 'Pick a project' : 'Choose workspace first'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activeProjects.length === 0 ? (
+                      <SelectItem value="_empty" disabled>No projects yet</SelectItem>
+                    ) : (
+                      activeProjects.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          <div className="flex items-center gap-2">
+                            <div className={`w-2.5 h-2.5 ${p.color} rounded-full`} />
+                            {p.name}
+                          </div>
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex gap-2 md:justify-end">
+                <Button variant="outline" onClick={() => void handleAssignWorkspace()} disabled={!selectedWorkspaceId}>
+                  Set workspace
+                </Button>
+                <Button onClick={() => void handleAssign(ruleProjectId, activeProjects.find((p) => p.id === ruleProjectId)?.workspace_id ?? selectedWorkspaceId)} disabled={!ruleProjectId}>
+                  Assign project
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
               <button
-                key={p.id}
-                onClick={() => void handleAssign(p.id)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-muted hover:bg-muted/70 border-2 border-transparent hover:border-border/70 transition-colors"
+                onClick={() => { setShowRuleDialog(true); setRuleProjectId(activeProjects[0]?.id ?? ''); }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm text-purple-400 hover:bg-purple-400/10 border-2 border-transparent hover:border-purple-400/30 transition-colors"
+                title="Create an auto-assign rule for this meeting title"
               >
-                <div className={`w-2.5 h-2.5 ${p.color} rounded-full`} />
-                {p.name}
+                <Repeat className="w-3.5 h-3.5" />
+                Create Rule
               </button>
-            ))}
-            <button
-              onClick={() => { setShowRuleDialog(true); setRuleProjectId(projects[0]?.id ?? ''); }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm text-purple-400 hover:bg-purple-400/10 border-2 border-transparent hover:border-purple-400/30 transition-colors"
-              title="Create an auto-assign rule for this meeting title"
-            >
-              <Repeat className="w-3.5 h-3.5" />
-              Create Rule
-            </button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="px-3 py-1.5 rounded-full text-sm text-muted-foreground/60 hover:text-muted-foreground hover:bg-muted transition-colors"
-                >
-                  Skip ▾
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={handleSkipForNow}>Skip for now</DropdownMenuItem>
-                <DropdownMenuItem onClick={handleDontAskAgain}>Don't ask again</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              <button
+                type="button"
+                className="px-3 py-1.5 rounded-full text-sm text-muted-foreground/60 hover:text-muted-foreground hover:bg-muted transition-colors"
+                onClick={handleSkipForNow}
+              >
+                Skip for now
+              </button>
+              <button
+                type="button"
+                className="px-3 py-1.5 rounded-full text-sm text-muted-foreground/60 hover:text-muted-foreground hover:bg-muted transition-colors"
+                onClick={handleDontAskAgain}
+              >
+                Don't ask again
+              </button>
+            </div>
           </div>
         </Card>
       </div>
 
-      {/* Create Rule Dialog */}
       <Dialog open={showRuleDialog} onOpenChange={setShowRuleDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -194,17 +283,13 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
               <p className="text-xs text-muted-foreground mb-1">Meetings with this exact title</p>
               <p className="font-medium text-foreground">"{current.title}"</p>
             </div>
-            <p className="text-sm text-muted-foreground">
-              will be automatically assigned to:
-            </p>
+            <p className="text-sm text-muted-foreground">will be automatically assigned to:</p>
             <div className="space-y-2">
-              {projects.map((p) => (
+              {activeProjects.map((p) => (
                 <label
                   key={p.id}
                   className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-colors ${
-                    ruleProjectId === p.id
-                      ? 'border-primary bg-primary/5'
-                      : 'border-border hover:border-border/70'
+                    ruleProjectId === p.id ? 'border-primary bg-primary/5' : 'border-border hover:border-border/70'
                   }`}
                 >
                   <input
@@ -217,17 +302,18 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
                   />
                   <div className={`w-4 h-4 ${p.color} rounded-full flex-shrink-0`} />
                   <span className="font-medium text-foreground">{p.name}</span>
-                  {ruleProjectId === p.id && (
-                    <span className="ml-auto text-primary text-xs font-medium">Selected</span>
-                  )}
+                  {ruleProjectId === p.id && <span className="ml-auto text-primary text-xs font-medium">Selected</span>}
                 </label>
               ))}
+              {activeProjects.length === 0 && (
+                <p className="text-xs text-muted-foreground">No projects yet — pick a workspace first.</p>
+              )}
             </div>
             <p className="text-xs text-muted-foreground/60">
               This rule applies to your account only. It will run automatically every time you sync your calendar.
             </p>
             <div className="flex gap-2 pt-1">
-              <Button onClick={handleCreateRule} disabled={!ruleProjectId} className="flex-1">
+              <Button onClick={() => void handleCreateRule()} disabled={!ruleProjectId} className="flex-1">
                 <Repeat className="w-4 h-4 mr-2" />
                 Create Rule & Assign
               </Button>

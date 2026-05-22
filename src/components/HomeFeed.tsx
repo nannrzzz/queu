@@ -298,7 +298,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   const { tasks, addTask, toggleTaskStatus, updateTask } = useTaskStore();
   const { pendingCount, loadPending } = useBrainDumpStore();
   const { user } = useUserStore();
-  const { currentWorkspace } = useWorkspaceStore();
+  const { currentWorkspace, currentWorkspaceId } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
   const wsId = useWorkspaceStore((s) => {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
@@ -315,6 +315,10 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   const [inlineDateDraft, setInlineDateDraft] = useState<string>('');
   const [showCompletedSection, setShowCompletedSection] = useState(false);
   const [completedPulse, setCompletedPulse] = useState<string | null>(null);
+  const [workspaceScope, setWorkspaceScope] = useState<'current' | 'all'>(() => {
+    if (typeof window === 'undefined') return 'current';
+    return (window.localStorage.getItem('queu-homefeed-workspace-scope') as 'current' | 'all' | null) ?? 'current';
+  });
 
   // ─── Pre-meeting nudge ──────────────────────────────────────────────────────
   const [nudgeMeetingId, setNudgeMeetingId] = useState<string | null>(null);
@@ -324,7 +328,10 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   useEffect(() => {
     const checkNudge = () => {
       const now = Date.now();
-      const soonest = allStoreMeetings
+      const visibleMeetings = workspaceScope === 'all'
+        ? allStoreMeetings
+        : allStoreMeetings.filter((m) => m.workspaceId === currentWorkspaceId || m.workspaceId == null);
+      const soonest = visibleMeetings
         .filter((m) => {
           if (!m.rawStart || m.isPast) return false;
           if (dismissedRef.current.has(m.id)) return false;
@@ -345,7 +352,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     checkNudge();
     const interval = setInterval(checkNudge, 60_000);
     return () => clearInterval(interval);
-  }, [allStoreMeetings]);
+  }, [allStoreMeetings, currentWorkspaceId, workspaceScope]);
 
   const nudgeMeeting = nudgeMeetingId ? getMeeting(nudgeMeetingId) : null;
 
@@ -367,12 +374,23 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     if (user.id) void loadPending(user.id);
   }, [user.id, loadPending]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('queu-homefeed-workspace-scope', workspaceScope);
+    } catch {
+      // ignore storage failures
+    }
+  }, [workspaceScope]);
+
   const todayStr = new Date().toISOString().slice(0, 10);
   // For members (not admin/owner): only show meetings they attend, tasks assigned to them
   const rawMeetings = viewMode === 'upcoming' ? getUpcoming() : getPast();
-  const allMeetings = canSeeAll
+  const scopedMeetings = workspaceScope === 'all'
     ? rawMeetings
-    : rawMeetings.filter((m) =>
+    : rawMeetings.filter((m) => m.workspaceId === currentWorkspaceId || m.workspaceId == null);
+  const allMeetings = canSeeAll
+    ? scopedMeetings
+    : scopedMeetings.filter((m) =>
         m.attendees.some((a) => a.name.toLowerCase() === user.name.toLowerCase())
       );
 
@@ -635,6 +653,20 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
   const filterBarWidget: ReactNode = (
     <>
+      <div className="flex items-center gap-2 mb-3">
+        <button
+          onClick={() => setWorkspaceScope('current')}
+          className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${workspaceScope === 'current' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70'}`}
+        >
+          Current workspace
+        </button>
+        <button
+          onClick={() => setWorkspaceScope('all')}
+          className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${workspaceScope === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70'}`}
+        >
+          All workspaces
+        </button>
+      </div>
       {/* Filter bar */}
       <div className="overflow-x-auto -mx-6 px-6">
         <div className="flex gap-2 pb-1">

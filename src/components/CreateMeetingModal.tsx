@@ -82,7 +82,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
   // Initialise selected workspace when modal opens + load user templates
   useEffect(() => {
     if (!open) return;
-    setSelectedWorkspaceId(currentWorkspaceId ?? '');
+    setSelectedWorkspaceId(currentWorkspaceId || workspaces[0]?.id || '');
     // Load user's custom templates
     if (user.id) {
       supabase
@@ -92,7 +92,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
         .order('created_at', { ascending: true })
         .then(({ data }) => { setUserTemplates((data ?? []) as UserTemplate[]); });
     }
-  }, [open, currentWorkspaceId, user.id]);
+  }, [open, currentWorkspaceId, workspaces, user.id]);
 
   // Load projects + categories whenever workspace selection changes
   useEffect(() => {
@@ -141,7 +141,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
     setRecurrenceEndDate('');
     setSelectedProjectId('');
     setSelectedCategoryId('');
-    setSelectedWorkspaceId(currentWorkspaceId ?? '');
+    setSelectedWorkspaceId(currentWorkspaceId || workspaces[0]?.id || '');
   };
 
   const handleClose = () => {
@@ -187,7 +187,10 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
       const clerkToken = await getToken({ template: 'google-calendar' });
       if (!clerkToken) throw new Error('Could not get auth token');
 
-      const workspaceId = selectedWorkspaceId || currentWorkspaceId || 'default';
+      const workspaceId = selectedWorkspaceId || currentWorkspaceId || workspaces[0]?.id || '';
+      if (!workspaceId) {
+        throw new Error('Please select a workspace');
+      }
 
       const createRes = await fetch('/api/meetings/create', {
         method: 'POST',
@@ -400,31 +403,31 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
             </div>
           </div>
 
-          {/* Workspace / Project / Category */}
-          <div className="grid grid-cols-1 gap-3">
-            {/* Workspace */}
-            {workspaces.length > 1 && (
-              <div>
-                <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
-                  <Briefcase className="w-3.5 h-3.5" />Workspace
-                </label>
-                <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select workspace" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {workspaces.map((ws) => (
-                      <SelectItem key={ws.id} value={ws.id}>
-                        <div className="flex items-center gap-2">
-                          <div className={`w-2.5 h-2.5 rounded-full ${ws.color}`} />
-                          {ws.name}
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            {/* Workspace / Project / Category */}
+            <div className="grid grid-cols-1 gap-3">
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 flex items-center gap-1 block">
+                <Briefcase className="w-3.5 h-3.5" />Workspace
+              </label>
+              <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select workspace" />
+                </SelectTrigger>
+                <SelectContent>
+                  {workspaces.length === 0 && (
+                    <SelectItem value="_empty" disabled>No workspaces yet</SelectItem>
+                  )}
+                  {workspaces.map((ws) => (
+                    <SelectItem key={ws.id} value={ws.id}>
+                      <div className="flex items-center gap-2">
+                        <div className={`w-2.5 h-2.5 rounded-full ${ws.color}`} />
+                        {ws.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
             {/* Project + Category in a row */}
             <div className="grid grid-cols-2 gap-3">

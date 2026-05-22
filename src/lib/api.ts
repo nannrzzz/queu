@@ -124,6 +124,42 @@ export const calendar = {
     post<{ calendars: CalendarListItem[] }>('/calendar/list', { clerkToken }),
 };
 
+export interface CreateMeetingPayload {
+  title: string;
+  date: string;
+  time: string;
+  description?: string;
+  attendees?: Array<{ email: string; name?: string }>;
+  workspaceId?: string;
+  clerkToken: string;
+  projectId?: string;
+  categoryId?: string;
+  durationMinutes?: number;
+  recurrence?: string;
+  recurrenceEndDate?: string;
+  templateId?: string;
+  timeZone?: string;
+}
+
+export interface UpdateMeetingPayload {
+  meetingId: string;
+  clerkToken: string;
+  title?: string;
+  date?: string;
+  time?: string;
+  durationMinutes?: number;
+  description?: string;
+  workspaceId?: string;
+  recurrence?: string;
+  recurrenceEndDate?: string;
+  timeZone?: string;
+}
+
+export const meetings = {
+  create: (params: CreateMeetingPayload) => post<{ meetingId: string; googleEventId?: string | null; googleEventLink?: string | null; calendarError?: string }>('/meetings/create', params),
+  update: (params: UpdateMeetingPayload) => post<{ ok: boolean; calendarError?: string }>('/meetings/update', params),
+};
+
 export const emailApi = {
   sendDebrief: (body: {
     meetingTitle: string;
