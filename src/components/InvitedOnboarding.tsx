@@ -18,6 +18,8 @@ interface InviteInfo {
   workspaceName: string;
   workspaceType: string;
   workspaceColor: string;
+  status?: string;
+  inviterName?: string;
 }
 
 export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
@@ -33,18 +35,12 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
 
   // Pre-fetch invite info so we can show the workspace name
   useEffect(() => {
-    if (!user?.id || !token) return;
+    if (!token) return;
 
-    const email = user.primaryEmailAddress?.emailAddress ?? '';
-
-    fetch('/api/workspace/accept-invite', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, userId: user.id, email, preview: true }),
-    })
+    fetch(`/api/workspace/invite/${encodeURIComponent(token)}`)
       .then((r) => r.json())
       .then((data: unknown) => {
-        const d = data as { workspaceId?: string; workspaceName?: string; workspaceType?: string; workspaceColor?: string; error?: string };
+        const d = data as { workspaceId?: string; workspaceName?: string; workspaceType?: string; workspaceColor?: string; status?: string; inviterName?: string; error?: string };
         if (d.error) {
           setErrorMsg(d.error);
           setState('error');
@@ -54,6 +50,8 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
             workspaceName: d.workspaceName ?? 'Unknown Workspace',
             workspaceType: d.workspaceType ?? 'work',
             workspaceColor: d.workspaceColor ?? 'bg-blue-500',
+            status: d.status,
+            inviterName: d.inviterName,
           });
           setState('ready');
         }
@@ -62,7 +60,7 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
         setErrorMsg('Could not load invite details. The link may be invalid or expired.');
         setState('error');
       });
-  }, [user?.id, token]);
+  }, [token]);
 
   const handleJoin = async () => {
     if (!user?.id || !inviteInfo) return;

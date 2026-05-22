@@ -1,6 +1,10 @@
-import { SignIn } from '@clerk/clerk-react';
+import { SignIn, SignUp } from '@clerk/clerk-react';
 
-export function AuthGate() {
+interface AuthGateProps {
+  mode?: 'sign-in' | 'sign-up';
+}
+
+export function AuthGate({ mode = 'sign-in' }: AuthGateProps) {
   // If there's a workspace invite token in the URL, surface it as context
   // so the user knows why they're being asked to sign in.
   // The token stays in the URL through Clerk's sign-in flow and is picked up
@@ -26,7 +30,7 @@ export function AuthGate() {
           </>
         )}
       </div>
-      <SignIn routing="hash" />
+      {mode === 'sign-up' ? <SignUp routing="hash" /> : <SignIn routing="hash" />}
     </div>
   );
 }

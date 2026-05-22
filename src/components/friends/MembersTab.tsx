@@ -1,9 +1,18 @@
 import { CheckSquare, Search, X } from 'lucide-react';
 import { Button } from '../ui/button';
+import { Card } from '../ui/card';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import type { Group, Member } from './types';
 import { MemberCard } from './MemberCard';
+
+interface PendingInvite {
+  id: string;
+  email: string;
+  name: string | null;
+  invite_token: string;
+  created_at: string;
+}
 
 interface Props {
   members: Member[];
@@ -27,6 +36,9 @@ interface Props {
   onDeleteMember: (memberId: string) => void;
   onResendInvite: (member: Member) => void;
   onCopyInviteLink?: (member: Member) => void;
+  pendingInvites: PendingInvite[];
+  onResendPendingInvite: (invite: PendingInvite) => void;
+  onCopyPendingInviteLink: (invite: PendingInvite) => void;
   onToggleMemberRole: (member: Member) => void;
   onToggleMemberGroup: (memberId: string, groupId: string, currentlyIn: boolean) => void;
   onOpenMemberDetail: (member: Member) => void;
@@ -62,6 +74,9 @@ export function MembersTab({
   onDeleteMember,
   onResendInvite,
   onCopyInviteLink,
+  pendingInvites,
+  onResendPendingInvite,
+  onCopyPendingInviteLink,
   onToggleMemberRole,
   onToggleMemberGroup,
   onOpenMemberDetail,
@@ -75,9 +90,9 @@ export function MembersTab({
   onClearBulk,
 }: Props) {
   const statusCounts = {
-    all: allMembers.length,
+    all: allMembers.length + pendingInvites.length,
     active: allMembers.filter((m) => m.status === 'active').length,
-    pending: allMembers.filter((m) => m.status === 'pending').length,
+    pending: pendingInvites.length,
     inactive: allMembers.filter((m) => m.status === 'inactive').length,
   };
 
@@ -151,6 +166,34 @@ export function MembersTab({
         })}
       </div>
 
+      {pendingInvites.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-foreground">Pending invites</h2>
+            <span className="text-xs text-muted-foreground">{pendingInvites.length}</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pendingInvites.map((invite) => (
+              <Card key={invite.id} className="p-4 flex items-center justify-between gap-3 border-dashed">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{invite.name ?? invite.email}</p>
+                  <p className="text-xs text-muted-foreground truncate">{invite.email}</p>
+                  <p className="text-[10px] text-muted-foreground/60 mt-1">Sent {new Date(invite.created_at).toLocaleDateString()}</p>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <Button variant="outline" size="sm" onClick={() => onResendPendingInvite(invite)}>
+                    Resend
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => onCopyPendingInviteLink(invite)}>
+                    Copy link
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
       {bulkMode && (
         <div className="sticky top-0 z-20 rounded-xl border border-border bg-background/95 backdrop-blur px-4 py-3 flex flex-wrap items-center gap-3 shadow-sm">
           <span className="text-sm font-medium">{selectedIds.size} selected</span>
@@ -202,7 +245,7 @@ export function MembersTab({
             onToggleMemberGroup={onToggleMemberGroup}
           />
         ))}
-        {members.length === 0 && (
+        {members.length === 0 && statusFilter !== 'pending' && (
           <p className="text-sm text-muted-foreground col-span-3 py-8 text-center">No members found.</p>
         )}
       </div>
