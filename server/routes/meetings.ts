@@ -771,9 +771,12 @@ meetingsRouter.post('/update', async (
   // stable error message already handled above if needed
 
   // Try patching Google Calendar event
-  const { data: meetingRow } = await supabase.from('meetings').select('google_event_id, title').eq('id', meetingId).eq('user_id', userId).single();
-  const googleEventId = (meetingRow as { google_event_id?: string } | null)?.google_event_id;
-  const finalTitle = title?.trim() || ((meetingRow as { title?: string } | null)?.title ?? '');
+  // (renamed from `meetingRow` to `gcalRow` to avoid colliding with the
+  //  workspace-membership-check lookup earlier in this handler — the duplicate
+  //  caused a tsx Transform error on boot and 502'd the entire server.)
+  const { data: gcalRow } = await supabase.from('meetings').select('google_event_id, title').eq('id', meetingId).eq('user_id', userId).single();
+  const googleEventId = (gcalRow as { google_event_id?: string } | null)?.google_event_id;
+  const finalTitle = title?.trim() || ((gcalRow as { title?: string } | null)?.title ?? '');
 
   let calendarError: string | undefined;
   if (googleEventId && rawStart) {
