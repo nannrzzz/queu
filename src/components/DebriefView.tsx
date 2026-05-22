@@ -96,12 +96,15 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
   useEffect(() => {
     async function load() {
       if (!user.id) { setLoading(false); return; }
+      // Use maybeSingle so the 'no debrief yet' case returns null instead of
+      // PostgREST 406. Old behavior (.single()) was the source of the 406s
+      // Jared saw in the console when opening a fresh meeting.
       const { data } = await supabase
         .from("meeting_debrief")
         .select("*")
         .eq("meeting_id", meetingId)
         .eq("user_id", user.id)
-        .single();
+        .maybeSingle();
 
       if (data) {
         setDebrief({

@@ -1,9 +1,29 @@
 const API_BASE = '/api';
 
+// ─── Clerk token stash ───────────────────────────────────────────────────────
+// Set from AuthenticatedApp once the user is signed in. Any helper in this
+// module that needs to authenticate against the server (post, raw fetch, etc.)
+// can read it here without every call site having to pass it in.
+// Mirrors src/lib/supabase.ts's setSupabaseToken pattern.
+let _clerkToken: string | null = null;
+export function setApiClerkToken(token: string | null) {
+  _clerkToken = token;
+}
+export function getApiClerkToken(): string | null {
+  return _clerkToken;
+}
+
+function authHeaders(extra?: HeadersInit): Headers {
+  const headers = new Headers(extra);
+  if (_clerkToken) headers.set('Authorization', `Bearer ${_clerkToken}`);
+  return headers;
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
+  const headers = authHeaders({ 'Content-Type': 'application/json' });
   const res = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
   });
 
@@ -272,16 +292,18 @@ export const brainDump = {
   }) => post<{ sessionId: string }>('/brain-dump/session', payload),
 
   getPending: async (userId: string): Promise<{ sessions: BrainDumpSession[] }> => {
-    const res = await fetch(`/api/brain-dump/pending?userId=${encodeURIComponent(userId)}`);
+    const headers = authHeaders();
+    const res = await fetch(`/api/brain-dump/pending?userId=${encodeURIComponent(userId)}`, { headers });
     if (!res.ok) throw new Error('Failed to load pending dumps');
     return res.json() as Promise<{ sessions: BrainDumpSession[] }>;
   },
 
   updateItem: async (itemId: string, updates: Partial<BrainDumpItem>, userId: string): Promise<unknown> => {
     const { due_date_source: _dueDateSource, ...serverUpdates } = updates;
+    const headers = authHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`/api/brain-dump/item/${itemId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ userId, ...serverUpdates }),
     });
     if (!res.ok) {
@@ -295,7 +317,8 @@ export const brainDump = {
     post<{ ok: boolean }>('/brain-dump/commit', { itemId, userId }),
 
   deleteItem: async (itemId: string, userId: string): Promise<unknown> => {
-    const res = await fetch(`/api/brain-dump/item/${itemId}?userId=${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    const headers = authHeaders();
+    const res = await fetch(`/api/brain-dump/item/${itemId}?userId=${encodeURIComponent(userId)}`, { method: 'DELETE', headers });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: 'Delete failed' }));
       throw new Error((err as { error?: string }).error ?? `Delete failed (${res.status})`);

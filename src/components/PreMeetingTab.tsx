@@ -16,6 +16,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { ai } from '@/lib/api';
 import { formatMeetingWhen } from '@/lib/meetingFormat';
+import { sanitizeStorageFilename } from '@/lib/storageFilename';
 import { toast } from 'sonner';
 
 interface Reaction {
@@ -241,13 +242,16 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
     if (!file) return;
     setIsUploading(true);
 
-    const path = `${user.id}/${meetingId}/${file.name}`;
+    // Sanitize filename for Supabase Storage. See src/lib/storageFilename.ts.
+    const safeName = sanitizeStorageFilename(file.name);
+    const path = `${user.id}/${meetingId}/${Date.now()}-${safeName}`;
     const { error: uploadError } = await supabase.storage
       .from('meeting-files')
-      .upload(path, file, { upsert: true });
+      .upload(path, file, { upsert: true, contentType: file.type || undefined });
 
     if (uploadError) {
-      toast.error('Upload failed');
+      console.error('[PreMeetingTab] upload error:', uploadError, 'path:', path);
+      toast.error(`Upload failed: ${uploadError.message}`);
       setIsUploading(false);
       return;
     }
@@ -262,7 +266,10 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
       meeting_id: meetingId, user_id: user.id,
       user_name: user.name, user_avatar: user.avatar,
       type: 'file', content: file.name,
-      file_url: signedData.signedUrl, file_name: file.name,
+      file_url: signedData.signedUrl,
+      // Show the user's original filename in the UI even though the stored
+      // path uses the sanitized one.
+      file_name: file.name,
     });
 
     setIsUploading(false);

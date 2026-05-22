@@ -3,7 +3,6 @@ import type { Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
-import Link from '@tiptap/extension-link';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import { Bold, Italic, Strikethrough, Code, Heading2, List, ListOrdered, CheckSquare, Quote, Link as LinkIcon } from 'lucide-react';
@@ -200,9 +199,13 @@ export function NoteEditor({ initialContent, onChange, placeholder = 'Start writ
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({}),
+      // StarterKit in Tiptap 3 already bundles Link — configure it via starterKit.link
+      // instead of importing @tiptap/extension-link separately (which caused the
+      // 'Duplicate extension names found: link' console warning).
+      StarterKit.configure({
+        link: { openOnClick: false, HTMLAttributes: { class: 'text-primary underline' } },
+      }),
       Placeholder.configure({ placeholder }),
-      Link.configure({ openOnClick: false, HTMLAttributes: { class: 'text-primary underline' } }),
       TaskList,
       TaskItem.configure({ nested: true }),
     ],
