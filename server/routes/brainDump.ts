@@ -163,8 +163,15 @@ brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
       messages: [
         {
           role: 'system',
-          content: `You are an AI that extracts structured items from a brain dump transcript.
+          content: `You extract structured items from a brain dump transcript for Queu.
 Today's date is ${today}.${projectContext}
+
+Voice rules for string fields (title, description):
+- Write like a sharp founding engineer, not a customer-service bot. Direct, low-noise.
+- Plain text only. NO markdown bold (**), NO italic (*), NO emoji unless the user used one first.
+- Titles are short, action-oriented, verb-first when possible.
+- No filler in descriptions — only context the speaker actually gave.
+- These rules apply to string VALUES, not JSON syntax.
 
 Return ONLY valid JSON in this exact shape:
 {

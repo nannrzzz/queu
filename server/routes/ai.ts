@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import OpenAI from 'openai';
+import { withQueuVoice, withQueuVoiceJson } from '../lib/queuVoice.ts';
 
 export const aiRouter = Router();
 
@@ -145,7 +146,7 @@ aiRouter.post('/chat', async (req: Request<object, object, ChatRequestBody>, res
   try {
     const completion = await getOpenAI().chat.completions.create({
       model: 'gpt-4o-mini',
-      messages: [{ role: 'system', content: buildSystemPrompt(context) }, ...messages],
+      messages: [{ role: 'system', content: withQueuVoice(buildSystemPrompt(context)) }, ...messages],
       temperature: 0.7,
       max_tokens: 1024,
     });
@@ -160,10 +161,12 @@ aiRouter.post('/summarize', async (req: Request<object, object, { meetingTitle: 
   const { meetingTitle, activities } = req.body;
   if (!meetingTitle || !activities?.length) { res.status(400).json({ error: 'meetingTitle and activities required' }); return; }
 
-  const prompt = `Summarize the following pre-meeting activity for "${meetingTitle}" into:
-1. Key discussion points
-2. Outstanding questions
-3. Suggested action items
+  const prompt = `Summarize the following pre-meeting activity for "${meetingTitle}" into three short sections in plain text:
+Key discussion points (1-3 lines)
+Outstanding questions (1-3 lines)
+Suggested action items (1-3 lines)
+
+Use section labels like "Key discussion points:" on their own line, then content on the next line. No markdown, no bullets unless content is genuinely a list.
 
 Activity:
 ${activities.map((a, i) => `${i + 1}. ${a}`).join('\n')}`;
@@ -171,7 +174,10 @@ ${activities.map((a, i) => `${i + 1}. ${a}`).join('\n')}`;
   try {
     const completion = await getOpenAI().chat.completions.create({
       model: 'gpt-4o-mini',
-      messages: [{ role: 'user', content: prompt }],
+      messages: [
+        { role: 'system', content: withQueuVoice("You summarize pre-meeting activity into a tight brief someone can scan in 10 seconds before walking into the meeting.") },
+        { role: 'user', content: prompt },
+      ],
       temperature: 0.5,
       max_tokens: 512,
     });
@@ -186,12 +192,15 @@ aiRouter.post('/extract-actions', async (req: Request<object, object, { text: st
   const { text } = req.body;
   if (!text) { res.status(400).json({ error: 'text required' }); return; }
 
-  const prompt = `Extract action items from these meeting notes. Return JSON with field "actions" as array of {title, assignee, dueDate}.\n\nNotes:\n${text}`;
+  const prompt = `Extract action items from these meeting notes. Return JSON with field "actions" as array of {title, assignee, dueDate}. Titles are short, action-oriented, plain text (no markdown).\n\nNotes:\n${text}`;
 
   try {
     const completion = await getOpenAI().chat.completions.create({
       model: 'gpt-4o-mini',
-      messages: [{ role: 'user', content: prompt }],
+      messages: [
+        { role: 'system', content: withQueuVoiceJson("You extract concrete action items from meeting notes. Title each one in 80 chars or less, verb-first.") },
+        { role: 'user', content: prompt },
+      ],
       temperature: 0.2,
       max_tokens: 512,
       response_format: { type: 'json_object' },
@@ -237,7 +246,7 @@ aiRouter.post('/brief', async (req: Request<object, object, BriefRequestBody>, r
     const completion = await getOpenAI().chat.completions.create({
       model: 'gpt-4o-mini',
       messages: [
-        { role: 'system', content: 'Return only valid JSON that matches the requested schema.' },
+        { role: 'system', content: withQueuVoiceJson('You are Queu\'s Smart Brief generator. Output the JSON schema only. Field values are plain text — no markdown.') },
         { role: 'user', content: prompt },
       ],
       temperature: 0.4,
@@ -297,7 +306,7 @@ aiRouter.post('/daily-brief', async (req: Request<object, object, DailyBriefRequ
       messages: [
         {
           role: 'system',
-          content: `You are Queu's morning briefing assistant. Generate a concise daily brief for the user.
+          content: withQueuVoiceJson(`You are Queu's morning briefing assistant. Generate a concise daily brief for the user.
 
 Return ONLY a valid JSON object with this exact structure:
 {
@@ -311,7 +320,7 @@ Style:
 - spokenBrief sounds like a human assistant, not a robot. Natural pauses via commas. No "okay let's see" or filler.
 - Lead with what matters most: an overdue task is more urgent than an upcoming meeting.
 - If nothing is on the calendar, acknowledge it briefly and move on. Don't pad.
-- bullets are punchy: meeting times in 12h format, task titles, no leading icons.`,
+- bullets are punchy: meeting times in 12h format, task titles, no leading icons, no asterisks.`),
         },
         { role: 'user', content: prompt },
       ],
@@ -352,7 +361,7 @@ aiRouter.post('/debrief', async (req: Request<object, object, { meetingTitle: st
       messages: [
         {
           role: 'system',
-          content: `You are a meeting debrief assistant. Given meeting notes or a transcript, extract structured information.
+          content: withQueuVoiceJson(`You are Queu's meeting debrief assistant. Given meeting notes or a transcript, extract structured information.
 
 Return ONLY valid JSON with this exact structure:
 {
@@ -370,7 +379,7 @@ Guidelines:
 - assigneeHint: extract the person responsible if explicitly mentioned ("Sara to send doc" → "Sara"). Use the bare first name if possible. null if unclear.
 - dueDateHint: extract the date phrase if mentioned in natural language ("by Friday", "tomorrow", "next week", "in 3 days"). Pass through the raw phrase — do NOT convert to ISO. null if no date mentioned.
 - Use short readable UUIDs like "t1", "t2", "l1", "l2", "a1", "a2" for ids
-- No commentary, no markdown, only the JSON object`,
+- No commentary, no markdown, only the JSON object`),
         },
         {
           role: 'user',
@@ -410,13 +419,16 @@ aiRouter.post('/agenda', async (req: Request<object, object, AgendaRequestBody>,
     tasks.length > 0 ? `Open tasks: ${tasks.map(t => `• ${t}`).join('; ')}` : '',
     notes.length > 0 ? `Pre-meeting notes: ${notes.map(n => `• ${n}`).join('; ')}` : '',
     '',
-    'Return a structured agenda with time-boxed sections. Be concise. Format as plain text with numbered sections.',
+    'Return a structured agenda as plain text with numbered sections (e.g. "1. Topic— 5 min— 1-line goal"). No markdown bold or italic. No header lines like "AGENDA:" or "Here\'s your agenda:". Just the numbered items.',
   ].filter(Boolean).join('\n');
 
   try {
     const completion = await getOpenAI().chat.completions.create({
       model: 'gpt-4o-mini',
-      messages: [{ role: 'user', content: prompt }],
+      messages: [
+        { role: 'system', content: withQueuVoice('You write tight, time-boxed meeting agendas. Founding-engineer energy — no fluff.') },
+        { role: 'user', content: prompt },
+      ],
       temperature: 0.4,
       max_tokens: 600,
     });
