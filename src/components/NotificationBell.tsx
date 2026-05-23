@@ -160,8 +160,6 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
         headers: authHeaders,
         body: JSON.stringify({
           token,
-          userId: user.id,
-          email: user.email,
           name: user.name || user.email.split('@')[0],
         }),
       });
@@ -183,7 +181,7 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
     const res = await fetch('/api/workspace/decline-invite', {
       method: 'POST',
       headers: authHeaders,
-      body: JSON.stringify({ token, userId: user.id }),
+      body: JSON.stringify({ token }),
     });
     const data = await res.json().catch(() => ({} as { error?: string }));
     if (!res.ok) {

@@ -65,15 +65,18 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
     setState('joining');
 
     const email = user.email ?? '';
+    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+    const authHeaders = new Headers({ 'Content-Type': 'application/json' });
+    if (clerkToken) {
+      authHeaders.set('Authorization', `Bearer ${clerkToken}`);
+    }
 
     try {
       const res = await fetch('/api/workspace/accept-invite', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           token,
-          userId: user.id,
-          email,
           name: displayName.trim() || email.split('@')[0],
         }),
       });

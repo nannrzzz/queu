@@ -3,7 +3,7 @@ import { triggerTaskRules } from './taskRules.ts';
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from 'crypto';
 import { createClerkClient } from "@clerk/backend";
-import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
+import { assertWorkspaceMember, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
 import type { Database } from '../../src/lib/database';
 
 export const meetingsRouter = Router();
@@ -634,18 +634,34 @@ meetingsRouter.post("/resend-invite", async (
 
 interface AcceptInviteBody {
   token: string;
-  userId: string;
-  email: string;
 }
 
 meetingsRouter.post("/accept-invite", async (
   req: Request<Record<string, string>, object, AcceptInviteBody>,
   res: Response
 ) => {
-  const { token, userId, email } = req.body;
+  const { token } = req.body;
 
-  if (!token || !userId || !email) {
-    res.status(400).json({ error: "token, userId, and email are required" });
+  if (!token) {
+    res.status(400).json({ error: "token is required" });
+    return;
+  }
+
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const clerkUser = await getClerkUser(auth.userId);
+  const primaryEmailAddressId = clerkUser?.primaryEmailAddressId;
+  const email =
+    clerkUser?.emailAddresses?.find((addr) => addr.id === primaryEmailAddressId)?.emailAddress?.trim().toLowerCase() ??
+    clerkUser?.emailAddresses?.[0]?.emailAddress?.trim().toLowerCase() ??
+    '';
+
+  if (!email) {
+    res.status(403).json({ error: 'Unable to verify email address' });
     return;
   }
 
@@ -653,7 +669,7 @@ meetingsRouter.post("/accept-invite", async (
 
   const { data: invite, error: fetchError } = await supabase
     .from("meeting_invites")
-    .select("id, meeting_id")
+    .select("id, meeting_id, email")
     .eq("invite_token", token)
     .maybeSingle();
 
@@ -662,12 +678,18 @@ meetingsRouter.post("/accept-invite", async (
     return;
   }
 
+  const inv = invite as { id: string; meeting_id: string; email: string };
+  if (inv.email.trim().toLowerCase() !== email) {
+    res.status(403).json({ error: 'This invite was sent to a different email address.' });
+    return;
+  }
+
   const { error: updateError } = await supabase
     .from("meeting_invites")
     .update({
       status: "accepted",
       is_queu_user: true,
-      user_id: userId,
+      user_id: auth.userId,
     })
     .eq("invite_token", token);
 
@@ -685,7 +707,7 @@ meetingsRouter.post("/accept-invite", async (
     .maybeSingle();
 
   res.json({
-    meetingId: (invite as { meeting_id: string }).meeting_id,
+    meetingId: inv.meeting_id,
     meetingTitle: (meeting as { title?: string } | null)?.title ?? null,
   });
 });
