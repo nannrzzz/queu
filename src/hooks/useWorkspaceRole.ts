@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
-import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
 
 export type WorkspaceRole = 'owner' | 'admin' | 'member' | null;
@@ -12,7 +11,6 @@ export type WorkspaceRole = 'owner' | 'admin' | 'member' | null;
  * - null     → not loaded yet or not a member
  */
 export function useWorkspaceRole(workspaceId?: string): WorkspaceRole {
-  const { workspaces } = useWorkspaceStore();
   const { user } = useUserStore();
   const [role, setRole] = useState<WorkspaceRole>(null);
 
@@ -25,33 +23,49 @@ export function useWorkspaceRole(workspaceId?: string): WorkspaceRole {
       return;
     }
 
-    // Check if owner first (synchronous — data already in store)
-    const ws = workspaces.find((w) => w.id === wsId);
-    // WorkspaceStore loads via owner_id = userId, so if this workspace is in
-    // the store it means the user is the owner.
-    if (ws) {
-      setRole('owner');
-      return;
-    }
-
-    // Otherwise check workspace_members
     let cancelled = false;
-    supabase
-      .from('workspace_members')
-      .select('id, role')
-      .eq('workspace_id', wsId)
-      .eq('user_id', userId)
-      .eq('status', 'active')
-      .maybeSingle()
-      .then(({ data }) => {
-        if (cancelled) return;
-        const m = data as { id: string; role: string } | null;
-        setRole(m ? (m.role as WorkspaceRole) : null);
-      // If workspace is in store they are the owner — already handled above
-      });
+    setRole(null);
 
-    return () => { cancelled = true; };
-  }, [wsId, userId, workspaces]);
+    void (async () => {
+      const { data: workspace, error: workspaceError } = await supabase
+        .from('workspaces')
+        .select('owner_id')
+        .eq('id', wsId)
+        .maybeSingle();
+
+      if (cancelled) return;
+      if (workspaceError) {
+        setRole(null);
+        return;
+      }
+
+      if (workspace?.owner_id === userId) {
+        setRole('owner');
+        return;
+      }
+
+      const { data: membership, error: membershipError } = await supabase
+        .from('workspace_members')
+        .select('role')
+        .eq('workspace_id', wsId)
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .maybeSingle();
+
+      if (cancelled) return;
+      if (membershipError) {
+        setRole(null);
+        return;
+      }
+
+      const memberRole = membership?.role as WorkspaceRole | undefined;
+      setRole(memberRole ?? null);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [wsId, userId]);
 
   return role;
 }

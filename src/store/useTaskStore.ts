@@ -167,43 +167,18 @@ export const useTaskStore = create<TaskStore>()(
       tasks: [],
       isLoaded: false,
 
-      loadFromSupabase: async (userId) => {
-        // Fetch tasks where user is creator OR legacy assignee
-        const { data: ownedData, error: ownedErr } = await supabase
+      loadFromSupabase: async (_userId) => {
+        const { data, error } = await supabase
           .from('tasks')
           .select('*, task_assignees(id, task_id, assignee_user_id, member_id, status, assigned_at, workspace_members(name, avatar))')
-          .or(`user_id.eq.${userId},assignee_user_id.eq.${userId}`)
           .order('created_at', { ascending: false });
 
-        if (ownedErr) {
-          console.error('[useTaskStore] loadFromSupabase owned error:', ownedErr);
+        if (error) {
+          console.error('[useTaskStore] loadFromSupabase error:', error);
           return;
         }
 
-        // Also fetch tasks where user is in task_assignees (multi-assignee)
-        const { data: assignedData, error: assignedErr } = await supabase
-          .from('task_assignees')
-          .select('task_id')
-          .eq('assignee_user_id', userId)
-          .neq('status', 'declined');
-
-        let extraTasks: DbTask[] = [];
-        if (!assignedErr && assignedData && assignedData.length > 0) {
-          const assignedRows = assignedData as Array<{ task_id: string }>;
-          const ownedRows = (ownedData ?? []) as DbTask[];
-          const assignedTaskIds = assignedRows.map((r) => r.task_id as string);
-          const ownedIds = new Set(ownedRows.map((t) => t.id as string));
-          const newIds = assignedTaskIds.filter((id) => !ownedIds.has(id));
-          if (newIds.length > 0) {
-            const { data: extraData } = await supabase
-              .from('tasks')
-              .select('*, task_assignees(id, task_id, assignee_user_id, member_id, status, assigned_at, workspace_members(name, avatar))')
-              .in('id', newIds);
-            extraTasks = (extraData ?? []) as DbTask[];
-          }
-        }
-
-        const allRows = [...(ownedData ?? []) as DbTask[], ...extraTasks];
+        const allRows = (data ?? []) as DbTask[];
         set({ tasks: allRows.map(dbRowToTask), isLoaded: true });
       },
 
