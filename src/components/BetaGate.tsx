@@ -48,6 +48,19 @@ export function BetaGate({ children }: BetaGateProps) {
       }
       setState('allowed');
     } else {
+      const { data: wsInv } = await supabase
+        .from('workspace_invites')
+        .select('id')
+        .ilike('email', userEmail)
+        .in('status', ['pending', 'accepted'])
+        .limit(1)
+        .maybeSingle();
+
+      if (wsInv) {
+        setState('allowed');
+        return;
+      }
+
       // Pre-fill email from Clerk
       setEmail(userEmail);
       const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(' ');
