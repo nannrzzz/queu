@@ -1,6 +1,28 @@
 {
-  "version": "2026-05-21",
+  "version": "2026-05-22",
   "entries": [
+    {
+      "date": "2026-05-22",
+      "title": "Meetings get a workspace, Notes get a toolbar + slash menu, and the AI finally stops saying 'Sure!'",
+      "items": [
+        "🏢 Meetings now live inside a workspace. The Create Meeting modal has a workspace picker, the Edit Meeting modal does too — so calendar events that landed in the wrong workspace (looking at you, personal events that imported into the work bucket) can finally be moved. Home Feed defaults to the current workspace with an **All** toggle if you want to see everything.",
+        "✍️ Notes editor got an always-visible toolbar at the top — bold, italic, headings, lists, checklists, quotes, code, links — no more hunting for the bubble menu.",
+        "⌨️ Slash command menu in Notes — type `/` anywhere in a note to insert a heading, list, checklist, quote, or code block. Filter by typing (e.g. `/h2`, `/check`). The 'coming soon' note in the help center is now real.",
+        "🧵 Meeting **Prep** tab redesigned — one unified canvas with a single input row and a chronological feed of agenda, prep notes, attendees, and linked tasks. No more bouncing between sub-sections.",
+        "👥 Quick Assign got smarter — assign a meeting to a workspace **and** a project in one step. New `meeting_assignment` notification type so assignees actually find out.",
+        "📨 **Smart Invite** (opt-in) — when you invite someone to a workspace, Queu now checks if they already have a Queu account. If they do, they get an in-app notification with **Accept** / **Decline** buttons right in the bell, alongside the usual email. They still have to accept — no auto-add.",
+        "🐛 Invite link preview no longer eats the invite. Previously, just opening the invited-onboarding page would mark the invite as used. Now the preview is read-only; the invite is only consumed when you click **Join**.",
+        "🔌 **Settings → API** redesigned. The 'Add Custom Connector' flow for Claude.ai and Claude Desktop now leads the panel (no token, no config file needed). The hand-edit-claude_desktop_config.json block is gone — Cursor / Zed / Continue still get a URL + token block for clients that need it.",
+        "🤖 AI voice cleanup — every AI prompt in Queu (chat, summaries, agenda, debrief, daily brief, brain-dump extraction) now runs through a shared 'Queu Voice' style guide. No more literal `**bold**` markdown showing up in AI output where it's rendered as plain text. No more 'Sure!' / 'Great question!' / 'As an AI…' filler. Concise, second-person, no fluff.",
+        "🐛 Fixed: brain-dump pending list could 401 after a token refresh — the client wasn't sending the Clerk JWT on those calls. Now it does, automatically.",
+        "🐛 Fixed: Notes editor logged a 'Duplicate extension names found: link' warning in the console. Tiptap v3's StarterKit already bundles Link; the extra import is gone.",
+        "🐛 Fixed: a fresh meeting with no debrief row was logging a 406 in the console. The debrief loader now handles 'no row yet' as expected.",
+        "🐛 Fixed: file uploads on the meeting page would 400 if the filename had a space or a non-breaking space — common in macOS screenshots. Filenames are now sanitized before upload.",
+        "🛡️ Server hardening — `/api/ai/*` endpoints now require a Clerk JWT (no more open AI token burn surface). `/api/beta-invite/*` admin actions now verify the caller against the canonical admin list server-side instead of trusting the browser.",
+        "🛡️ Security patches — bumped Clerk (closes a middleware route-protection bypass CVE), Vite (5 dev-server CVEs), ws, and js-cookie via the Clerk chain. One transitive js-cookie path still pending an upstream Clerk client release; we're tracking it.",
+        "⚙️ Under the hood — CI now boots the server before merge (a duplicate-variable crash slipped to prod for ~50 minutes on 5/22 at lunchtime; this wouldn't have happened with the new smoke test). TypeScript debt taken from 198 errors to 0 and the typecheck gate is now required."
+      ]
+    },
     {
       "date": "2026-05-21",
       "title": "Quiet but important — sign-out actually wipes your data, and the back end got a security pass",
