@@ -283,30 +283,45 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
 });
 
 // ─── POST /api/workspace/accept-invite ───────────────────────────────────────
-// Body: { token, userId, email, name? }
+// Body: { token, name? }
 // Returns: { workspaceId, workspaceName }
 
 interface AcceptInviteBody {
   token: string;
-  userId: string;
-  email: string;
   name?: string;
 }
 
 workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
-  const { token, userId, email, name } = req.body as AcceptInviteBody;
+  const { token, name } = req.body as AcceptInviteBody;
 
-  if (!token || !userId || !email) {
-    res.status(400).json({ error: 'token, userId, and email are required' });
+  if (!token) {
+    res.status(400).json({ error: 'token is required' });
+    return;
+  }
+
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
     return;
   }
 
   const supabase = getSupabase();
+  const clerkUser = await getClerkUser(auth.userId);
+  const primaryEmailAddressId = clerkUser?.primaryEmailAddressId;
+  const email =
+    clerkUser?.emailAddresses?.find((addr) => addr.id === primaryEmailAddressId)?.emailAddress?.trim().toLowerCase() ??
+    clerkUser?.emailAddresses?.[0]?.emailAddress?.trim().toLowerCase() ??
+    '';
+
+  if (!email) {
+    res.status(403).json({ error: 'Unable to verify email address' });
+    return;
+  }
 
   // Look up the invite
   const { data: invite, error: fetchErr } = await supabase
     .from('workspace_invites')
-    .select('id, workspace_id, status, name')
+    .select('id, workspace_id, status, name, email')
     .eq('invite_token', token)
     .maybeSingle();
 
@@ -315,7 +330,12 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
     return;
   }
 
-  const inv = invite as { id: string; workspace_id: string; status: string; name: string | null };
+  const inv = invite as { id: string; workspace_id: string; status: string; name: string | null; email: string };
+
+  if (inv.email.trim().toLowerCase() !== email) {
+    res.status(403).json({ error: 'This invite was sent to a different email address.' });
+    return;
+  }
 
   if (inv.status === 'accepted') {
     // Idempotent — already accepted, just return the workspace info
@@ -352,13 +372,13 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
     .from('workspace_members')
     .select('id')
     .eq('workspace_id', inv.workspace_id)
-    .eq('user_id', userId)
+    .eq('user_id', auth.userId)
     .maybeSingle();
 
   if (!existingMember) {
     const { error: memberErr } = await supabase.from('workspace_members').insert({
       workspace_id: inv.workspace_id,
-      user_id: userId,
+      user_id: auth.userId,
       email,
       name: name ?? inv.name ?? email.split('@')[0],
       status: 'active',
@@ -377,7 +397,7 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
     .update({ status: 'accepted', accepted_at: new Date().toISOString() })
     .eq('invite_token', token);
 
-  await markInviteNotificationRead(supabase, userId, token);
+  await markInviteNotificationRead(supabase, auth.userId, token);
 
   res.json({
     workspaceId: ws.id,
