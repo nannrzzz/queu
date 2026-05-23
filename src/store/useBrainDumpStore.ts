@@ -85,7 +85,7 @@ export const useBrainDumpStore = create<BrainDumpStore>((set, get) => ({
       return { sessions, pendingCount };
     });
     // Reload tasks so they appear immediately
-    await useTaskStore.getState().loadFromSupabase(userId);
+    await useTaskStore.getState().loadFromSupabase();
   },
 
   deleteItem: async (itemId, userId) => {

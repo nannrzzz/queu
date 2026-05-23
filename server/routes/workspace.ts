@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
-import { assertWorkspaceMember, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
+import { assertWorkspaceMember, assertWorkspaceAdmin, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
 import { findClerkUserByEmail } from '../lib/clerk.ts';
 import type { Database } from '../../src/lib/database';
 
@@ -116,8 +116,8 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
     return;
   }
 
-  if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
-    res.status(403).json({ error: 'Forbidden' });
+  if (!(await assertWorkspaceAdmin(supabase, auth.userId, workspaceId))) {
+    res.status(403).json({ error: 'Only workspace admins can invite members.' });
     return;
   }
 
@@ -408,17 +408,17 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
 });
 
 // ─── POST /api/workspace/decline-invite ─────────────────────────────────────
-// Body: { token, userId }
+// Body: { token }
 
 workspaceRouter.post('/decline-invite', async (req: Request, res: Response) => {
-  const { token, userId } = req.body as { token?: string; userId?: string };
-  if (!token || !userId) {
-    res.status(400).json({ error: 'token and userId are required' });
+  const { token } = req.body as { token?: string };
+  if (!token) {
+    res.status(400).json({ error: 'token is required' });
     return;
   }
 
   const auth = await verifyClerkJwt(req);
-  if (!auth || auth.userId !== userId) {
+  if (!auth) {
     res.status(401).json({ error: 'Unauthorized' });
     return;
   }
@@ -463,7 +463,7 @@ workspaceRouter.post('/decline-invite', async (req: Request, res: Response) => {
     }
   }
 
-  await markInviteNotificationRead(supabase, userId, token);
+  await markInviteNotificationRead(supabase, auth.userId, token);
 
   res.json({ ok: true });
 });

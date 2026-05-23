@@ -152,11 +152,11 @@ function taskToDbRow(task: Task, userId: string, workspaceId: string) {
 interface TaskStore {
   tasks: Task[];
   isLoaded: boolean;
-  loadFromSupabase: (userId: string) => Promise<void>;
+  loadFromSupabase: () => Promise<void>;
   addTask: (task: Omit<Task, 'id'>, userId?: string, workspaceId?: string, taskId?: string) => Promise<void>;
-  updateTask: (id: string, updates: Partial<Task>, userId?: string) => Promise<void>;
+  updateTask: (id: string, updates: Partial<Task>, _userId?: string) => Promise<void>;
   toggleTaskStatus: (id: string, userId?: string) => Promise<void>;
-  deleteTask: (id: string, userId?: string) => Promise<void>;
+  deleteTask: (id: string, _userId?: string) => Promise<void>;
   getTasksByMeeting: (meetingId: string) => Task[];
   getTasksByWorkspace: (workspaceId: string) => Task[];
 }
@@ -167,7 +167,7 @@ export const useTaskStore = create<TaskStore>()(
       tasks: [],
       isLoaded: false,
 
-      loadFromSupabase: async (_userId) => {
+      loadFromSupabase: async () => {
         const { data, error } = await supabase
           .from('tasks')
           .select('*, task_assignees(id, task_id, assignee_user_id, member_id, status, assigned_at, workspace_members(name, avatar))')
@@ -197,21 +197,18 @@ export const useTaskStore = create<TaskStore>()(
         }
       },
 
-      updateTask: async (id, updates, userId) => {
+      updateTask: async (id, updates, _userId) => {
         set((state) => ({
           tasks: state.tasks.map((t) => (t.id === id ? { ...t, ...updates } : t)),
           isLoaded: true,
         }));
 
-        if (userId) {
-          const { error } = await supabase
-            .from('tasks')
-            .update({ ...partialTaskToDbRow(updates), updated_at: new Date().toISOString() })
-            .eq('id', id)
-            .eq('user_id', userId);
-          if (error) {
-            console.error('[useTaskStore] updateTask error:', error);
-          }
+        const { error } = await supabase
+          .from('tasks')
+          .update({ ...partialTaskToDbRow(updates), updated_at: new Date().toISOString() })
+          .eq('id', id);
+        if (error) {
+          console.error('[useTaskStore] updateTask error:', error);
         }
       },
 
@@ -242,11 +239,9 @@ export const useTaskStore = create<TaskStore>()(
         }
       },
 
-      deleteTask: async (id, userId?: string) => {
+      deleteTask: async (id, _userId?: string) => {
         set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id), isLoaded: true }));
-        let query = supabase.from('tasks').delete().eq('id', id);
-        if (userId) query = query.eq('user_id', userId);
-        const { error } = await query;
+        const { error } = await supabase.from('tasks').delete().eq('id', id);
         if (error) {
           console.error('[useTaskStore] deleteTask error:', error);
         }

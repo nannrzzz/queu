@@ -3,7 +3,6 @@ import { useUser } from '@clerk/clerk-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
-import { ADMIN_USER_IDS } from '@/lib/admins';
 
 interface BetaGateProps {
   children: React.ReactNode;
@@ -20,54 +19,54 @@ export function BetaGate({ children }: BetaGateProps) {
 
   useEffect(() => {
     if (!user) return;
+    let cancelled = false;
+    let retryTimer: number | null = null;
 
-    // Admins always bypass
-    if (ADMIN_USER_IDS.has(user.id)) {
-      setState('allowed');
-      return;
-    }
+    const showWaitlist = () => {
+      const userEmail = user.primaryEmailAddress?.emailAddress ?? '';
+      setEmail(userEmail);
+      setName([user.firstName, user.lastName].filter(Boolean).join(' '));
+      setState('waitlist');
+    };
 
-    const userEmail = user.primaryEmailAddress?.emailAddress ?? '';
-    void checkInvite(userEmail);
-  }, [user]);
-
-  const checkInvite = async (userEmail: string) => {
-    const { data } = await supabase
-      .from('beta_invites')
-      .select('id, accepted')
-      .ilike('email', userEmail)
-      .maybeSingle();
-
-    if (data) {
-      // Mark as accepted if not already
-      if (!data.accepted) {
-        await supabase
-          .from('beta_invites')
-          .update({ accepted: true, accepted_at: new Date().toISOString() })
-          .eq('id', data.id);
+    const run = async () => {
+      if (cancelled) return;
+      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      if (!clerkToken) {
+        retryTimer = window.setTimeout(() => {
+          void run();
+        }, 100);
+        return;
       }
-      setState('allowed');
-    } else {
-      const { data: wsInv } = await supabase
-        .from('workspace_invites')
-        .select('id')
-        .ilike('email', userEmail)
-        .in('status', ['pending', 'accepted'])
-        .limit(1)
-        .maybeSingle();
 
-      if (wsInv) {
+      const res = await fetch('/api/beta-gate/status', {
+        headers: { Authorization: `Bearer ${clerkToken}` },
+      }).catch(() => null);
+
+      if (cancelled) return;
+
+      if (!res || !res.ok) {
+        showWaitlist();
+        return;
+      }
+
+      const data = await res.json().catch(() => ({} as { allowed?: boolean; reason?: string }));
+      if (cancelled) return;
+
+      if (data.allowed) {
         setState('allowed');
         return;
       }
 
-      // Pre-fill email from Clerk
-      setEmail(userEmail);
-      const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(' ');
-      setName(fullName);
-      setState('waitlist');
-    }
-  };
+      showWaitlist();
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+    };
+  }, [user]);
 
   const handleWaitlistSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -74,6 +74,41 @@ export async function assertWorkspaceMember(
   return !!member;
 }
 
+/**
+ * Returns true iff the user is the workspace owner OR an active workspace_member
+ * with role in ('owner', 'admin'). Use this for admin-class workspace ops:
+ * inviting members, managing columns, role changes, etc.
+ *
+ * Plain members hit this and get false. Use `assertWorkspaceMember` instead
+ * for general workspace participation checks.
+ */
+export async function assertWorkspaceAdmin(
+  supabase: SupabaseClient,
+  userId: string,
+  workspaceId: string
+): Promise<boolean> {
+  if (!workspaceId) return false;
+
+  const { data: workspace } = await supabase
+    .from('workspaces')
+    .select('owner_id')
+    .eq('id', workspaceId)
+    .maybeSingle();
+
+  if ((workspace as { owner_id?: string } | null)?.owner_id === userId) return true;
+
+  const { data: member } = await supabase
+    .from('workspace_members')
+    .select('role')
+    .eq('workspace_id', workspaceId)
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .maybeSingle();
+
+  const role = (member as { role?: string } | null)?.role;
+  return role === 'owner' || role === 'admin';
+}
+
 export async function getClerkUser(userId: string) {
   const secretKey = process.env.CLERK_SECRET_KEY;
   if (!secretKey) return null;

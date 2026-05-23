@@ -505,7 +505,7 @@ function AuthenticatedApp() {
         const exists = useWorkspaceStore.getState().workspaces.find((w) => w.id === defaultWorkspaceId);
         if (exists) switchWorkspace(defaultWorkspaceId);
       }
-      void loadTasksFromSupabase(user.id);
+      void loadTasksFromSupabase();
       void loadBrainDumpPending(user.id);
     };
 
@@ -552,11 +552,16 @@ function AuthenticatedApp() {
     url.searchParams.delete('invite_token');
     window.history.replaceState({}, '', url.toString());
 
-    const email = user.primaryEmailAddress?.emailAddress ?? '';
+    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+    const authHeaders = new Headers({ 'Content-Type': 'application/json' });
+    if (clerkToken) {
+      authHeaders.set('Authorization', `Bearer ${clerkToken}`);
+    }
+
     fetch('/api/meetings/accept-invite', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: inviteToken, userId: user.id, email }),
+      headers: authHeaders,
+      body: JSON.stringify({ token: inviteToken }),
     })
       .then((r) => r.json())
       .then((data: unknown) => {
