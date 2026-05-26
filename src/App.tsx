@@ -4,7 +4,6 @@ import { Sun, Moon } from 'lucide-react';
 import { useAuth, useUser, useSession } from '@clerk/clerk-react';
 import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
-import { WorkspaceSwitcher } from './components/WorkspaceSwitcher';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
 import { HomeFeed } from './components/HomeFeed';
 import { PreMeetingTab } from './components/PreMeetingTab';
@@ -317,10 +316,6 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         {/* Top header */}
         <div className="bg-background border-b border-border p-3 md:p-4">
           <div className="flex items-center justify-between gap-2">
-            {/* WorkspaceSwitcher: desktop only in header — mobile gets it in the More tray */}
-            <div className="hidden md:block">
-              <WorkspaceSwitcher />
-            </div>
             {/* Activity ticker — center of header, desktop only */}
             <div className="flex-1 flex justify-center">
               <ActivityTicker />

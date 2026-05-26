@@ -114,7 +114,10 @@ export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsPr
 
         <button
           type="button"
-          onClick={() => setSelectedProjectId('unassigned')}
+          onClick={() => {
+            setSelectedProjectId('unassigned');
+            if (currentScreen === 'projects') onNavigate('home');
+          }}
           className={`flex h-9 w-full items-center gap-2 rounded-md px-3 text-sm transition-colors ${
             selectedProjectId === 'unassigned'
               ? 'bg-primary/15 font-semibold text-primary'
@@ -132,7 +135,10 @@ export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsPr
             <button
               key={project.id}
               type="button"
-              onClick={() => setSelectedProjectId(project.id)}
+              onClick={() => {
+                setSelectedProjectId(project.id);
+                if (currentScreen === 'projects') onNavigate('home');
+              }}
               className={`flex h-9 w-full items-center gap-2 rounded-md px-3 text-sm transition-colors ${
                 isActive
                   ? 'bg-primary/15 font-semibold text-primary'
