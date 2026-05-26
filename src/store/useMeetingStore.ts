@@ -45,7 +45,7 @@ interface MeetingStore {
   getUpcoming: () => Meeting[];
   getPast: () => Meeting[];
   getByWorkspace: (workspaceId: string, includeUnassigned?: boolean) => Meeting[];
-  setMeetings: (meetings: Meeting[], userId?: string) => void;
+  setMeetings: (meetings: Meeting[], userId?: string) => Promise<void>;
   assignProject: (meetingId: string, projectId: string | null, userId: string, workspaceId?: string | null) => Promise<void>;
   updateMeeting: (meetingId: string, patch: Partial<Meeting>, userId: string) => Promise<void>;
   updateMeetingLocal: (id: string, patch: Partial<Meeting>) => void;
@@ -131,10 +131,10 @@ export const useMeetingStore = create<MeetingStore>()(
         if (error) console.error('[useMeetingStore] assignProject error:', error);
       },
 
-      setMeetings: (meetings, userId) => {
+      setMeetings: async (meetings, userId) => {
         set({ meetings, isLoaded: true });
         if (userId) {
-          void upsertMeetingsToSupabase(meetings, userId);
+          await upsertMeetingsToSupabase(meetings, userId);
         }
       },
 

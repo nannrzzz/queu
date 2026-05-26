@@ -122,17 +122,19 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
     if (!ruleProjectId) return;
     const project = activeProjects.find((p) => p.id === ruleProjectId);
     if (!project) return;
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('meeting_rules')
       .upsert({
         user_id: user.id,
         workspace_id: project.workspace_id,
         name_pattern: current.title,
         project_id: ruleProjectId,
-      }, { onConflict: 'user_id,workspace_id,name_pattern' });
+      }, { onConflict: 'user_id,workspace_id,name_pattern' })
+      .select()
+      .single();
 
-    if (error) {
-      toast.error('Failed to create rule');
+    if (error || !data) {
+      toast.error(error?.message ? `Rule save failed: ${error.message}` : 'Rule save failed (no row returned - possibly an RLS denial).');
       return;
     }
 

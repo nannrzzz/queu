@@ -862,7 +862,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       {tasksSectionHeader}
       <TaskColumn
         title="Due Today"
-        tasks={memberVisibleTasks}
+        tasks={projectScopedTasks}
         bucket="today"
         todayStr={todayStr}
         pinnedTaskIds={pinnedTaskIds}
@@ -886,7 +886,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   ) : (
     <TaskColumn
       title="Due Today"
-      tasks={memberVisibleTasks}
+      tasks={projectScopedTasks}
       bucket="today"
       todayStr={todayStr}
       pinnedTaskIds={pinnedTaskIds}
@@ -913,7 +913,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       {tasksSectionHeader}
       <TaskColumn
         title="Due This Week"
-        tasks={memberVisibleTasks}
+        tasks={projectScopedTasks}
         bucket="week"
         todayStr={todayStr}
         pinnedTaskIds={pinnedTaskIds}
@@ -937,7 +937,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   ) : (
     <TaskColumn
       title="Due This Week"
-      tasks={memberVisibleTasks}
+      tasks={projectScopedTasks}
       bucket="week"
       todayStr={todayStr}
       pinnedTaskIds={pinnedTaskIds}
@@ -960,7 +960,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   );
 
   const completedTasksWidget: ReactNode = (() => {
-    const completedTasks = memberVisibleTasks.filter((t) => t.status === 'completed');
+    const completedTasks = projectScopedTasks.filter((t) => t.status === 'completed');
     if (completedTasks.length === 0) return null;
     return (
       <div className="pt-1">

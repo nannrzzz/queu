@@ -79,7 +79,7 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
       const wsId = currentWorkspace()?.id;
       const { events } = await calendar.getEvents(token, 14, 7, calendarIds, wsId);
       const mapped = events.map(calendarEventToMeeting);
-      setMeetings(mapped, user.id);
+      await setMeetings(mapped, user.id);
       setLastSynced(new Date());
 
       // Also apply rules client-side for any meetings the server may have missed
