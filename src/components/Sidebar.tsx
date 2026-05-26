@@ -1,4 +1,4 @@
-import { Home, Users, Settings, Bot, CheckSquare, FolderOpen, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2, CalendarDays, HelpCircle } from 'lucide-react';
+import { Home, Users, Settings, Bot, CheckSquare, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2, CalendarDays, HelpCircle } from 'lucide-react';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useClerk } from '@clerk/clerk-react';
 import { Button } from './ui/button';
@@ -6,8 +6,8 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { useUserStore } from '@/store/useUserStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
-import { WorkspaceSwitcherInline } from './WorkspaceSwitcher';
 import { clearPersistedClientState } from '@/lib/clientState';
+import { SidebarProjects } from './SidebarProjects';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -23,7 +23,6 @@ interface SidebarProps {
 const navigationItems = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'projects', label: 'Projects', icon: FolderOpen },
   { id: 'tasks', label: 'All Tasks', icon: CheckSquare },
   { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'friends', label: 'Friends', icon: Users },
@@ -91,8 +90,6 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
             <p className="text-xs text-muted-foreground truncate">{user.email}</p>
           </div>
         </div>
-        {/* Workspace switcher — lives here so it's reachable on iPhone */}
-        <WorkspaceSwitcherInline />
       </div>
 
       {/* Nav */}
@@ -133,6 +130,7 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
             );
           })}
         </div>
+        <SidebarProjects currentScreen={currentScreen} onNavigate={onNavigate} />
       </nav>
 
       {/* Footer */}

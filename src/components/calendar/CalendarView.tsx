@@ -6,6 +6,7 @@ import { Card } from '../ui/card';
 import { EmptyState } from '../ui/EmptyState';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
+import { useUIStore } from '@/store/useUIStore';
 import { DayAgenda } from './DayAgenda';
 import { FindATime } from './FindATime';
 import { MonthGrid } from './MonthGrid';
@@ -33,8 +34,23 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
   const [view, setView] = useState<CalendarMode>('week');
   const [findOpen, setFindOpen] = useState(false);
 
-  const { tasks } = useTaskStore();
-  const { meetings } = useMeetingStore();
+  const { tasks: allTasks } = useTaskStore();
+  const { meetings: allMeetings } = useMeetingStore();
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId);
+
+  // Pass 74 — left-rail project filter narrows what's shown without
+  // touching either store. null = no filter (all projects). 'unassigned' =
+  // items with no project_id. Otherwise exact project_id match.
+  const tasks = useMemo(() => {
+    if (selectedProjectId === null) return allTasks;
+    if (selectedProjectId === 'unassigned') return allTasks.filter((t) => !t.projectId);
+    return allTasks.filter((t) => t.projectId === selectedProjectId);
+  }, [allTasks, selectedProjectId]);
+  const meetings = useMemo(() => {
+    if (selectedProjectId === null) return allMeetings;
+    if (selectedProjectId === 'unassigned') return allMeetings.filter((m) => !m.projectId);
+    return allMeetings.filter((m) => m.projectId === selectedProjectId);
+  }, [allMeetings, selectedProjectId]);
   const isEmpty = tasks.length === 0 && meetings.length === 0;
 
   useEffect(() => {

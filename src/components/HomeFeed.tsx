@@ -17,6 +17,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
+import { useUIStore } from '@/store/useUIStore';
 import { useEventLabel } from '@/hooks/useEventLabel';
 import { supabase } from '@/lib/supabase';
 import { getTaskStatusStripe, getTaskPriorityBorder, getMeetingStripe } from '@/lib/cardClassNames';
@@ -312,6 +313,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   );
   const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
   const { confettiOnComplete, pinnedTaskIds, pinTask, unpinTask } = usePreferencesStore();
+  const selectedProjectId = useUIStore((state) => state.selectedProjectId);
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
   const [inlineDateTaskId, setInlineDateTaskId] = useState<string | null>(null);
   const [inlineDateDraft, setInlineDateDraft] = useState<string>('');
@@ -395,26 +397,29 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     : scopedMeetings.filter((m) =>
         m.attendees.some((a) => a.name.toLowerCase() === user.name.toLowerCase())
       );
+  const projectScopedMeetings = selectedProjectId === null
+    ? allMeetings
+    : allMeetings.filter((meeting) => selectedProjectId === 'unassigned' ? !meeting.projectId : meeting.projectId === selectedProjectId);
 
   const meetings = (() => {
     switch (filterMode) {
       case 'today':
-        return allMeetings.filter((m) => {
+        return projectScopedMeetings.filter((m) => {
           const d = m.rawStart ? m.rawStart.slice(0, 10) : '';
           return d === todayStr;
         });
       case 'project':
         return filterProjectId
-          ? allMeetings.filter((m) => m.projectId === filterProjectId)
-          : allMeetings;
+          ? projectScopedMeetings.filter((m) => m.projectId === filterProjectId)
+          : projectScopedMeetings;
       case 'custom':
-        return allMeetings.filter((m) => {
+        return projectScopedMeetings.filter((m) => {
           const d = m.rawStart ? m.rawStart.slice(0, 10) : '';
           if (!d) return false;
           return (!customFrom || d >= customFrom) && (!customTo || d <= customTo);
         });
       default:
-        return allMeetings;
+        return projectScopedMeetings;
     }
   })();
 
@@ -425,29 +430,32 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
         t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase()
       );
+  const projectScopedTasks = selectedProjectId === null
+    ? memberVisibleTasks
+    : memberVisibleTasks.filter((task) => selectedProjectId === 'unassigned' ? !task.projectId : task.projectId === selectedProjectId);
 
   const visibleTasks = (() => {
     switch (filterMode) {
       case 'today':
-        return memberVisibleTasks.filter((t) => {
+        return projectScopedTasks.filter((t) => {
           if (!t.dueDate) return false;
           return t.dueDate.slice(0, 10) <= todayStr;
         });
       case 'project': {
-        if (!filterProjectId) return memberVisibleTasks;
+        if (!filterProjectId) return projectScopedTasks;
         const projName = projects.find((p) => p.id === filterProjectId)?.name ?? '';
-        return memberVisibleTasks.filter((t) =>
+        return projectScopedTasks.filter((t) =>
           t.projectId === filterProjectId || (!t.projectId && t.project === projName)
         );
       }
       case 'custom':
-        return memberVisibleTasks.filter((t) => {
+        return projectScopedTasks.filter((t) => {
           if (!t.dueDate) return false;
           const d = t.dueDate.slice(0, 10);
           return (!customFrom || d >= customFrom) && (!customTo || d <= customTo);
         });
       default:
-        return memberVisibleTasks;
+        return projectScopedTasks;
     }
   })();
 
@@ -467,7 +475,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     }
   };
 
-  const overdueTasks = tasks.filter((t) => {
+  const overdueTasks = projectScopedTasks.filter((t) => {
     if (t.status === 'completed') return false;
     if (!t.dueDate || t.dueDate === 'No due date') return false;
     if (!/^\d{4}-\d{2}-\d{2}/.test(t.dueDate)) return false;
@@ -817,7 +825,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
                       <AttendeeAvatar
                         key={a.id}
                         attendee={a}
-                        allTasks={tasks}
+                        allTasks={projectScopedTasks}
                       />
                     ))}
                     {meeting.additionalAttendees && (
