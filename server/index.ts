@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
+import * as Sentry from '@sentry/node';
 
 // Always resolve .env.local relative to the project root (one level up from server/)
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
@@ -21,7 +22,10 @@ import { tokensRouter } from './routes/tokens.ts';
 import { oauthRouter } from './routes/oauth.ts';
 import { mcpHandler } from './lib/mcp.ts';
 import { createRateLimit } from './lib/rateLimit.ts';
+import { initServerSentry } from './lib/sentry.ts';
 import './lib/mcpTools.ts';
+
+initServerSentry();
 
 // ─── Required-env preflight ─────────────────────────────────────────────────
 // Closes Quinn QA M2 (5/22): the server used to silently fall back to the
@@ -99,6 +103,8 @@ app.post('/api/mcp', mcpHandler);
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
+
+Sentry.setupExpressErrorHandler(app);
 
 app.listen(PORT, () => {
   console.log(`✅ Queu API server running on http://localhost:${PORT}`);
