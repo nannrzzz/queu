@@ -40,7 +40,7 @@ export function createRateLimit({ windowMs, max, name }: CreateRateLimitOptions)
     keyGenerator: (req) => {
       const sub = getJwtSub(req);
       if (sub) return `${name}:${sub}`;
-      return `${name}:ip:${ipKeyGenerator(req.ip)}`;
+      return `${name}:ip:${ipKeyGenerator(req.ip ?? '')}`;
     },
     handler: (_req, res) => {
       res.status(429).json({ error: 'Too many requests, slow down.' });
