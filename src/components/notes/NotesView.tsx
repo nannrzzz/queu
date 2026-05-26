@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useUIStore } from '@/store/useUIStore';
 import { EmptyState } from '../ui/EmptyState';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
@@ -103,12 +104,23 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
     pinned: notes.filter((n) => n.is_pinned === true).length,
   }), [notes, user.id]);
 
+  // Pass 74 — sidebar project filter (useUIStore) is layered on top of the
+  // existing local projectFilter chip filter so both can coexist (the chip
+  // is going away in a follow-up pass; this keeps notes consistent with
+  // every other view in the meantime).
+  const sidebarProjectId = useUIStore((s) => s.selectedProjectId);
   const filteredByChip = notes.filter((n) => {
     if (filter === 'mine') return n.user_id === user.id;
     if (filter === 'shared') return n.user_id && n.user_id !== user.id;
     if (filter === 'pinned') return n.is_pinned === true;
     return true;
-  }).filter((n) => projectFilter === null || n.project_id === projectFilter);
+  })
+    .filter((n) => projectFilter === null || n.project_id === projectFilter)
+    .filter((n) => {
+      if (sidebarProjectId === null) return true;
+      if (sidebarProjectId === 'unassigned') return !n.project_id;
+      return n.project_id === sidebarProjectId;
+    });
 
   const sq = searchQuery.toLowerCase();
   const filteredNotes = sq

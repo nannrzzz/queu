@@ -5,9 +5,11 @@ import { useAuth, useUser, useSession } from '@clerk/clerk-react';
 import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
 import { WorkspaceSwitcher } from './components/WorkspaceSwitcher';
+import { WorkspaceTabs } from './components/WorkspaceTabs';
 import { HomeFeed } from './components/HomeFeed';
 import { PreMeetingTab } from './components/PreMeetingTab';
 import { GroupTodoList } from './components/GroupTodoList';
+import { AllTasksView } from './components/AllTasksView';
 import { ProjectAIChatbot } from './components/ProjectAIChatbot';
 import { FriendsManager } from './components/FriendsManager';
 import { Settings } from './components/Settings';
@@ -236,7 +238,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'friends':
         return <FriendsManager />;
       case 'tasks':
-        return <GroupTodoList onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} onBrainDump={() => setShowBrainDumpCapture(true)} onMeetingSelect={handleMeetingSelect} />;
+        return <AllTasksView onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} onBrainDump={() => setShowBrainDumpCapture(true)} onMeetingSelect={handleMeetingSelect} />;
       case 'projects':
         return <ProjectsView onMeetingSelect={handleMeetingSelect} />;
       case 'calendar':
@@ -359,6 +361,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
             </div>
           </div>
         </div>
+
+        <WorkspaceTabs />
 
         {/* Main content — pad bottom for mobile nav */}
         <div className="flex-1 overflow-auto pb-16 md:pb-0">{renderContent()}</div>
