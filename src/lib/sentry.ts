@@ -43,8 +43,9 @@ export function initSentry(): void {
     // Sentry free tier; tune up later if we need more.
     replaysSessionSampleRate: 0.05,
     replaysOnErrorSampleRate: 1.0,
-    // Required by Sentry.logger.* API — lets us emit structured logs alongside
-    // errors (see the test button in src/components/SentryTestButton.tsx).
+    // Required by Sentry.logger.* API — lets us emit structured logs
+    // alongside errors. Keep on; tiny overhead, useful for future
+    // breadcrumb/log usage.
     enableLogs: true,
   });
 
