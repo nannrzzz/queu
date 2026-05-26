@@ -482,153 +482,15 @@ meetingsRouter.post("/invite", async (
   res.json({ invited: results });
 });
 
-// ─── POST /api/meetings/workspace-invite ────────────────────────────────────
-// Simple workspace invite — no meeting FK required. Just sends a signup email.
-// Body: { email, toName?, inviterName, workspaceName, frontendUrl? }
-
-interface WorkspaceInviteBody {
-  email: string;
-  toName?: string;
-  inviterName: string;
-  workspaceName: string;
-  frontendUrl?: string;
-}
-
-meetingsRouter.post("/workspace-invite", async (
-  req: Request<Record<string, string>, object, WorkspaceInviteBody>,
-  res: Response
-) => {
-  const { email, toName, inviterName, workspaceName, frontendUrl } = req.body;
-  if (!email) { res.status(400).json({ error: "email is required" }); return; }
-
-  const baseUrl = frontendUrl || process.env.FRONTEND_URL || "http://localhost:3000";
-  const signupLink = `${baseUrl}/sign-up`;
-
-  const apiKey = getResendApiKey();
-  if (!apiKey) {
-    res.status(500).json({ error: "Email not configured" });
-    return;
-  }
-
-  const subject = `${inviterName} invited you to join ${workspaceName} on Queu`;
-  const htmlBody = `
-<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:40px 0;">
-    <tr><td align="center">
-      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);">
-        <tr>
-          <td style="background:linear-gradient(135deg,#6366f1,#8b5cf6);padding:32px 40px;text-align:center;">
-            <div style="display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;background:rgba(255,255,255,0.2);border-radius:12px;margin-bottom:12px;">
-              <span style="color:#ffffff;font-weight:800;font-size:22px;">Q</span>
-            </div>
-            <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;letter-spacing:-0.3px;">You're Invited</h1>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:36px 40px;">
-            <p style="margin:0 0 8px;color:#6b7280;font-size:14px;">Hi${toName ? ` ${toName}` : ""},</p>
-            <p style="margin:0 0 28px;color:#111827;font-size:16px;line-height:1.6;">
-              <strong>${inviterName}</strong> has invited you to join the <strong>${workspaceName}</strong> workspace on Queu.
-            </p>
-            <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:20px 24px;margin-bottom:28px;">
-              <p style="margin:0 0 4px;font-size:18px;font-weight:700;color:#111827;">${workspaceName}</p>
-              <p style="margin:0;font-size:14px;color:#6b7280;">Queu Workspace</p>
-            </div>
-            <div style="text-align:center;margin-bottom:28px;">
-              <a href="${signupLink}" style="display:inline-block;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;">Join Queu</a>
-            </div>
-            <p style="margin:0;font-size:13px;color:#9ca3af;text-align:center;">Sent via <a href="https://www.queu.app" style="color:#6366f1;text-decoration:none;">Queu</a> — AI-powered meeting prep &amp; debrief</p>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
-
-  try {
-    const emailRes = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: "Queu <invites@queu.app>", to: [email], subject, html: htmlBody }),
-    });
-    if (!emailRes.ok) {
-      const err = await emailRes.text();
-      throw new Error(err);
-    }
-    res.json({ ok: true });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("[workspace-invite]", message);
-    res.status(500).json({ error: 'Failed to send workspace invite' });
-  }
-});
-
-// ─── POST /api/meetings/resend-invite ────────────────────────────────────────
-// Body: { email, inviterName, meetingId, meetingTitle, meetingDate, meetingTime, frontendUrl? }
-
-interface ResendInviteBody {
-  email: string;
-  inviterName: string;
-  meetingId: string;
-  meetingTitle: string;
-  meetingDate: string;
-  meetingTime: string;
-  frontendUrl?: string;
-}
-
-meetingsRouter.post("/resend-invite", async (
-  req: Request<Record<string, string>, object, ResendInviteBody>,
-  res: Response
-) => {
-  const { email, inviterName, meetingId, meetingTitle, meetingDate, meetingTime, frontendUrl } = req.body;
-
-  if (!email || !meetingId) {
-    res.status(400).json({ error: "email and meetingId are required" });
-    return;
-  }
-
-  const supabase = getSupabase();
-  const baseUrl = frontendUrl || process.env.FRONTEND_URL || "http://localhost:3000";
-
-  // Look up existing invite token or create a new one
-  let inviteToken: string | null = null;
-  const { data: existing } = await supabase
-    .from("meeting_invites")
-    .select("invite_token")
-    .eq("meeting_id", meetingId)
-    .eq("email", email)
-    .maybeSingle();
-
-  if (existing) {
-    inviteToken = (existing as { invite_token: string }).invite_token;
-  } else {
-    const { data: newInvite, error } = await supabase
-      .from("meeting_invites")
-      .insert({ meeting_id: meetingId, email, status: "pending" })
-      .select("invite_token")
-      .single();
-    if (error || !newInvite) {
-      res.status(500).json({ error: "Failed to create invite" });
-      return;
-    }
-    inviteToken = (newInvite as { invite_token: string }).invite_token;
-  }
-
-  const meetingLink = `${baseUrl}/meetings/${meetingId}`;
-  const signupLink = `${baseUrl}/sign-up?invite_token=${inviteToken}`;
-
-  try {
-    await sendInviteEmail(email, undefined, inviterName, meetingTitle, meetingDate, meetingTime, false, meetingLink, signupLink);
-    res.json({ ok: true });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ error: 'Failed to resend invite' });
-  }
-});
+// ─── REMOVED (Pass 73, Quinn Q-20260526-001) ────────────────────────────────
+// POST /api/meetings/workspace-invite and POST /api/meetings/resend-invite
+// were removed in Pass 73. Both accepted attacker-controlled email + sender
+// fields and sent @queu.app mail with no authentication — a phishing-relay
+// primitive. They were also dead code: the frontend uses
+// /api/workspace/invite (which is properly Clerk-JWT-authed) for both flows.
+// If a future code path needs to send a workspace invite or resend a meeting
+// invite, mirror the workspace.ts invite handler (verifyClerkJwt +
+// assertWorkspaceMember/Admin) rather than reviving these routes.
 
 // ─── POST /api/meetings/accept-invite ────────────────────────────────────────
 
@@ -897,6 +759,7 @@ meetingsRouter.post("/pre-populate", async (
 // Sends a formatted debrief summary to all meeting attendees via Resend.
 
 interface SendDebriefBody {
+  meetingId: string;
   meetingTitle: string;
   meetingDate: string;
   broadSummary: string;
@@ -908,10 +771,59 @@ interface SendDebriefBody {
 }
 
 meetingsRouter.post('/send-debrief', async (req: Request<Record<string, string>, object, SendDebriefBody>, res: Response) => {
-  const { meetingTitle, meetingDate, broadSummary, topics, actionItems, openLoops, attendeeEmails, senderName } = req.body;
+  const { meetingId, meetingTitle, meetingDate, broadSummary, topics, actionItems, openLoops, attendeeEmails, senderName } = req.body;
   const apiKey = getResendApiKey();
   if (!apiKey) { res.status(503).json({ error: 'Email service not configured. Add RESEND_API_KEY.' }); return; }
   if (!attendeeEmails?.length) { res.status(400).json({ error: 'attendeeEmails required' }); return; }
+  if (!meetingId) { res.status(400).json({ error: 'meetingId required' }); return; }
+
+  // Pass 73 — Quinn Q-20260526-001 / Q-20260526-004. Previously unauth: any
+  // attacker could POST attacker-controlled emails and have @queu.app mail
+  // them on behalf of an unverified senderName. Now: require Clerk JWT, look
+  // up the meeting, verify caller is a member of its workspace (with a
+  // fallback through projects for legacy rows where meetings.workspace_id is
+  // null — see Pass 73c TODO to enforce NOT NULL on that column).
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const supabase = getSupabase();
+  const { data: meetingRow } = await supabase
+    .from('meetings')
+    .select('id, workspace_id, project_id, user_id')
+    .eq('id', meetingId)
+    .maybeSingle();
+
+  if (!meetingRow) {
+    res.status(404).json({ error: 'Meeting not found' });
+    return;
+  }
+
+  const meetingRecord = meetingRow as { id: string; workspace_id: string | null; project_id: string | null; user_id: string };
+
+  let workspaceId: string | null = meetingRecord.workspace_id;
+  if (!workspaceId && meetingRecord.project_id) {
+    const { data: project } = await supabase
+      .from('projects')
+      .select('workspace_id')
+      .eq('id', meetingRecord.project_id)
+      .maybeSingle();
+    workspaceId = (project as { workspace_id?: string } | null)?.workspace_id ?? null;
+  }
+
+  // If the meeting has no workspace anchor, only the meeting's creator may
+  // send the debrief. Otherwise: workspace membership required.
+  if (!workspaceId) {
+    if (meetingRecord.user_id !== auth.userId) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+  } else if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
 
   const topicsHtml = topics.length > 0
     ? `<h3 style="margin:16px 0 8px;font-size:14px;color:#374151;">Key Topics</h3><ul style="margin:0;padding-left:20px;">${topics.map(t => `<li style="margin-bottom:4px;"><strong>${t.title}</strong>${t.outcome ? `: ${t.outcome}` : ''}</li>`).join('')}</ul>`
@@ -977,6 +889,34 @@ meetingsRouter.post('/send-digest', async (req: Request<Record<string, string>, 
   const apiKey = getResendApiKey();
   if (!apiKey) { res.status(503).json({ error: 'Email service not configured. Add RESEND_API_KEY.' }); return; }
   if (!toEmail) { res.status(400).json({ error: 'toEmail required' }); return; }
+
+  // Pass 73 — Quinn Q-20260526-001 / Q-20260526-004. Was unauth: any attacker
+  // could mail arbitrary `@queu.app` messages with attacker-chosen content to
+  // any address. The digest is a self-mail (user is mailing themselves their
+  // own weekly digest), so the gate is: Clerk JWT must verify AND the
+  // `toEmail` must match the authenticated user's Clerk primary email.
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const clerkUser = await getClerkUser(auth.userId);
+  if (!clerkUser) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
+  const primaryEmailId = clerkUser.primaryEmailAddressId;
+  const primaryEmail =
+    clerkUser.emailAddresses?.find((addr) => addr.id === primaryEmailId)?.emailAddress?.trim().toLowerCase() ??
+    clerkUser.emailAddresses?.[0]?.emailAddress?.trim().toLowerCase() ??
+    '';
+
+  if (!primaryEmail || primaryEmail !== toEmail.trim().toLowerCase()) {
+    res.status(403).json({ error: 'Digest can only be sent to your own email' });
+    return;
+  }
 
   const first = userName.split(' ')[0];
   const now = new Date();

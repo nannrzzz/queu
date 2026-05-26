@@ -162,6 +162,7 @@ export const meetings = {
 
 export const emailApi = {
   sendDebrief: (body: {
+    meetingId: string;
     meetingTitle: string;
     meetingDate: string;
     broadSummary: string;
