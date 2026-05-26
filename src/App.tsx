@@ -52,6 +52,7 @@ import { clearPersistedClientState, rehydratePersistedClientState } from './lib/
 import { setPersistedClientUserId } from './lib/clientStateScope';
 import { setSentryUser } from './lib/sentry';
 import { identify, track } from './lib/posthog';
+import { SentryTestButton } from './components/SentryTestButton';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -437,6 +438,9 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         workspaceId={personalSetupWsId}
         onComplete={() => setShowPersonalSetup(false)}
       />
+
+      {/* Sentry install verification button. Dev-only or ?sentry-test=1. */}
+      <SentryTestButton />
     </div>
   );
 }

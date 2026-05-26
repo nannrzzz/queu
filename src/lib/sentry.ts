@@ -19,11 +19,25 @@ export function initSentry(): void {
 
   Sentry.init({
     dsn,
-    integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
-    tracesSampleRate: 0.1,
-    replaysSessionSampleRate: 0.0,
-    replaysOnErrorSampleRate: 1.0,
     environment: import.meta.env.MODE,
+    sendDefaultPii: true,
+    integrations: [
+      Sentry.browserTracingIntegration(),
+      Sentry.replayIntegration({
+        maskAllText: true,
+        blockAllMedia: true,
+      }),
+    ],
+    // Tracing
+    tracesSampleRate: 0.1,
+    tracePropagationTargets: ['localhost', /^https:\/\/queu\.app/, /^https:\/\/.+\.queu\.app/],
+    // Session Replay — 5% idle baseline, 100% on error. Tight enough for the
+    // Sentry free tier; tune up later if we need more.
+    replaysSessionSampleRate: 0.05,
+    replaysOnErrorSampleRate: 1.0,
+    // Required by Sentry.logger.* API — lets us emit structured logs alongside
+    // errors (see the test button in src/components/SentryTestButton.tsx).
+    enableLogs: true,
   });
 
   sentryInitialized = true;
