@@ -1,4 +1,12 @@
 import { create } from 'zustand';
+import { getApiClerkToken } from '@/lib/api';
+
+function authHeaders(extra?: Record<string, string>): HeadersInit {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const token = getApiClerkToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  return headers;
+}
 
 export interface KanbanColumn {
   id: string;
@@ -40,7 +48,9 @@ export const useKanbanColumnsStore = create<KanbanColumnsStore>()((set, get) => 
     set((s) => ({ loadingWorkspaces: new Set([...s.loadingWorkspaces, workspaceId]) }));
 
     try {
-      const res = await fetch(`/api/workspace/${workspaceId}/columns`);
+      const res = await fetch(`/api/workspace/${workspaceId}/columns`, {
+        headers: authHeaders(),
+      });
       if (!res.ok) throw new Error('Failed to load columns');
       const { columns } = await res.json() as { columns: KanbanColumn[] };
       set((s) => ({
