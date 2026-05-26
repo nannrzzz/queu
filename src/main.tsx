@@ -1,26 +1,47 @@
+import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ClerkProvider } from '@clerk/clerk-react';
+import * as Sentry from '@sentry/react';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
 import App from './App';
 import { AuthGate } from './components/AuthGate';
 import { LegalPage } from './components/LegalPage';
+import { initSentry } from './lib/sentry';
+import { initPostHog } from './lib/posthog';
 import './index.css';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const path = window.location.pathname;
 
+initSentry();
+initPostHog();
+
 const root = createRoot(document.getElementById('root')!);
+const sentryFallback = (
+  <div className="min-h-screen flex items-center justify-center bg-background p-4">
+    <div className="max-w-md rounded-lg border border-border bg-card p-6 text-center shadow-sm">
+      Something went wrong — please refresh.
+    </div>
+  </div>
+);
+const renderWithSentry = (children: ReactNode) => {
+  root.render(
+    <Sentry.ErrorBoundary fallback={sentryFallback}>
+      {children}
+    </Sentry.ErrorBoundary>
+  );
+};
 
 // Legal pages — render without auth or full app shell
 if (path === '/privacy' || path === '/terms') {
-  root.render(
+  renderWithSentry(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <LegalPage page={path === '/privacy' ? 'privacy' : 'terms'} />
     </ThemeProvider>
   );
 } else if (path === '/sign-up' && PUBLISHABLE_KEY) {
-  root.render(
+  renderWithSentry(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
         <AuthGate mode="sign-up" />
@@ -29,7 +50,7 @@ if (path === '/privacy' || path === '/terms') {
     </ThemeProvider>
   );
 } else if (PUBLISHABLE_KEY) {
-  root.render(
+  renderWithSentry(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
         <App />
@@ -39,7 +60,7 @@ if (path === '/privacy' || path === '/terms') {
   );
 } else {
   // No Clerk key — run unauthenticated (dev/demo mode)
-  root.render(
+  renderWithSentry(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <App />
       <Toaster position="bottom-right" richColors />

@@ -7,6 +7,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { clearPersistedClientState } from '@/lib/clientState';
+import { resetPostHog } from '@/lib/posthog';
 import { SidebarProjects } from './SidebarProjects';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
@@ -35,6 +36,7 @@ function SignOutButton() {
   const { signOut } = useClerk();
   const handleSignOut = () => {
     clearPersistedClientState();
+    resetPostHog();
     void signOut();
   };
   return (

@@ -50,6 +50,9 @@ import { setSupabaseToken } from './lib/supabase';
 import { setApiClerkToken } from './lib/api';
 import { clearPersistedClientState, rehydratePersistedClientState } from './lib/clientState';
 import { setPersistedClientUserId } from './lib/clientStateScope';
+import { setSentryUser } from './lib/sentry';
+import { identify, track } from './lib/posthog';
+import { SentryTestButton } from './components/SentryTestButton';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -197,6 +200,10 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, []);
+
+  useEffect(() => {
+    track('$pageview', { screen: currentScreen });
+  }, [currentScreen]);
 
   const handleMeetingSelect = (id: string) => {
     setSelectedMeetingId(id);
@@ -431,6 +438,9 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         workspaceId={personalSetupWsId}
         onComplete={() => setShowPersonalSetup(false)}
       />
+
+      {/* Sentry install verification button. Dev-only or ?sentry-test=1. */}
+      <SentryTestButton />
     </div>
   );
 }
@@ -462,6 +472,18 @@ function AuthenticatedApp() {
       return null;
     }
   }, [session]);
+
+  useEffect(() => {
+    if (!session || !user) {
+      setSentryUser(null);
+      return;
+    }
+
+    const email = user.primaryEmailAddress?.emailAddress;
+    const name = user.fullName ?? undefined;
+    setSentryUser({ id: user.id, email });
+    identify(user.id, { email, name });
+  }, [session, user]);
 
   // Keep Supabase token in sync with Clerk session so RLS auth.uid() works.
   // After setting the token, immediately load user data so RLS resolves correctly.
