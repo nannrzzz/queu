@@ -180,19 +180,6 @@ alter table workspace_groups        enable row level security;
 alter table workspace_member_groups enable row level security;
 alter table notes                   enable row level security;
 
-create policy "open_workspaces"                  on workspaces                  for all using (true) with check (true);
-create policy "open_meetings"                    on meetings                    for all using (true) with check (true);
-create policy "open_categories"                  on categories                  for all using (true) with check (true);
-create policy "open_projects"                    on projects                    for all using (true) with check (true);
-create policy "open_meeting_rules"               on meeting_rules               for all using (true) with check (true);
-create policy "open_tasks"                       on tasks                       for all using (true) with check (true);
-create policy "open_meeting_activity"            on meeting_activity            for all using (true) with check (true);
-create policy "open_meeting_activity_reactions"  on meeting_activity_reactions  for all using (true) with check (true);
-create policy "open_workspace_members"           on workspace_members           for all using (true) with check (true);
-create policy "open_workspace_groups"            on workspace_groups            for all using (true) with check (true);
-create policy "open_workspace_member_groups"     on workspace_member_groups     for all using (true) with check (true);
-create policy "open_notes"                       on notes                       for all using (true) with check (true);
-
 -- ─── Storage ──────────────────────────────────────────────────────────────────
 -- Manually create a bucket named "meeting-files" in:
 --   Supabase Dashboard → Storage → New bucket → name: meeting-files → Public: off
