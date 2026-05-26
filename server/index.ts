@@ -20,6 +20,7 @@ import { tasksRouter } from './routes/tasks.ts';
 import { tokensRouter } from './routes/tokens.ts';
 import { oauthRouter } from './routes/oauth.ts';
 import { mcpHandler } from './lib/mcp.ts';
+import { createRateLimit } from './lib/rateLimit.ts';
 import './lib/mcpTools.ts';
 
 // ─── Required-env preflight ─────────────────────────────────────────────────
@@ -73,10 +74,17 @@ app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
-app.use('/api/ai', aiRouter);
-app.use('/api/calendar', calendarRouter);
+const aiLimiter = createRateLimit({ windowMs: 60_000, max: 30, name: 'ai' });
+const brainDumpLimiter = createRateLimit({ windowMs: 60_000, max: 20, name: 'brainDump' });
+const calendarLimiter = createRateLimit({ windowMs: 60_000, max: 60, name: 'calendar' });
+const emailLimiter = createRateLimit({ windowMs: 60_000, max: 5, name: 'email' });
+
+app.use('/api/ai', aiLimiter, aiRouter);
+app.use('/api/calendar', calendarLimiter, calendarRouter);
 app.use('/api/zoom', zoomRouter);
-app.use('/api/brain-dump', brainDumpRouter);
+app.use('/api/brain-dump', brainDumpLimiter, brainDumpRouter);
+app.use('/api/meetings/send-debrief', emailLimiter);
+app.use('/api/meetings/send-digest', emailLimiter);
 app.use('/api/meetings', meetingsRouter);
 app.use('/api/workspace', workspaceRouter);
 app.use('/api/admin', adminRouter);
