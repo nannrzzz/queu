@@ -79,7 +79,7 @@ function SortableWorkspaceTab({
       onClick={onSelect}
       {...attributes}
       {...listeners}
-      className={`group flex h-10 min-w-[120px] items-center gap-2 rounded-t-lg border border-b-0 px-3 text-sm transition-colors ${
+      className={`group relative flex h-10 min-w-[120px] items-center gap-2 rounded-t-lg border border-b-0 px-3 text-sm transition-colors ${
         active ? 'max-w-[360px]' : 'max-w-[220px]'
       } ${
         active
@@ -92,7 +92,12 @@ function SortableWorkspaceTab({
         style={color.style}
       />
       <span className={`font-medium ${active ? '' : 'truncate'}`}>{workspace.name}</span>
-      {active && <span className="mt-auto h-0.5 w-full bg-primary" />}
+      {active && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary"
+        />
+      )}
     </button>
   );
 }

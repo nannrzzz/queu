@@ -115,6 +115,11 @@ export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsPr
         <button
           type="button"
           onClick={() => {
+            // Pass 74b — click the active row again to clear the filter.
+            if (selectedProjectId === 'unassigned') {
+              clearProjectFilter();
+              return;
+            }
             setSelectedProjectId('unassigned');
             if (currentScreen === 'projects') onNavigate('home');
           }}
@@ -136,6 +141,11 @@ export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsPr
               key={project.id}
               type="button"
               onClick={() => {
+                // Pass 74b — click the active row again to clear the filter.
+                if (isActive) {
+                  clearProjectFilter();
+                  return;
+                }
                 setSelectedProjectId(project.id);
                 if (currentScreen === 'projects') onNavigate('home');
               }}
