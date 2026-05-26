@@ -30,7 +30,15 @@ export function initSentry(): void {
     ],
     // Tracing
     tracesSampleRate: 0.1,
-    tracePropagationTargets: ['localhost', /^https:\/\/queu\.app/, /^https:\/\/.+\.queu\.app/],
+    // Only attach Sentry trace headers (sentry-trace, baggage) to our OWN
+    // backend. Including third-party origins like clerk.queu.app or
+    // *.supabase.co will break their CORS preflight (they don't allow
+    // sentry-trace in Access-Control-Allow-Headers).
+    //
+    // Same-origin /api/* fetches from queu.app are matched by the relative
+    // path regex; cross-origin (e.g. dev → Railway directly) is matched by
+    // the Railway origin.
+    tracePropagationTargets: [/^\/api\//, /^https:\/\/queu-production\.up\.railway\.app\/api\//],
     // Session Replay — 5% idle baseline, 100% on error. Tight enough for the
     // Sentry free tier; tune up later if we need more.
     replaysSessionSampleRate: 0.05,
