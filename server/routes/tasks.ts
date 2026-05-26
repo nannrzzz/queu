@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { logActivity } from './workspace.ts';
-import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
+import { assertWorkspaceMember, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
 import type { Database } from '../../src/lib/database';
 
 export const tasksRouter = Router();
@@ -11,6 +11,47 @@ function getSupabase() {
     process.env.SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_KEY!
   );
+}
+
+// Pass 73 — Quinn Q-20260526-003 (carry-over Pattern C). Notification
+// actor_name / actor_avatar were trusted from request body, allowing in-app
+// phishing (any member could craft a notification appearing to come from
+// anyone, including the workspace owner). This helper resolves actor identity
+// server-side from the verified Clerk userId + workspace, falling back to
+// Clerk when there's no workspace_member row yet (e.g. owner without an
+// explicit row).
+async function resolveActorIdentity(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  workspaceId: string
+): Promise<{ name: string; avatar: string | null }> {
+  const { data: member } = await supabase
+    .from('workspace_members')
+    .select('name, avatar')
+    .eq('workspace_id', workspaceId)
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .maybeSingle();
+
+  const memberRow = member as { name?: string | null; avatar?: string | null } | null;
+  if (memberRow?.name && memberRow.name.trim()) {
+    return { name: memberRow.name.trim(), avatar: memberRow.avatar ?? null };
+  }
+
+  const clerkUser = await getClerkUser(userId);
+  if (clerkUser) {
+    const first = clerkUser.firstName?.trim() ?? '';
+    const last = clerkUser.lastName?.trim() ?? '';
+    const full = `${first} ${last}`.trim();
+    const fallback =
+      full ||
+      clerkUser.username ||
+      clerkUser.emailAddresses?.[0]?.emailAddress ||
+      'Unknown user';
+    return { name: fallback, avatar: clerkUser.imageUrl ?? null };
+  }
+
+  return { name: 'Unknown user', avatar: null };
 }
 
 // =============================================================================
@@ -45,14 +86,14 @@ function getSupabase() {
 // =============================================================================
 
 tasksRouter.post('/assign', async (req, res) => {
-  const { taskId, mode, assignees, workspaceId, creatorUserId, creatorName, creatorAvatar } = req.body as {
+  // Pass 73 — Quinn Q-20260526-003. Stop trusting creatorName / creatorAvatar
+  // from the body. We still accept them so old clients don't break their
+  // request shape, but we ignore them and resolve identity from auth.userId.
+  const { taskId, mode, assignees, workspaceId } = req.body as {
     taskId: string;
     mode: 'shared' | 'delegated';
     assignees: Array<{ userId: string; memberId?: string; name: string; avatar?: string }>;
     workspaceId: string;
-    creatorUserId: string;
-    creatorName: string;
-    creatorAvatar?: string;
   };
 
   if (!taskId || !mode || !assignees?.length || !workspaceId) {
@@ -66,6 +107,10 @@ tasksRouter.post('/assign', async (req, res) => {
   if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
+
+  const actor = await resolveActorIdentity(supabase, auth.userId, workspaceId);
+  const creatorName = actor.name;
+  const creatorAvatar = actor.avatar;
 
   // Fetch the base task
   const { data: baseTask, error: taskFetchErr } = await supabase
@@ -226,10 +271,12 @@ tasksRouter.post('/assign', async (req, res) => {
 // =============================================================================
 
 tasksRouter.post('/decline', async (req, res) => {
-  const { taskId, userId, userName, note } = req.body as {
+  // Pass 73 — Quinn Q-20260526-003. userName is no longer read from the body.
+  // Actor identity is resolved server-side from auth.userId. userId stays for
+  // back-compat sanity check (must match auth.userId if provided).
+  const { taskId, userId, note } = req.body as {
     taskId: string;
-    userId: string;
-    userName: string;
+    userId?: string;
     note?: string;
   };
 
@@ -250,13 +297,18 @@ tasksRouter.post('/decline', async (req, res) => {
 
   if (!task) return res.status(404).json({ error: 'Task not found' });
 
-  if (!(await assertWorkspaceMember(supabase, auth.userId, (task as { workspace_id: string }).workspace_id))) {
+  const workspaceId = (task as { workspace_id: string }).workspace_id;
+  if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
   if (userId && userId !== auth.userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
+
+  const actor = await resolveActorIdentity(supabase, auth.userId, workspaceId);
+  const userName = actor.name;
+  const userAvatar = actor.avatar;
 
   try {
     if (task.assignment_mode === 'shared') {
@@ -275,7 +327,7 @@ tasksRouter.post('/decline', async (req, res) => {
     await supabase.from('notifications').insert({
       user_id: (task as { user_id?: string }).user_id,
       actor_name: userName,
-      actor_avatar: null,
+      actor_avatar: userAvatar,
       type: 'task_declined',
       meeting_id: taskId,
       meeting_title: task.title,

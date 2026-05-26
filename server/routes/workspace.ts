@@ -481,7 +481,22 @@ const DEFAULT_COLUMNS = [
 
 workspaceRouter.get('/:workspaceId/columns', async (req: Request, res: Response) => {
   const { workspaceId } = req.params;
+
+  // Pass 73 — Quinn Q-20260526-002. Was unauthenticated, leaked kanban layout
+  // for any guessed workspace_id and silently seeded default rows via the
+  // service-role client. Now requires a valid Clerk JWT + active membership.
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
   const supabase = getSupabase();
+
+  if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
 
   let { data: columns, error } = await supabase
     .from('kanban_columns')

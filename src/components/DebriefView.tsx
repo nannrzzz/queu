@@ -525,6 +525,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                   setIsSendingEmail(true);
                   try {
                     const { sent } = await emailApi.sendDebrief({
+                      meetingId: meeting.id,
                       meetingTitle: meeting.title,
                       meetingDate: meeting.date,
                       broadSummary: debrief.broadSummary,
