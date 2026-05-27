@@ -11,6 +11,7 @@ import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 import { toast } from 'sonner';
 import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { MembersTab } from './MembersTab';
 import { GroupsTab } from './GroupsTab';
 import { InviteDialog } from './InviteDialog';
@@ -44,6 +45,7 @@ export function FriendsManager() {
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
   const isOwner = useIsWorkspaceOwner(activeWorkspace?.id);
+  const getFreshToken = useGetFreshClerkToken();
   const { meetings } = useMeetingStore();
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [expandedMeetingHistoryId, setExpandedMeetingHistoryId] = useState<string | null>(null);
@@ -124,20 +126,45 @@ export function FriendsManager() {
     }));
 
     const ownerInList = workspace ? dbMembers.some((m) => m.user_id === workspace.owner_id) : false;
-    const syntheticOwner: Member | null = workspace && workspace.owner_id && !ownerInList
-      ? {
+    let syntheticOwner: Member | null = null;
+
+    if (workspace && workspace.owner_id && !ownerInList) {
+      // Resolve the owner's real name/email via /api/users/profile so the
+      // Friends list never shows the raw Clerk user_id.
+      let ownerName = '(workspace owner)';
+      let ownerEmail = '';
+      let ownerAvatar: string | null = null;
+
+      try {
+        const token = await getFreshToken();
+        if (token) {
+          const res = await fetch(`/api/users/profile?userId=${encodeURIComponent(workspace.owner_id)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.ok) {
+            const profile = await res.json() as { id: string; name: string | null; email: string | null; avatar: string | null };
+            ownerName = profile.name || profile.email || ownerName;
+            ownerEmail = profile.email ?? '';
+            ownerAvatar = profile.avatar;
+          }
+        }
+      } catch (err) {
+        console.warn('[FriendsManager] could not fetch owner profile:', err);
+      }
+
+      syntheticOwner = {
         id: `__owner__${workspace.owner_id}`,
         user_id: workspace.owner_id,
-        name: '(workspace owner)',
-        email: workspace.owner_id,
-        avatar: null,
+        name: ownerName,
+        email: ownerEmail,
+        avatar: ownerAvatar,
         status: 'active',
         role: 'owner',
         joined_at: workspace.created_at ?? new Date(0).toISOString(),
         private_notes: null,
         groups: [],
-      }
-      : null;
+      };
+    }
 
     const finalMembers = syntheticOwner ? [syntheticOwner, ...membersWithGroups] : membersWithGroups;
     setMembers(finalMembers);
