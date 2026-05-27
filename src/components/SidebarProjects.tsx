@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FolderOpen, Plus } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -14,15 +15,12 @@ interface SidebarProject {
   status: string;
 }
 
-interface SidebarProjectsProps {
-  currentScreen: string;
-  onNavigate: (screen: string) => void;
-}
-
-export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsProps) {
+export function SidebarProjects() {
   const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
   const { tasks } = useTaskStore();
   const { selectedProjectId, setSelectedProjectId, clearProjectFilter } = useUIStore();
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [projects, setProjects] = useState<SidebarProject[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -100,10 +98,10 @@ export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsPr
           type="button"
           onClick={() => {
             clearProjectFilter();
-            onNavigate('projects');
+            navigate('/projects');
           }}
           className={`flex h-9 w-full items-center gap-2 rounded-md px-3 text-sm transition-colors ${
-            currentScreen === 'projects'
+            location.pathname === '/projects'
               ? 'bg-primary/15 font-semibold text-primary'
               : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
           }`}
@@ -121,7 +119,7 @@ export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsPr
               return;
             }
             setSelectedProjectId('unassigned');
-            if (currentScreen === 'projects') onNavigate('home');
+            if (location.pathname === '/projects') navigate('/');
           }}
           className={`flex h-9 w-full items-center gap-2 rounded-md px-3 text-sm transition-colors ${
             selectedProjectId === 'unassigned'
@@ -147,7 +145,7 @@ export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsPr
                   return;
                 }
                 setSelectedProjectId(project.id);
-                if (currentScreen === 'projects') onNavigate('home');
+                if (location.pathname === '/projects') navigate('/');
               }}
               className={`flex h-9 w-full items-center gap-2 rounded-md px-3 text-sm transition-colors ${
                 isActive
@@ -172,7 +170,7 @@ export function SidebarProjects({ currentScreen, onNavigate }: SidebarProjectsPr
         onCreated={() => {
           void loadProjects();
           clearProjectFilter();
-          onNavigate('projects');
+          navigate('/projects');
         }}
       />
     </div>

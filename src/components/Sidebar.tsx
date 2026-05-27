@@ -1,6 +1,7 @@
 import { Home, Users, Settings, Bot, CheckSquare, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2, CalendarDays, HelpCircle } from 'lucide-react';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useClerk } from '@clerk/clerk-react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from './ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { useUserStore } from '@/store/useUserStore';
@@ -13,8 +14,6 @@ import { SidebarProjects } from './SidebarProjects';
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
 interface SidebarProps {
-  currentScreen: string;
-  onNavigate: (screen: string) => void;
   brainDumpPendingCount?: number;
   isAdmin?: boolean;
   onFeedback?: () => void;
@@ -22,14 +21,14 @@ interface SidebarProps {
 }
 
 const navigationItems = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'tasks', label: 'All Tasks', icon: CheckSquare },
-  { id: 'notes', label: 'Notes', icon: StickyNote },
-  { id: 'friends', label: 'Friends', icon: Users },
-  { id: 'ai-chat', label: 'AI Assistant', icon: Bot },
-  { id: 'weekly-digest', label: 'Weekly Digest', icon: BarChart2 },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { path: '/', label: 'Home', icon: Home },
+  { path: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { path: '/tasks', label: 'All Tasks', icon: CheckSquare },
+  { path: '/notes', label: 'Notes', icon: StickyNote },
+  { path: '/friends', label: 'Friends', icon: Users },
+  { path: '/ai-chat', label: 'AI Assistant', icon: Bot },
+  { path: '/weekly-digest', label: 'Weekly Digest', icon: BarChart2 },
+  { path: '/settings', label: 'Settings', icon: Settings },
 ];
 
 function SignOutButton() {
@@ -51,10 +50,12 @@ function SignOutButton() {
   );
 }
 
-export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, isAdmin = false, onFeedback, onHelp }: SidebarProps) {
+export function Sidebar({ brainDumpPendingCount = 0, isAdmin = false, onFeedback, onHelp }: SidebarProps) {
   const { user } = useUserStore();
   const { tasks } = useTaskStore();
   const { currentWorkspace } = useWorkspaceStore();
+  const location = useLocation();
+  const navigate = useNavigate();
   const activeWorkspace = currentWorkspace();
 
   const { meetings } = useMeetingStore();
@@ -99,40 +100,39 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
         <div className="space-y-1">
           {navigationItems.map((item) => {
             const Icon = item.icon;
-            const isActive = currentScreen === item.id;
+            const isActive = item.path === '/' ? location.pathname === '/' : location.pathname === item.path;
             return (
-              <Button
-                key={item.id}
-                variant={isActive ? 'default' : 'ghost'}
+              <NavLink
+                key={item.path}
+                to={item.path}
                 title={item.label}
-                className={`w-full justify-start gap-3 h-11 ${
+                className={`flex h-11 w-full items-center gap-3 rounded-md px-3 transition-colors ${
                   isActive
                     ? 'bg-primary/15 text-primary font-semibold hover:bg-primary/20'
                     : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                 }`}
-                onClick={() => onNavigate(item.id)}
               >
                 <Icon className="w-5 h-5" />
                 <span className="flex-1 text-left">{item.label}</span>
-                {item.id === 'tasks' && urgentCount > 0 && (
+                {item.path === '/tasks' && urgentCount > 0 && (
                   <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${
                     isActive ? 'bg-primary/20 text-primary' : 'bg-destructive/15 text-destructive'
                   }`}>
                     {urgentCount}
                   </span>
                 )}
-                {item.id === 'calendar' && todayMeetingCount > 0 && (
+                {item.path === '/calendar' && todayMeetingCount > 0 && (
                   <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${
                     isActive ? 'bg-primary/20 text-primary' : 'bg-blue-500/15 text-blue-500'
                   }`}>
                     {todayMeetingCount}
                   </span>
                 )}
-              </Button>
+              </NavLink>
             );
           })}
         </div>
-        <SidebarProjects currentScreen={currentScreen} onNavigate={onNavigate} />
+        <SidebarProjects />
       </nav>
 
       {/* Footer */}
@@ -140,7 +140,7 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
         {PUBLISHABLE_KEY && <SignOutButton />}
         {brainDumpPendingCount > 0 && (
           <button
-            onClick={() => onNavigate('brain-dump')}
+            onClick={() => navigate('/brain-dump')}
             className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-yellow-500/10 hover:bg-yellow-500/15 transition-colors"
           >
             <div className="flex items-center gap-2">
@@ -174,9 +174,9 @@ export function Sidebar({ currentScreen, onNavigate, brainDumpPendingCount = 0, 
         {/* Admin link — only visible to admins */}
         {isAdmin && (
           <button
-            onClick={() => onNavigate('admin')}
+            onClick={() => navigate('/admin')}
             className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg transition-colors ${
-              currentScreen === 'admin'
+              location.pathname === '/admin'
                 ? 'bg-primary/15 text-primary'
                 : 'hover:bg-accent text-muted-foreground hover:text-foreground'
             }`}

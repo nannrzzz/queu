@@ -1,30 +1,31 @@
 import { useState } from 'react';
-import { Home, CheckSquare, FolderOpen, Bot, CalendarDays, Users, Settings, MessageSquare, ShieldAlert, MoreHorizontal, X, Building, HelpCircle } from 'lucide-react';
+import { Home, CheckSquare, FolderOpen, Bot, CalendarDays, Users, Settings, MessageSquare, ShieldAlert, MoreHorizontal, X, HelpCircle } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { useBrainDumpStore } from '@/store/useBrainDumpStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 interface BottomNavProps {
-  currentScreen: string;
-  onNavigate: (screen: string) => void;
   isAdmin?: boolean;
   onFeedback?: () => void;
   onHelp?: () => void;
 }
 
 const PRIMARY_NAV = [
-  { id: 'home',     label: 'Home',     icon: Home },
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'tasks',    label: 'Tasks',    icon: CheckSquare },
-  { id: 'projects', label: 'Projects', icon: FolderOpen },
+  { path: '/',          label: 'Home',     icon: Home },
+  { path: '/calendar',  label: 'Calendar', icon: CalendarDays },
+  { path: '/tasks',     label: 'Tasks',    icon: CheckSquare },
+  { path: '/projects',  label: 'Projects', icon: FolderOpen },
 ];
 
-export function BottomNav({ currentScreen, onNavigate, isAdmin = false, onFeedback, onHelp }: BottomNavProps) {
+export function BottomNav({ isAdmin = false, onFeedback, onHelp }: BottomNavProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const { pendingCount } = useBrainDumpStore();
   const { tasks } = useTaskStore();
   const { currentWorkspace } = useWorkspaceStore();
+  const location = useLocation();
+  const navigate = useNavigate();
   const activeWs = currentWorkspace();
   const todayStr = new Date().toISOString().slice(0, 10);
   const overdueCount = tasks.filter((t) => {
@@ -35,8 +36,8 @@ export function BottomNav({ currentScreen, onNavigate, isAdmin = false, onFeedba
     return t.dueDate.slice(0, 10) < todayStr;
   }).length;
 
-  const moreScreens = ['friends', 'ai-chat', 'settings', 'admin'];
-  const isMoreActive = moreScreens.includes(currentScreen);
+  const morePaths = ['/friends', '/ai-chat', '/settings', '/admin'];
+  const isMoreActive = morePaths.includes(location.pathname);
 
   return (
     <>
@@ -59,15 +60,15 @@ export function BottomNav({ currentScreen, onNavigate, isAdmin = false, onFeedba
             </div>
             <div className="grid grid-cols-4 gap-3">
               {[
-                { id: 'friends',  label: 'Friends',  icon: Users },
-                { id: 'ai-chat',  label: 'AI',       icon: Bot },
-                { id: 'settings', label: 'Settings', icon: Settings },
-              ].map(({ id, label, icon: Icon }) => (
+                { path: '/friends',  label: 'Friends',  icon: Users },
+                { path: '/ai-chat',  label: 'AI',       icon: Bot },
+                { path: '/settings', label: 'Settings', icon: Settings },
+              ].map(({ path, label, icon: Icon }) => (
                 <button
-                  key={id}
-                  onClick={() => { onNavigate(id); setMoreOpen(false); }}
+                  key={path}
+                  onClick={() => { navigate(path); setMoreOpen(false); }}
                   className={`flex flex-col items-center gap-1.5 p-3 rounded-xl transition-colors ${
-                    currentScreen === id
+                    location.pathname === path
                       ? 'bg-primary/10 text-primary'
                       : 'bg-muted text-muted-foreground hover:text-foreground'
                   }`}
@@ -95,9 +96,9 @@ export function BottomNav({ currentScreen, onNavigate, isAdmin = false, onFeedba
               {/* Admin — only shown to admins */}
               {isAdmin && (
                 <button
-                  onClick={() => { onNavigate('admin'); setMoreOpen(false); }}
+                  onClick={() => { navigate('/admin'); setMoreOpen(false); }}
                   className={`flex flex-col items-center gap-1.5 p-3 rounded-xl transition-colors ${
-                    currentScreen === 'admin'
+                    location.pathname === '/admin'
                       ? 'bg-primary/10 text-primary'
                       : 'bg-muted text-muted-foreground hover:text-foreground'
                   }`}
@@ -113,22 +114,22 @@ export function BottomNav({ currentScreen, onNavigate, isAdmin = false, onFeedba
 
       <nav className="fixed bottom-0 left-0 right-0 z-50 bg-sidebar border-t border-sidebar-border pb-safe md:hidden">
         <div className="flex items-stretch h-16">
-          {PRIMARY_NAV.map(({ id, label, icon: Icon }) => {
-            const isActive = currentScreen === id;
+          {PRIMARY_NAV.map(({ path, label, icon: Icon }) => {
+            const isActive = path === '/' ? location.pathname === '/' : location.pathname === path;
             return (
               <button
-                key={id}
-                onClick={() => { onNavigate(id); setMoreOpen(false); }}
+                key={path}
+                onClick={() => { navigate(path); setMoreOpen(false); }}
                 className={`flex-1 flex flex-col items-center justify-center gap-0.5 relative transition-colors active:opacity-70 ${
                   isActive ? 'text-primary' : 'text-muted-foreground'
                 }`}
               >
                 <div className="relative">
                   <Icon className="w-5 h-5" strokeWidth={isActive ? 2.5 : 1.75} />
-                  {id === 'home' && overdueCount > 0 && (
+                  {path === '/' && overdueCount > 0 && (
                     <span className="absolute -top-1 -right-1.5 w-2 h-2 bg-red-500 rounded-full border border-sidebar" />
                   )}
-                  {id === 'tasks' && pendingCount > 0 && (
+                  {path === '/tasks' && pendingCount > 0 && (
                     <span className="absolute -top-1 -right-1.5 w-4 h-4 bg-primary text-primary-foreground text-[9px] font-bold rounded-full flex items-center justify-center">
                       {pendingCount > 9 ? '9+' : pendingCount}
                     </span>
