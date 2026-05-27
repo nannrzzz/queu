@@ -26,9 +26,12 @@ end$$;
 -- For every workspace whose owner doesn't already have a workspace_members
 -- row, insert one. We don't have the owner's name/email here so we use the
 -- user_id as a placeholder — the client will refresh it on next session.
+--
+-- TYPE NOTE: workspace_members.workspace_id is TEXT (legacy), workspaces.id
+-- is UUID. Explicit cast needed.
 insert into workspace_members (workspace_id, user_id, name, email, role, status, joined_at)
 select
-  w.id,
+  w.id::text,
   w.owner_id,
   w.owner_id, -- placeholder name; client refreshes from Clerk on next load
   '',
@@ -39,7 +42,7 @@ from workspaces w
 where w.owner_id is not null
   and not exists (
     select 1 from workspace_members wm
-    where wm.workspace_id = w.id
+    where wm.workspace_id = w.id::text
       and wm.user_id = w.owner_id
   );
 
@@ -48,8 +51,9 @@ create or replace function ensure_owner_membership()
 returns trigger as $$
 begin
   if new.owner_id is not null then
+    -- workspace_members.workspace_id is TEXT; cast UUID -> TEXT.
     insert into workspace_members (workspace_id, user_id, name, email, role, status, joined_at)
-    values (new.id, new.owner_id, new.owner_id, '', 'owner', 'active', new.created_at)
+    values (new.id::text, new.owner_id, new.owner_id, '', 'owner', 'active', new.created_at)
     on conflict do nothing;
   end if;
   return new;
