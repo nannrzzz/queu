@@ -1,7 +1,15 @@
 import { Router, type Request, type Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
 import { verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
 
 export const usersRouter = Router();
+
+function supabaseAdmin() {
+  return createClient(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
+    process.env.SUPABASE_SERVICE_KEY || ''
+  );
+}
 
 // ─── GET /api/users/profile?userId=<clerk_user_id> ──────────────────────────
 // Lookup public Clerk profile for a user id.
@@ -34,10 +42,33 @@ usersRouter.get('/profile', async (req: Request, res: Response) => {
     user.emailAddresses[0]?.emailAddress ??
     null;
 
+  const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || null;
+  const avatar = user.imageUrl ?? null;
+
+  // Self-healing: any workspace_members rows for this user where
+  // name was backfilled with the raw user_id (Pass G placeholder) get
+  // updated to the real Clerk profile.
+  if (name || email) {
+    try {
+      const sb = supabaseAdmin();
+      await sb
+        .from('workspace_members')
+        .update({
+          name: name || email || userId,
+          email: email ?? '',
+          avatar,
+        })
+        .eq('user_id', userId)
+        .eq('name', userId); // only the placeholder rows
+    } catch (err) {
+      console.warn('[users/profile] self-heal update failed (non-fatal):', err);
+    }
+  }
+
   res.json({
     id: user.id,
-    name: [user.firstName, user.lastName].filter(Boolean).join(' ') || null,
+    name,
     email,
-    avatar: user.imageUrl ?? null,
+    avatar,
   });
 });
