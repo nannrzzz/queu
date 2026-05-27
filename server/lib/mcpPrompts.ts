@@ -8,13 +8,13 @@ interface PromptEntry {
 const PROMPTS: PromptEntry[] = [
   {
     name: 'onboard_me_to_queu',
-    description: 'Have your AI walk you through setting up Queu — it asks about how you work, then scaffolds your workspace with the right categories, projects, templates, and starter tasks.',
+    description: 'Have your AI walk you through setting up Queu account context — it asks how you work, then scaffolds the right workspace with categories, projects, templates, and starter tasks.',
     arguments: [],
     buildMessages: () => [{
       role: 'user',
       content: {
         type: 'text',
-        text: 'I just connected my AI to Queu via MCP. Please help me onboard.\n\nSteps you should follow:\n1. Read the queu://docs/concepts and queu://docs/onboarding-script resources for context.\n2. Call the whoami tool to check my current workspace state.\n3. Follow the onboarding script — ask me about my work or personal life, then scaffold my workspace.\n\nStart now.',
+        text: 'I just connected my AI to Queu via MCP. Please help me onboard.\n\nSteps you should follow:\n1. Read the queu://docs/concepts and queu://docs/onboarding-script resources for context.\n2. Call the whoami tool to load my full workspace/project account context.\n3. Follow the onboarding script — ask me about my work or personal life, then scaffold the right workspace.\n\nStart now.',
       },
     }],
   },

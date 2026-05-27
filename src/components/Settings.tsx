@@ -234,17 +234,18 @@ function HomeLayoutEditor({ workspaceId }: { workspaceId: string }) {
 }
 
 function ApiTab() {
+  const NO_DEFAULT_WORKSPACE = '__none__';
   const { getToken } = useAuth();
   const { user } = useUserStore();
   const { workspaces } = useWorkspaceStore();
   const [tokenList, setTokenList] = useState<Array<{
-    id: string; name: string; workspace_id: string; token_prefix: string;
+    id: string; name: string; workspace_id: string | null; default_workspace_id: string | null; token_prefix: string;
     last_used_at: string | null; created_at: string;
   }>>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newWorkspaceId, setNewWorkspaceId] = useState('');
+  const [newWorkspaceId, setNewWorkspaceId] = useState(NO_DEFAULT_WORKSPACE);
   const [creating, setCreating] = useState(false);
   const [justCreatedRaw, setJustCreatedRaw] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
@@ -263,9 +264,21 @@ function ApiTab() {
     }
     setLoading(true);
     try {
-      const clerkToken = await loadClerkToken();
-      const { tokens: list } = await tokens.list(clerkToken);
-      setTokenList(list ?? []);
+      const { data, error } = await ((supabase.from('personal_access_tokens') as any)
+        .select('id, name, workspace_id, default_workspace_id, token_prefix, last_used_at, created_at, revoked_at')
+        .eq('user_id', user.id)
+        .is('revoked_at', null)
+        .order('created_at', { ascending: false }));
+      if (error) throw new Error(error.message);
+      setTokenList((data ?? []).map((row: any) => ({
+        id: String(row.id),
+        name: String(row.name),
+        workspace_id: row.workspace_id ? String(row.workspace_id) : null,
+        default_workspace_id: row.default_workspace_id ? String(row.default_workspace_id) : null,
+        token_prefix: String(row.token_prefix),
+        last_used_at: row.last_used_at ? String(row.last_used_at) : null,
+        created_at: String(row.created_at),
+      })));
     } catch (err) {
       console.error('[ApiTab] loadTokens', err);
     } finally {
@@ -276,14 +289,25 @@ function ApiTab() {
   useEffect(() => { void loadTokens(); }, [user.id]);
 
   const handleCreate = async () => {
-    if (!newName.trim() || !newWorkspaceId || !user.id) return;
+    if (!newName.trim() || !user.id) return;
     setCreating(true);
     try {
+      const selectedDefaultWorkspaceId = newWorkspaceId === NO_DEFAULT_WORKSPACE ? null : newWorkspaceId;
+      const fallbackWorkspaceId = selectedDefaultWorkspaceId ?? workspaces[0]?.id ?? null;
+      if (!fallbackWorkspaceId) {
+        toast.error('No workspace available for token creation');
+        return;
+      }
       const clerkToken = await loadClerkToken();
-      const result = await tokens.create({ authToken: clerkToken, workspaceId: newWorkspaceId, name: newName.trim() });
+      const result = await tokens.create({ authToken: clerkToken, workspaceId: fallbackWorkspaceId, name: newName.trim() });
+      const { error: updateErr } = await ((supabase.from('personal_access_tokens') as any)
+        .update({ default_workspace_id: selectedDefaultWorkspaceId })
+        .eq('id', result.token.id)
+        .eq('user_id', user.id));
+      if (updateErr) throw new Error(updateErr.message);
       setJustCreatedRaw(result.raw);
       setNewName('');
-      setNewWorkspaceId('');
+      setNewWorkspaceId(NO_DEFAULT_WORKSPACE);
       setShowCreate(false);
       await loadTokens();
     } catch {
@@ -316,7 +340,7 @@ function ApiTab() {
       <section>
         <SectionHeader
           title="Personal Access Tokens"
-          description="Connect AI assistants like Claude Desktop or OpenClaw to your Queu workspace via MCP."
+          description="Connect AI assistants like Claude Desktop or OpenClaw to your whole Queu account via MCP. The AI gets access to all your workspaces and infers the right one from context."
           tooltip="Tokens give AI assistants permission to read and write your tasks, meetings, and notes through the Model Context Protocol."
         />
 
@@ -382,13 +406,13 @@ function ApiTab() {
           <EmptyState
             icon={KeyRound}
             title="No tokens yet"
-            description="Create a token to let AI assistants connect to this workspace via MCP."
+            description="Create a token to let AI assistants connect to your whole Queu account via MCP."
             primaryAction={{ label: 'Create Token', onClick: () => setShowCreate(true), icon: Plus }}
           />
         ) : (
           <div className="space-y-3">
             {tokenList.map((t) => {
-              const ws = workspaces.find((w) => w.id === t.workspace_id);
+              const defaultWs = workspaces.find((w) => w.id === t.default_workspace_id);
               const lastUsed = t.last_used_at
                 ? new Date(t.last_used_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                 : 'Never';
@@ -403,7 +427,13 @@ function ApiTab() {
                       </div>
                       <p className="text-xs text-muted-foreground font-mono">{t.token_prefix}…</p>
                       <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground flex-wrap">
-                        <span className="flex items-center gap-1"><FolderOpen className="w-3 h-3" />{ws?.name ?? 'Unknown workspace'}</span>
+                        <span
+                          className="flex items-center gap-1"
+                          title="Tokens are account-wide. This is the workspace used as a fallback when the AI cannot infer one from context."
+                        >
+                          <FolderOpen className="w-3 h-3" />
+                          {`Default: ${defaultWs?.name ?? 'No default'}`}
+                        </span>
                         <span>Created {created}</span>
                         <span>Last used: {lastUsed}</span>
                       </div>
@@ -443,20 +473,21 @@ function ApiTab() {
               <p className="text-xs text-muted-foreground mt-1">Helps you remember which assistant uses this token.</p>
             </div>
             <div>
-              <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Workspace</label>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Default workspace (optional)</label>
               <Select value={newWorkspaceId} onValueChange={setNewWorkspaceId}>
-                <SelectTrigger><SelectValue placeholder="Pick a workspace" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder="None / no default" /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value={NO_DEFAULT_WORKSPACE}>None / no default</SelectItem>
                   {workspaces.map((w) => (
                     <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground mt-1">The token will only have access to this workspace.</p>
+              <p className="text-xs text-muted-foreground mt-1">Tokens give the AI access to your whole Queu account. The AI figures out workspace from context — this default is only used when it can&apos;t tell.</p>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button onClick={() => void handleCreate()} disabled={!newName.trim() || !newWorkspaceId || creating}>
+              <Button onClick={() => void handleCreate()} disabled={!newName.trim() || creating}>
                 {creating ? 'Creating…' : 'Create Token'}
               </Button>
             </div>

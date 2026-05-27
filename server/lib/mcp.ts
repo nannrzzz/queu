@@ -51,10 +51,11 @@ export interface McpToolDefinition {
 
 export interface McpContext {
   userId: string;
-  workspaceId: string;
+  defaultWorkspaceId: string | null;
   tokenId: string;
   scope?: string;
   tier: 'pro' | 'trial' | 'free';
+  getAccessibleWorkspaces: () => Promise<Array<{ id: string; name: string; role: string }>>;
 }
 
 export type McpToolHandler = (args: unknown, ctx: McpContext) => Promise<unknown>;
@@ -104,13 +105,175 @@ export function generateRawToken(): { raw: string; hash: string; prefix: string 
   return { raw, hash, prefix };
 }
 
-interface TokenRow {
+export interface TokenRow {
   id: string;
   user_id: string;
-  workspace_id: string;
+  workspace_id: string | null;
+  default_workspace_id: string | null;
   revoked_at: string | null;
   scope?: string | null;
   tier: 'pro' | 'trial' | 'free';
+}
+
+export class McpWorkspaceRequiredError extends Error {
+  available: Array<{ id: string; name: string; description: string | null }>;
+
+  constructor(available: Array<{ id: string; name: string; description: string | null }>) {
+    super('workspace_required');
+    this.available = available;
+  }
+}
+
+type ResolveOpts = {
+  fromProjectId?: string;
+  required: boolean;
+  noDefault?: boolean;
+};
+
+type ResolveResult =
+  | { ok: true; workspaceId: string; source: 'arg' | 'project' | 'default' }
+  | {
+      ok: false;
+      reason: 'ambiguous' | 'no_default';
+      availableWorkspaces: Array<{ id: string; name: string; description: string | null }>;
+    };
+
+type ToolResultWithAudit = { _audit_workspace_id?: string } & Record<string, unknown>;
+
+async function getWorkspaceDetailsByIds(ids: string[]): Promise<Array<{ id: string; name: string; description: string | null }>> {
+  if (ids.length === 0) return [];
+  const { data, error } = await supabaseAdmin
+    .from('workspaces')
+    .select('id, name, description')
+    .in('id', ids)
+    .order('name', { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    description: typeof row.description === 'string' ? row.description : null,
+  }));
+}
+
+function extractAuditWorkspaceId(result: unknown): string | null {
+  if (!result || typeof result !== 'object') return null;
+  const auditWorkspaceId = (result as ToolResultWithAudit)._audit_workspace_id;
+  return typeof auditWorkspaceId === 'string' && auditWorkspaceId.trim() ? auditWorkspaceId : null;
+}
+
+function stripAuditWorkspaceId(result: unknown): unknown {
+  if (!result || typeof result !== 'object') return result;
+  if (!('_audit_workspace_id' in (result as Record<string, unknown>))) return result;
+  const clone = { ...(result as Record<string, unknown>) };
+  delete clone._audit_workspace_id;
+  return clone;
+}
+
+async function getAuditWorkspaceFallback(ctx: McpContext): Promise<string | null> {
+  if (ctx.defaultWorkspaceId) return ctx.defaultWorkspaceId;
+  const accessible = await ctx.getAccessibleWorkspaces();
+  return accessible[0]?.id ?? null;
+}
+
+async function insertAuditRow(payload: {
+  tokenId: string;
+  userId: string;
+  workspaceId: string | null;
+  toolName: string;
+  args: Json | null;
+  status: 'success' | 'error' | 'rate_limited';
+  errorMessage?: string;
+  durationMs?: number;
+}) {
+  const fallbackWorkspaceId = payload.workspaceId;
+  if (!fallbackWorkspaceId) {
+    console.error('[mcp-audit] skipped (no workspace id)', {
+      tool: payload.toolName,
+      userId: payload.userId,
+      tokenId: payload.tokenId,
+      status: payload.status,
+    });
+    return;
+  }
+
+  void supabaseAdmin
+    .from('mcp_audit_log')
+    .insert({
+      token_id: payload.tokenId,
+      user_id: payload.userId,
+      workspace_id: fallbackWorkspaceId,
+      tool_name: payload.toolName,
+      args: payload.args,
+      result_status: payload.status,
+      error_message: payload.errorMessage,
+      duration_ms: payload.durationMs,
+    })
+    .then(({ error }) => {
+      if (error) {
+        console.error('[mcp-audit] insert failed', {
+          tool: payload.toolName,
+          userId: payload.userId,
+          tokenId: payload.tokenId,
+          status: payload.status,
+          error: error.message,
+        });
+      } else {
+        console.log('[mcp-audit] insert ok', {
+          tool: payload.toolName,
+          userId: payload.userId,
+          tokenId: payload.tokenId,
+          status: payload.status,
+        });
+      }
+    });
+}
+
+export async function resolveWorkspace(
+  args: { workspace_id?: string; project_id?: string },
+  ctx: McpContext,
+  opts: ResolveOpts
+): Promise<ResolveResult> {
+  const accessible = await ctx.getAccessibleWorkspaces();
+  const accessibleIds = new Set(accessible.map((w) => w.id));
+
+  const argWorkspaceId = typeof args.workspace_id === 'string' ? args.workspace_id.trim() : '';
+  if (argWorkspaceId) {
+    if (!accessibleIds.has(argWorkspaceId)) {
+      throw new Error('workspace_id is not accessible by this user');
+    }
+    return { ok: true, workspaceId: argWorkspaceId, source: 'arg' };
+  }
+
+  const projectId = opts.fromProjectId?.trim() || (typeof args.project_id === 'string' ? args.project_id.trim() : '');
+  if (projectId) {
+    const { data: project, error } = await supabaseAdmin
+      .from('projects')
+      .select('id, workspace_id')
+      .eq('id', projectId)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!project) throw new Error(`project not found: ${projectId}`);
+    if (!accessibleIds.has(String(project.workspace_id))) {
+      throw new Error('project_id is not accessible by this user');
+    }
+    return { ok: true, workspaceId: String(project.workspace_id), source: 'project' };
+  }
+
+  if (!opts.noDefault && ctx.defaultWorkspaceId) {
+    if (!accessibleIds.has(ctx.defaultWorkspaceId)) {
+      throw new Error('default workspace is no longer accessible by this user');
+    }
+    return { ok: true, workspaceId: ctx.defaultWorkspaceId, source: 'default' };
+  }
+
+  const availableWorkspaces = await getWorkspaceDetailsByIds(Array.from(accessibleIds));
+  if (opts.required) {
+    return { ok: false, reason: 'no_default', availableWorkspaces };
+  }
+
+  return { ok: false, reason: 'ambiguous', availableWorkspaces };
 }
 
 function safeCompareHash(storedHash: string, candidateRaw: string): boolean {
@@ -130,7 +293,7 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
     const hash = hashToken(raw);
     const { data, error } = await supabaseAdmin
       .from('personal_access_tokens')
-      .select('id, user_id, workspace_id, revoked_at, token_hash')
+      .select('id, user_id, workspace_id, default_workspace_id, revoked_at, token_hash')
       .eq('token_hash', hash)
       .is('revoked_at', null)
       .maybeSingle();
@@ -140,7 +303,14 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
       .from('personal_access_tokens')
       .update({ last_used_at: new Date().toISOString() })
       .eq('id', data.id);
-    return { ...data, tier: getUserTier(data.user_id) } as TokenRow;
+    return {
+      id: data.id,
+      user_id: data.user_id,
+      workspace_id: data.workspace_id,
+      default_workspace_id: data.default_workspace_id,
+      revoked_at: data.revoked_at,
+      tier: getUserTier(data.user_id),
+    } as TokenRow;
   }
 
   if (atMatch) {
@@ -155,7 +325,15 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
     if (!data) return null;
     if (!safeCompareHash(String(data.token_hash), raw)) return null;
     if (new Date(data.expires_at) < new Date()) return null;
-    return { id: data.id, user_id: data.user_id, workspace_id: data.workspace_id, revoked_at: null, scope: data.scope, tier: getUserTier(data.user_id) } as TokenRow;
+    return {
+      id: data.id,
+      user_id: data.user_id,
+      workspace_id: data.workspace_id,
+      default_workspace_id: data.workspace_id,
+      revoked_at: null,
+      scope: data.scope,
+      tier: getUserTier(data.user_id),
+    } as TokenRow;
   }
 
   return null;
@@ -197,35 +375,15 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       const tool = tools.get(params.name);
       if (!tool) {
         const auditArgs = params.arguments === undefined ? null : (params.arguments as Json);
-        void supabaseAdmin
-          .from('mcp_audit_log')
-          .insert({
-            token_id: ctx.tokenId,
-            user_id: ctx.userId,
-            workspace_id: ctx.workspaceId,
-            tool_name: params.name,
-            args: auditArgs,
-            result_status: 'error',
-            error_message: `unknown tool: ${params.name}`,
-          })
-          .then(({ error }) => {
-            if (error) {
-              console.error('[mcp-audit] insert failed', {
-                tool: params.name,
-                userId: ctx.userId,
-                tokenId: ctx.tokenId,
-                status: 'error',
-                error: error.message,
-              });
-            } else {
-              console.log('[mcp-audit] insert ok', {
-                tool: params.name,
-                userId: ctx.userId,
-                tokenId: ctx.tokenId,
-                status: 'error',
-              });
-            }
-          });
+        await insertAuditRow({
+          tokenId: ctx.tokenId,
+          userId: ctx.userId,
+          workspaceId: await getAuditWorkspaceFallback(ctx),
+          toolName: params.name,
+          args: auditArgs,
+          status: 'error',
+          errorMessage: `unknown tool: ${params.name}`,
+        });
         return { jsonrpc: '2.0', id, error: { code: -32601, message: `unknown tool: ${params.name}` } };
       }
       const scopeSet = new Set((ctx.scope ?? '').split(/\s+/).filter(Boolean));
@@ -273,35 +431,15 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       const limit = checkRateLimit(ctx.tokenId);
       if (!limit.allowed) {
         const auditArgs = params.arguments === undefined ? null : (params.arguments as Json);
-        void supabaseAdmin
-          .from('mcp_audit_log')
-          .insert({
-            token_id: ctx.tokenId,
-            user_id: ctx.userId,
-            workspace_id: ctx.workspaceId,
-            tool_name: params.name,
-            args: auditArgs,
-            result_status: 'rate_limited',
-            error_message: `retry after ${limit.retryAfter}s`,
-          })
-          .then(({ error }) => {
-            if (error) {
-              console.error('[mcp-audit] insert failed', {
-                tool: params.name,
-                userId: ctx.userId,
-                tokenId: ctx.tokenId,
-                status: 'rate_limited',
-                error: error.message,
-              });
-            } else {
-              console.log('[mcp-audit] insert ok', {
-                tool: params.name,
-                userId: ctx.userId,
-                tokenId: ctx.tokenId,
-                status: 'rate_limited',
-              });
-            }
-          });
+        await insertAuditRow({
+          tokenId: ctx.tokenId,
+          userId: ctx.userId,
+          workspaceId: await getAuditWorkspaceFallback(ctx),
+          toolName: params.name,
+          args: auditArgs,
+          status: 'rate_limited',
+          errorMessage: `retry after ${limit.retryAfter}s`,
+        });
         return {
           jsonrpc: '2.0',
           id,
@@ -314,38 +452,20 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
       }
       const startedAt = Date.now();
       try {
-        const result = await tool.handler(params.arguments ?? {}, ctx);
+        const rawResult = await tool.handler(params.arguments ?? {}, ctx);
+        const auditWorkspaceId = extractAuditWorkspaceId(rawResult) ?? (await getAuditWorkspaceFallback(ctx));
         const durationMs = Date.now() - startedAt;
         const auditArgs = params.arguments === undefined ? null : (params.arguments as Json);
-        void supabaseAdmin
-          .from('mcp_audit_log')
-          .insert({
-            token_id: ctx.tokenId,
-            user_id: ctx.userId,
-            workspace_id: ctx.workspaceId,
-            tool_name: params.name,
-            args: auditArgs,
-            result_status: 'success',
-            duration_ms: durationMs,
-          })
-          .then(({ error }) => {
-            if (error) {
-              console.error('[mcp-audit] insert failed', {
-                tool: params.name,
-                userId: ctx.userId,
-                tokenId: ctx.tokenId,
-                status: 'success',
-                error: error.message,
-              });
-            } else {
-              console.log('[mcp-audit] insert ok', {
-                tool: params.name,
-                userId: ctx.userId,
-                tokenId: ctx.tokenId,
-                status: 'success',
-              });
-            }
-          });
+        await insertAuditRow({
+          tokenId: ctx.tokenId,
+          userId: ctx.userId,
+          workspaceId: auditWorkspaceId,
+          toolName: params.name,
+          args: auditArgs,
+          status: 'success',
+          durationMs,
+        });
+        const result = stripAuditWorkspaceId(rawResult);
         return {
           jsonrpc: '2.0',
           id,
@@ -354,38 +474,48 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
           },
         };
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
         const auditArgs = params.arguments === undefined ? null : (params.arguments as Json);
-        void supabaseAdmin
-          .from('mcp_audit_log')
-          .insert({
-            token_id: ctx.tokenId,
-            user_id: ctx.userId,
-            workspace_id: ctx.workspaceId,
-            tool_name: params.name,
+        const durationMs = Date.now() - startedAt;
+        const auditWorkspaceId = await getAuditWorkspaceFallback(ctx);
+
+        if (err instanceof McpWorkspaceRequiredError) {
+          const names = err.available.map((w) => w.name).join(', ');
+          await insertAuditRow({
+            tokenId: ctx.tokenId,
+            userId: ctx.userId,
+            workspaceId: auditWorkspaceId,
+            toolName: params.name,
             args: auditArgs,
-            result_status: 'error',
-            error_message: message,
-            duration_ms: Date.now() - startedAt,
-          })
-          .then(({ error }) => {
-            if (error) {
-              console.error('[mcp-audit] insert failed', {
-                tool: params.name,
-                userId: ctx.userId,
-                tokenId: ctx.tokenId,
-                status: 'error',
-                error: error.message,
-              });
-            } else {
-              console.log('[mcp-audit] insert ok', {
-                tool: params.name,
-                userId: ctx.userId,
-                tokenId: ctx.tokenId,
-                status: 'error',
-              });
-            }
+            status: 'error',
+            errorMessage: 'workspace_required',
+            durationMs,
           });
+          return {
+            jsonrpc: '2.0',
+            id,
+            error: {
+              code: -32000,
+              message: 'workspace_required',
+              data: {
+                error: 'workspace_required',
+                message: `I need to know which workspace this should go in. Available workspaces: ${names}. Which one?`,
+                available_workspaces: err.available,
+              },
+            },
+          };
+        }
+
+        const message = err instanceof Error ? err.message : String(err);
+        await insertAuditRow({
+          tokenId: ctx.tokenId,
+          userId: ctx.userId,
+          workspaceId: auditWorkspaceId,
+          toolName: params.name,
+          args: auditArgs,
+          status: 'error',
+          errorMessage: message,
+          durationMs,
+        });
         return { jsonrpc: '2.0', id, error: { code: -32000, message } };
       }
     }
@@ -443,6 +573,51 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
   }
 }
 
+async function loadAccessibleWorkspaces(userId: string): Promise<Array<{ id: string; name: string; role: string }>> {
+  const [ownedRes, memberRes] = await Promise.all([
+    supabaseAdmin.from('workspaces').select('id, name').eq('owner_id', userId),
+    supabaseAdmin.from('workspace_members').select('workspace_id, role').eq('user_id', userId).eq('status', 'active'),
+  ]);
+
+  if (ownedRes.error) throw new Error(ownedRes.error.message);
+  if (memberRes.error) throw new Error(memberRes.error.message);
+
+  const ownedRows = ownedRes.data ?? [];
+  const memberRows = memberRes.data ?? [];
+  const map = new Map<string, { id: string; name: string; role: string }>();
+  const memberWorkspaceIdsToLoad = new Set<string>();
+  const memberRoleByWorkspace = new Map<string, string>();
+
+  for (const workspace of ownedRows) {
+    map.set(String(workspace.id), { id: String(workspace.id), name: String(workspace.name), role: 'owner' });
+  }
+
+  for (const member of memberRows) {
+    const workspaceId = String(member.workspace_id);
+    if (!workspaceId) continue;
+    memberRoleByWorkspace.set(workspaceId, String(member.role ?? 'member'));
+    if (!map.has(workspaceId)) memberWorkspaceIdsToLoad.add(workspaceId);
+  }
+
+  if (memberWorkspaceIdsToLoad.size > 0) {
+    const { data: memberWorkspaces, error } = await supabaseAdmin
+      .from('workspaces')
+      .select('id, name')
+      .in('id', Array.from(memberWorkspaceIdsToLoad));
+    if (error) throw new Error(error.message);
+    for (const workspace of memberWorkspaces ?? []) {
+      const workspaceId = String(workspace.id);
+      map.set(workspaceId, {
+        id: workspaceId,
+        name: String(workspace.name),
+        role: memberRoleByWorkspace.get(workspaceId) ?? 'member',
+      });
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function mcpHandler(req: Request, res: Response): Promise<void> {
   const tokenRow = await validateToken(req.headers.authorization);
   if (!tokenRow) {
@@ -454,12 +629,18 @@ export async function mcpHandler(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  let cachedAccessibleWorkspaces: Array<{ id: string; name: string; role: string }> | null = null;
   const ctx: McpContext = {
     userId: tokenRow.user_id,
-    workspaceId: tokenRow.workspace_id,
+    defaultWorkspaceId: tokenRow.default_workspace_id ?? tokenRow.workspace_id,
     tokenId: tokenRow.id,
     scope: tokenRow.scope ?? undefined,
     tier: tokenRow.tier,
+    getAccessibleWorkspaces: async () => {
+      if (cachedAccessibleWorkspaces) return cachedAccessibleWorkspaces;
+      cachedAccessibleWorkspaces = await loadAccessibleWorkspaces(tokenRow.user_id);
+      return cachedAccessibleWorkspaces;
+    },
   };
 
   const body = req.body;

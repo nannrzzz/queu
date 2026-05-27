@@ -1,4 +1,5 @@
-import { registerMcpTool } from './mcp.ts';
+import { registerMcpTool, resolveWorkspace, McpWorkspaceRequiredError } from './mcp.ts';
+import type { McpContext } from './mcp.ts';
 import { getHelpArticlesForSearch } from './mcpResources.ts';
 import { supabaseAdmin } from './supabase.ts';
 import { DEFAULT_ORDER } from '../../src/lib/homeWidgets.ts';
@@ -57,6 +58,109 @@ function validateTaskBatchInput(tasks: unknown): asserts tasks is Array<Record<s
   if (tasks.length < 1 || tasks.length > 50) throw new Error('tasks must contain between 1 and 50 items');
 }
 
+function withAuditWorkspace<T extends Record<string, unknown>>(payload: T, workspaceId: string): T & { _audit_workspace_id: string } {
+  return {
+    ...payload,
+    _audit_workspace_id: workspaceId,
+  };
+}
+
+async function getWorkspaceFilter(
+  ctx: McpContext,
+  workspaceId?: string
+): Promise<{
+  workspaceIds: string[];
+  selectedWorkspaceId: string | null;
+  workspaceNameById: Map<string, string>;
+}> {
+  const accessible = await ctx.getAccessibleWorkspaces();
+  if (accessible.length === 0) {
+    throw new Error('No accessible workspaces found');
+  }
+  const workspaceNameById = new Map(accessible.map((workspace) => [workspace.id, workspace.name]));
+  const requestedWorkspaceId = typeof workspaceId === 'string' ? workspaceId.trim() : '';
+
+  if (requestedWorkspaceId) {
+    if (!workspaceNameById.has(requestedWorkspaceId)) {
+      throw new Error('workspace_id is not accessible by this user');
+    }
+    return {
+      workspaceIds: [requestedWorkspaceId],
+      selectedWorkspaceId: requestedWorkspaceId,
+      workspaceNameById,
+    };
+  }
+
+  return {
+    workspaceIds: accessible.map((workspace) => workspace.id),
+    selectedWorkspaceId: null,
+    workspaceNameById,
+  };
+}
+
+function addWorkspaceName<T extends { workspace_id: string | null }>(
+  rows: T[],
+  workspaceNameById: Map<string, string>
+): Array<T & { workspace_name: string | null }> {
+  return rows.map((row) => ({
+    ...row,
+    workspace_name: row.workspace_id ? workspaceNameById.get(row.workspace_id) ?? null : null,
+  }));
+}
+
+async function pickAuditWorkspaceId(
+  ctx: McpContext,
+  preferred?: string | null,
+  rows?: Array<{ workspace_id?: string | null }>
+): Promise<string> {
+  if (preferred) return preferred;
+  const rowWorkspaceId = rows?.find((row) => typeof row.workspace_id === 'string' && row.workspace_id.trim())?.workspace_id;
+  if (rowWorkspaceId) return rowWorkspaceId;
+  if (ctx.defaultWorkspaceId) return ctx.defaultWorkspaceId;
+  const accessible = await ctx.getAccessibleWorkspaces();
+  if (accessible[0]?.id) return accessible[0].id;
+  throw new Error('No accessible workspaces found');
+}
+
+async function requireResolvedWorkspace(
+  args: { workspace_id?: string; project_id?: string },
+  ctx: McpContext,
+  options: { fromProjectId?: string; noDefault?: boolean } = {}
+): Promise<string> {
+  const resolved = await resolveWorkspace(args, ctx, {
+    required: true,
+    fromProjectId: options.fromProjectId,
+    noDefault: options.noDefault,
+  });
+  if (resolved.ok) return resolved.workspaceId;
+  throw new McpWorkspaceRequiredError(resolved.availableWorkspaces);
+}
+
+async function assertWorkspaceAccess(
+  ctx: McpContext,
+  workspaceId: string
+) {
+  const accessible = await ctx.getAccessibleWorkspaces();
+  if (!accessible.some((workspace) => workspace.id === workspaceId)) {
+    throw new Error('workspace_id is not accessible by this user');
+  }
+}
+
+async function getTaskAccessRow(
+  taskId: string,
+  ctx: McpContext
+): Promise<{ id: string; title: string; workspace_id: string; user_id: string }> {
+  const { data, error } = await supabaseAdmin
+    .from('tasks')
+    .select('id, title, workspace_id, user_id')
+    .eq('id', taskId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || data.user_id !== ctx.userId) throw new Error('Task not found');
+  await assertWorkspaceAccess(ctx, data.workspace_id);
+  return data as { id: string; title: string; workspace_id: string; user_id: string };
+}
+
 async function resolveProjectName(projectId: string | null | undefined, workspaceId: string): Promise<string | null> {
   if (!projectId) return null;
 
@@ -68,7 +172,8 @@ async function resolveProjectName(projectId: string | null | undefined, workspac
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  return data?.name ?? null;
+  if (!data) throw new Error(`project_id not found in workspace: ${projectId}`);
+  return data.name ?? null;
 }
 
 const ALLOWED_WIDGET_IDS = new Set(DEFAULT_ORDER);
@@ -76,10 +181,15 @@ const ALLOWED_WIDGET_IDS = new Set(DEFAULT_ORDER);
 registerMcpTool(
   {
     name: 'list_tasks',
-    description: 'List tasks in the current workspace. Returns up to 100 tasks ordered by due date (ascending, nulls last). Supports optional filters for status, priority, and project_id.',
+    description:
+      'List tasks across all workspaces you have access to. Returns up to 100 tasks ordered by due date (ascending, nulls last). Each task includes its workspace name. Use workspace_id to filter to one workspace.',
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: {
+          type: 'string',
+          description: 'Optional. Filter to one workspace. Omit to return results from all workspaces you have access to.',
+        },
         status: {
           type: 'string',
           description: 'Optional filter by status: not-started, in-progress, completed, backlog',
@@ -100,13 +210,14 @@ registerMcpTool(
     },
   },
   async (args, ctx) => {
-    const params = args as { status?: string; project_id?: string; priority?: string; limit?: number };
+    const params = args as { workspace_id?: string; status?: string; project_id?: string; priority?: string; limit?: number };
     const limit = Math.min(Math.max(params.limit ?? 50, 1), 100);
+    const { workspaceIds, selectedWorkspaceId, workspaceNameById } = await getWorkspaceFilter(ctx, params.workspace_id);
     let q = supabaseAdmin
       .from('tasks')
-      .select('id, title, description, due_date, priority, status, project_id, category, created_at')
-      .eq('workspace_id', ctx.workspaceId)
+      .select('id, title, description, due_date, priority, status, project_id, category, created_at, workspace_id')
       .eq('user_id', ctx.userId)
+      .in('workspace_id', workspaceIds)
       .order('due_date', { ascending: true, nullsFirst: false })
       .limit(limit);
 
@@ -116,17 +227,29 @@ registerMcpTool(
 
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    return { tasks: data ?? [], count: data?.length ?? 0 };
+    const tasks = addWorkspaceName((data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>>, workspaceNameById);
+    return withAuditWorkspace(
+      {
+        tasks,
+        count: tasks.length,
+      },
+      await pickAuditWorkspaceId(ctx, selectedWorkspaceId, tasks)
+    );
   }
 );
 
 registerTool(
   {
     name: 'list_meetings',
-    description: 'List meetings in the current workspace. Returns up to 100 meetings ordered by start time.',
+    description:
+      'List meetings across all workspaces you have access to. Returns up to 100 meetings ordered by start time. Each meeting includes its workspace name. Use workspace_id to filter to one workspace.',
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: {
+          type: 'string',
+          description: 'Optional. Filter to one workspace. Omit to return results from all workspaces you have access to.',
+        },
         timeframe: {
           type: 'string',
           description: 'Filter by timeframe: upcoming (default), past, today, this_week, all',
@@ -136,14 +259,16 @@ registerTool(
     },
   },
   async (args, ctx) => {
-    const params = args as { timeframe?: string; limit?: number };
+    const params = args as { workspace_id?: string; timeframe?: string; limit?: number };
     const limit = Math.min(Math.max(params.limit ?? 50, 1), 100);
     const timeframe = params.timeframe ?? 'upcoming';
+    const { workspaceIds, selectedWorkspaceId, workspaceNameById } = await getWorkspaceFilter(ctx, params.workspace_id);
 
     let q = supabaseAdmin
       .from('meetings')
-      .select('id, title, description, raw_start, date_label, time_label, duration_minutes, attendees, is_past, project_id')
+      .select('id, title, description, raw_start, date_label, time_label, duration_minutes, attendees, is_past, project_id, workspace_id')
       .eq('user_id', ctx.userId)
+      .in('workspace_id', workspaceIds)
       .limit(limit);
 
     const now = new Date().toISOString();
@@ -168,47 +293,76 @@ registerTool(
 
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    return { meetings: data ?? [], count: data?.length ?? 0, timeframe };
+    const meetings = addWorkspaceName((data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>>, workspaceNameById);
+    return withAuditWorkspace(
+      {
+        meetings,
+        count: meetings.length,
+        timeframe,
+      },
+      await pickAuditWorkspaceId(ctx, selectedWorkspaceId, meetings)
+    );
   }
 );
 
 registerTool(
   {
     name: 'list_projects',
-    description: 'List projects in the current workspace.',
+    description:
+      'List projects across all workspaces you have access to. Each project includes its workspace name. Use workspace_id to filter to one workspace.',
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: {
+          type: 'string',
+          description: 'Optional. Filter to one workspace. Omit to return results from all workspaces you have access to.',
+        },
         status: { type: 'string', description: 'Filter by status: active, on-hold, completed, archived' },
       },
     },
   },
   async (args, ctx) => {
-    const params = args as { status?: string };
+    const params = args as { workspace_id?: string; status?: string };
+    const { workspaceIds, selectedWorkspaceId, workspaceNameById } = await getWorkspaceFilter(ctx, params.workspace_id);
     let q = supabaseAdmin
       .from('projects')
-      .select('id, name, description, color, status, category_id, created_at')
-      .eq('workspace_id', ctx.workspaceId)
+      .select('id, name, description, color, status, category_id, created_at, workspace_id')
+      .in('workspace_id', workspaceIds)
       .order('name', { ascending: true });
 
     if (params.status) q = q.eq('status', params.status);
 
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    return { projects: data ?? [], count: data?.length ?? 0 };
+    const projects = addWorkspaceName((data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>>, workspaceNameById);
+    return withAuditWorkspace(
+      {
+        projects,
+        count: projects.length,
+      },
+      await pickAuditWorkspaceId(ctx, selectedWorkspaceId, projects)
+    );
   }
 );
 
 registerTool(
   {
     name: 'get_briefing',
-    description: "Get a snapshot of the user's current day: meetings today, tasks due today, overdue tasks, and pending brain dumps. Use this when the user asks \"what's on my plate\" or wants a quick summary.",
+    description:
+      "Get a cross-workspace snapshot of the user's current day: meetings today, tasks due today, overdue tasks, and pending brain dumps. Each item includes workspace name. Use workspace_id to filter to one workspace.",
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        workspace_id: {
+          type: 'string',
+          description: 'Optional. Filter to one workspace. Omit to return results from all workspaces you have access to.',
+        },
+      },
     },
   },
-  async (_args, ctx) => {
+  async (args, ctx) => {
+    const params = args as { workspace_id?: string };
+    const { workspaceIds, selectedWorkspaceId, workspaceNameById } = await getWorkspaceFilter(ctx, params.workspace_id);
     const now = new Date();
     const startOfToday = new Date(now);
     startOfToday.setHours(0, 0, 0, 0);
@@ -219,60 +373,78 @@ registerTool(
     const [meetingsRes, dueTodayRes, overdueRes, brainDumpRes] = await Promise.all([
       supabaseAdmin
         .from('meetings')
-        .select('id, title, raw_start, time_label, attendees')
+        .select('id, title, raw_start, time_label, attendees, workspace_id')
         .eq('user_id', ctx.userId)
+        .in('workspace_id', workspaceIds)
         .gte('raw_start', startOfToday.toISOString())
         .lte('raw_start', endOfToday.toISOString())
         .order('raw_start', { ascending: true }),
       supabaseAdmin
         .from('tasks')
-        .select('id, title, priority, status, due_date')
-        .eq('workspace_id', ctx.workspaceId)
+        .select('id, title, priority, status, due_date, workspace_id')
         .eq('user_id', ctx.userId)
+        .in('workspace_id', workspaceIds)
         .eq('due_date', todayDateStr)
         .neq('status', 'completed'),
       supabaseAdmin
         .from('tasks')
-        .select('id, title, priority, status, due_date')
-        .eq('workspace_id', ctx.workspaceId)
+        .select('id, title, priority, status, due_date, workspace_id')
         .eq('user_id', ctx.userId)
+        .in('workspace_id', workspaceIds)
         .lt('due_date', todayDateStr)
         .neq('status', 'completed'),
       supabaseAdmin
         .from('brain_dump_items')
         .select('id', { count: 'exact', head: true })
-        .eq('workspace_id', ctx.workspaceId)
         .eq('user_id', ctx.userId)
+        .in('workspace_id', workspaceIds)
         .eq('committed', false),
     ]);
 
     if (meetingsRes.error) throw new Error(meetingsRes.error.message);
     if (dueTodayRes.error) throw new Error(dueTodayRes.error.message);
     if (overdueRes.error) throw new Error(overdueRes.error.message);
+    if (brainDumpRes.error) throw new Error(brainDumpRes.error.message);
+    const meetingsToday = addWorkspaceName((meetingsRes.data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>>, workspaceNameById);
+    const tasksDueToday = addWorkspaceName((dueTodayRes.data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>>, workspaceNameById);
+    const tasksOverdue = addWorkspaceName((overdueRes.data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>>, workspaceNameById);
+    const auditWorkspaceId = await pickAuditWorkspaceId(ctx, selectedWorkspaceId, [
+      ...meetingsToday,
+      ...tasksDueToday,
+      ...tasksOverdue,
+    ]);
 
-    return {
-      date: todayDateStr,
-      meetings_today: meetingsRes.data ?? [],
-      tasks_due_today: dueTodayRes.data ?? [],
-      tasks_overdue: overdueRes.data ?? [],
-      unreconciled_brain_dumps: brainDumpRes.count ?? 0,
-      summary: {
-        meeting_count: meetingsRes.data?.length ?? 0,
-        due_today_count: dueTodayRes.data?.length ?? 0,
-        overdue_count: overdueRes.data?.length ?? 0,
-        brain_dump_count: brainDumpRes.count ?? 0,
+    return withAuditWorkspace(
+      {
+        date: todayDateStr,
+        meetings_today: meetingsToday,
+        tasks_due_today: tasksDueToday,
+        tasks_overdue: tasksOverdue,
+        unreconciled_brain_dumps: brainDumpRes.count ?? 0,
+        summary: {
+          meeting_count: meetingsToday.length,
+          due_today_count: tasksDueToday.length,
+          overdue_count: tasksOverdue.length,
+          brain_dump_count: brainDumpRes.count ?? 0,
+        },
       },
-    };
+      auditWorkspaceId
+    );
   }
 );
 
 registerTool(
   {
     name: 'search',
-    description: 'Search across tasks, meetings, notes, and projects in the current workspace by keyword. Returns up to 20 matches per type.',
+    description:
+      'Search across tasks, meetings, notes, and projects in all workspaces you can access by keyword. Returns up to 20 matches per type. Each result includes workspace name. Use workspace_id to filter to one workspace.',
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: {
+          type: 'string',
+          description: 'Optional. Filter to one workspace. Omit to return results from all workspaces you have access to.',
+        },
         query: { type: 'string', description: 'Search keyword' },
         types: {
           type: 'array',
@@ -284,72 +456,79 @@ registerTool(
     },
   },
   async (args, ctx) => {
-    const params = args as { query: string; types?: string[] };
+    const params = args as { workspace_id?: string; query: string; types?: string[] };
     const q = params.query?.trim();
     if (!q) throw new Error('query is required');
+    const { workspaceIds, selectedWorkspaceId, workspaceNameById } = await getWorkspaceFilter(ctx, params.workspace_id);
     const allowedTypes = new Set(params.types?.length ? params.types : ['task', 'meeting', 'note', 'project']);
 
     const ilikePattern = `%${q.replace(/[%_]/g, '\\$&')}%`;
 
-    const queries: Array<PromiseLike<{ type: string; items: unknown[] }>> = [];
+    const queries: Array<PromiseLike<{ type: string; items: Array<{ workspace_id: string | null } & Record<string, unknown>> }>> = [];
 
     if (allowedTypes.has('task')) {
       queries.push(
         supabaseAdmin
           .from('tasks')
-          .select('id, title, description, priority, status, due_date')
-          .eq('workspace_id', ctx.workspaceId)
+          .select('id, title, description, priority, status, due_date, workspace_id')
           .eq('user_id', ctx.userId)
+          .in('workspace_id', workspaceIds)
           .or(`title.ilike.${ilikePattern},description.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'task', items: (r.data ?? []) as unknown[] }))
+          .then((r) => ({ type: 'task', items: (r.data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>> }))
       );
     }
     if (allowedTypes.has('meeting')) {
       queries.push(
         supabaseAdmin
           .from('meetings')
-          .select('id, title, description, raw_start')
-          .eq('workspace_id', ctx.workspaceId)
+          .select('id, title, description, raw_start, workspace_id')
           .eq('user_id', ctx.userId)
+          .in('workspace_id', workspaceIds)
           .or(`title.ilike.${ilikePattern},description.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'meeting', items: (r.data ?? []) as unknown[] }))
+          .then((r) => ({ type: 'meeting', items: (r.data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>> }))
       );
     }
     if (allowedTypes.has('note')) {
       queries.push(
         supabaseAdmin
           .from('notes')
-          .select('id, title, content, type, meeting_id')
-          .eq('workspace_id', ctx.workspaceId)
+          .select('id, title, content, type, meeting_id, workspace_id')
           .eq('user_id', ctx.userId)
+          .in('workspace_id', workspaceIds)
           .or(`title.ilike.${ilikePattern},content.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'note', items: (r.data ?? []) as unknown[] }))
+          .then((r) => ({ type: 'note', items: (r.data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>> }))
       );
     }
     if (allowedTypes.has('project')) {
       queries.push(
         supabaseAdmin
           .from('projects')
-          .select('id, name, description, status, color')
-          .eq('workspace_id', ctx.workspaceId)
+          .select('id, name, description, status, color, workspace_id')
+          .in('workspace_id', workspaceIds)
           .or(`name.ilike.${ilikePattern},description.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'project', items: (r.data ?? []) as unknown[] }))
+          .then((r) => ({ type: 'project', items: (r.data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>> }))
       );
     }
 
     const results = await Promise.all(queries);
     const combined: Record<string, unknown[]> = {};
+    const allRows: Array<{ workspace_id: string | null }> = [];
     let total = 0;
     for (const r of results) {
-      combined[r.type + 's'] = r.items;
-      total += r.items.length;
+      const withWorkspace = addWorkspaceName(r.items, workspaceNameById);
+      combined[r.type + 's'] = withWorkspace;
+      total += withWorkspace.length;
+      allRows.push(...withWorkspace);
     }
 
-    return { query: q, total, ...combined };
+    return withAuditWorkspace(
+      { query: q, total, ...combined },
+      await pickAuditWorkspaceId(ctx, selectedWorkspaceId, allRows)
+    );
   }
 );
 
@@ -428,59 +607,92 @@ registerTool(
 registerTool(
   {
     name: 'whoami',
-    description: 'Get info about the connected user, current workspace, granted scopes, and tier. Use this FIRST in any conversation to understand context before acting. Includes is_new_workspace flag — when true, the workspace is empty and freshly created (within the last 30 minutes), making it a good candidate for AI-driven scaffolding.',
+    description:
+      "Returns the user's identity and full workspace+project context. Call this FIRST in any new conversation before creating anything — it gives you the names and descriptions of every workspace and project the user can access so you can infer the right workspace_id/project_id from user phrasing.",
     inputSchema: { type: 'object', properties: {} },
   },
   async (_args, ctx) => {
-    const { data: ws } = await supabaseAdmin
-      .from('workspaces')
-      .select('id, name, type, color, brain_dump_default_due, event_label, created_at')
-      .eq('id', ctx.workspaceId)
-      .single();
+    const accessible = await ctx.getAccessibleWorkspaces();
+    const workspaceIds = accessible.map((workspace) => workspace.id);
+    const roleByWorkspaceId = new Map(accessible.map((workspace) => [workspace.id, workspace.role]));
 
-    let isNew = false;
-    if (ws?.created_at) {
-      const ageMs = Date.now() - new Date(ws.created_at as string).getTime();
-      if (ageMs < 30 * 60 * 1000) {
-        const [tasksRes, projectsRes, notesRes] = await Promise.all([
-          supabaseAdmin.from('tasks').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId).limit(1),
-          supabaseAdmin.from('projects').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId).limit(1),
-          supabaseAdmin.from('notes').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId).limit(1),
-        ]);
-        isNew = (tasksRes.count ?? 0) === 0 && (projectsRes.count ?? 0) === 0 && (notesRes.count ?? 0) === 0;
-      }
+    const [workspaceRes, projectsRes, memberRes] = await Promise.all([
+      workspaceIds.length > 0
+        ? supabaseAdmin
+            .from('workspaces')
+            .select('id, name, description')
+            .in('id', workspaceIds)
+            .order('name', { ascending: true })
+        : Promise.resolve({ data: [], error: null }),
+      workspaceIds.length > 0
+        ? supabaseAdmin
+            .from('projects')
+            .select('id, name, description, workspace_id')
+            .in('workspace_id', workspaceIds)
+            .order('name', { ascending: true })
+        : Promise.resolve({ data: [], error: null }),
+      supabaseAdmin
+        .from('workspace_members')
+        .select('name, email')
+        .eq('user_id', ctx.userId)
+        .eq('status', 'active')
+        .order('joined_at', { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    if (workspaceRes.error) throw new Error(workspaceRes.error.message);
+    if (projectsRes.error) throw new Error(projectsRes.error.message);
+    if (memberRes.error) throw new Error(memberRes.error.message);
+
+    const projectsByWorkspaceId = new Map<string, Array<{ id: string; name: string; description: string | null }>>();
+    for (const project of projectsRes.data ?? []) {
+      const workspaceId = String(project.workspace_id);
+      const bucket = projectsByWorkspaceId.get(workspaceId) ?? [];
+      bucket.push({
+        id: String(project.id),
+        name: String(project.name),
+        description: typeof project.description === 'string' ? project.description : null,
+      });
+      projectsByWorkspaceId.set(workspaceId, bucket);
     }
 
-    return {
+    const accessibleWorkspaces = (workspaceRes.data ?? []).map((workspace) => ({
+      id: String(workspace.id),
+      name: String(workspace.name),
+      description: typeof workspace.description === 'string' ? workspace.description : null,
+      role: roleByWorkspaceId.get(String(workspace.id)) ?? 'member',
+      projects: projectsByWorkspaceId.get(String(workspace.id)) ?? [],
+    }));
+
+    const defaultWorkspace = ctx.defaultWorkspaceId
+      ? accessibleWorkspaces.find((workspace) => workspace.id === ctx.defaultWorkspaceId) ?? null
+      : null;
+
+    return withAuditWorkspace({
       user_id: ctx.userId,
-      workspace: ws
+      email: String(memberRes.data?.email ?? ''),
+      name: typeof memberRes.data?.name === 'string' ? memberRes.data.name : null,
+      tier: ctx.tier,
+      default_workspace: defaultWorkspace
         ? {
-            id: ws.id,
-            name: ws.name,
-            type: ws.type,
-            color: ws.color,
-            event_label: ws.event_label,
-            brain_dump_default_due: ws.brain_dump_default_due,
+            id: defaultWorkspace.id,
+            name: defaultWorkspace.name,
           }
         : null,
-      scope: ctx.scope ? ctx.scope.split(/\s+/).filter(Boolean) : ['read', 'write', 'admin'],
-      tier: ctx.tier,
-      is_new_workspace: isNew,
-      limits: { rate_per_minute: 60 },
-      hint: isNew
-        ? 'This workspace is fresh and empty — great candidate for AI-driven scaffolding. Suggest asking the user about their workflow before creating tasks, projects, or categories.'
-        : 'This workspace has existing content — confirm with user before adding bulk content.',
-    };
+      accessible_workspaces: accessibleWorkspaces,
+    }, await pickAuditWorkspaceId(ctx, defaultWorkspace?.id ?? null));
   }
 );
 
 registerTool(
   {
     name: 'update_workspace',
-    description: 'Update the current workspace. Validates ownership before applying changes.',
+    description: 'Update one workspace. Requires explicit workspace_id and validates ownership before applying changes.',
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Workspace UUID. Required.' },
         name: { type: 'string', description: '1-80 chars.' },
         color: { type: 'string', description: 'Optional Tailwind bg-* class.' },
         event_label: { type: 'string', description: '1-30 chars, e.g. Event, Match, Session.' },
@@ -489,10 +701,12 @@ registerTool(
           description: 'none | today | tomorrow | this_week | next_week.',
         },
       },
+      required: ['workspace_id'],
     },
   },
   async (args, ctx) => {
-    const a = args as { name?: string; color?: string; event_label?: string; brain_dump_default_due?: string };
+    const a = args as { workspace_id?: string; name?: string; color?: string; event_label?: string; brain_dump_default_due?: string };
+    const workspaceId = await requireResolvedWorkspace(a, ctx, { noDefault: true });
     const updates: Record<string, unknown> = {};
 
     if (a.name !== undefined) {
@@ -524,7 +738,7 @@ registerTool(
     const { data: workspace, error: workspaceErr } = await supabaseAdmin
       .from('workspaces')
       .select('id, owner_id, name, type, color, brain_dump_default_due, event_label, member_count, created_at')
-      .eq('id', ctx.workspaceId)
+      .eq('id', workspaceId)
       .single();
     if (workspaceErr) throw new Error(workspaceErr.message);
     if (!workspace) throw new Error('Workspace not found');
@@ -533,23 +747,25 @@ registerTool(
     const { data: updated, error } = await supabaseAdmin
       .from('workspaces')
       .update(updates)
-      .eq('id', ctx.workspaceId)
+      .eq('id', workspaceId)
       .select('id, owner_id, name, type, color, brain_dump_default_due, event_label, member_count, created_at')
       .single();
 
     if (error) throw new Error(error.message);
     if (!updated) throw new Error('Workspace not found');
-    return updated;
+    return withAuditWorkspace(updated as Record<string, unknown>, workspaceId);
   }
 );
 
 registerTool(
   {
     name: 'create_category',
-    description: 'Create a category in the current workspace. Categories are workspace-scoped and must have unique names within the workspace.',
+    description:
+      "Create a category in the workspace that best fits the request. Workspace inference: if the user names a workspace, pass workspace_id. If omitted and no default can be used, this tool returns workspace_required so you can ask which workspace to use.",
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Optional. Workspace UUID.' },
         name: { type: 'string', description: 'Category name. Required. 1-40 chars.' },
         color: { type: 'string', description: 'Optional Tailwind bg-* class. Defaults to bg-blue-500.' },
       },
@@ -557,7 +773,8 @@ registerTool(
     },
   },
   async (args, ctx) => {
-    const a = args as { name: string; color?: string };
+    const a = args as { workspace_id?: string; name: string; color?: string };
+    const workspaceId = await requireResolvedWorkspace(a, ctx);
     const name = a.name?.trim();
     if (!name) throw new Error('name is required');
     if (name.length > 40) throw new Error('name must be between 1 and 40 characters');
@@ -565,7 +782,7 @@ registerTool(
     const { data: existing, error: existingErr } = await supabaseAdmin
       .from('categories')
       .select('id, name')
-      .eq('workspace_id', ctx.workspaceId);
+      .eq('workspace_id', workspaceId);
     if (existingErr) throw new Error(existingErr.message);
     const duplicate = (existing ?? []).some((row) => String(row.name).trim().toLowerCase() === name.toLowerCase());
     if (duplicate) throw new Error(`Category already exists: ${name}`);
@@ -573,7 +790,7 @@ registerTool(
     const { data, error } = await supabaseAdmin
       .from('categories')
       .insert({
-        workspace_id: ctx.workspaceId,
+        workspace_id: workspaceId,
         name,
         color: normalizeBgColor(a.color),
       })
@@ -581,17 +798,19 @@ registerTool(
       .single();
 
     if (error) throw new Error(error.message);
-    return data;
+    return withAuditWorkspace((data ?? {}) as Record<string, unknown>, workspaceId);
   }
 );
 
 registerTool(
   {
     name: 'create_template',
-    description: 'Create a reusable meeting template for the current user.',
+    description:
+      "Create a reusable meeting template in the workspace context that best fits the request. Workspace inference: pass workspace_id when the user names it. If omitted and no default can be used, this tool returns workspace_required so you can ask.",
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Optional. Workspace UUID.' },
         name: { type: 'string', description: 'Template name. Required. 1-60 chars.' },
         icon: { type: 'string', description: 'Optional emoji icon. Defaults to 📋.' },
         description: { type: 'string', description: 'Optional description, up to 200 chars.' },
@@ -606,7 +825,8 @@ registerTool(
     },
   },
   async (args, ctx) => {
-    const a = args as { name: string; icon?: string; description?: string; default_duration?: number; questions?: string[] };
+    const a = args as { workspace_id?: string; name: string; icon?: string; description?: string; default_duration?: number; questions?: string[] };
+    const workspaceId = await requireResolvedWorkspace(a, ctx);
     const name = a.name?.trim();
     if (!name) throw new Error('name is required');
     if (name.length > 60) throw new Error('name must be between 1 and 60 characters');
@@ -645,17 +865,18 @@ registerTool(
       .single();
 
     if (error) throw new Error(error.message);
-    return data;
+    return withAuditWorkspace((data ?? {}) as Record<string, unknown>, workspaceId);
   }
 );
 
 registerTool(
   {
     name: 'set_home_layout',
-    description: 'Update the workspace home widget order and visibility. Validates ownership before saving.',
+    description: 'Update one workspace home widget order and visibility. Requires explicit workspace_id and validates ownership before saving.',
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Workspace UUID. Required.' },
         layout: {
           type: 'array',
           description: 'Array of { id, enabled } entries in display order.',
@@ -669,11 +890,12 @@ registerTool(
           },
         },
       },
-      required: ['layout'],
+      required: ['workspace_id', 'layout'],
     },
   },
   async (args, ctx) => {
-    const a = args as { layout: Array<{ id?: string; enabled?: boolean }> };
+    const a = args as { workspace_id?: string; layout: Array<{ id?: string; enabled?: boolean }> };
+    const workspaceId = await requireResolvedWorkspace(a, ctx, { noDefault: true });
     if (!Array.isArray(a.layout) || a.layout.length === 0) throw new Error('layout is required');
 
     const seen = new Set<string>();
@@ -689,7 +911,7 @@ registerTool(
     const { data: workspace, error: workspaceErr } = await supabaseAdmin
       .from('workspaces')
       .select('id, owner_id')
-      .eq('id', ctx.workspaceId)
+      .eq('id', workspaceId)
       .single();
     if (workspaceErr) throw new Error(workspaceErr.message);
     if (!workspace) throw new Error('Workspace not found');
@@ -698,20 +920,23 @@ registerTool(
     const { error } = await supabaseAdmin
       .from('workspaces')
       .update({ home_widget_layout: layout })
-      .eq('id', ctx.workspaceId);
+      .eq('id', workspaceId);
     if (error) throw new Error(error.message);
 
-    return { workspace_id: ctx.workspaceId, layout, message: 'Home layout updated' };
+    return withAuditWorkspace({ workspace_id: workspaceId, layout, message: 'Home layout updated' }, workspaceId);
   }
 );
 
 registerTool(
   {
     name: 'bulk_create_tasks',
-    description: 'Create up to 50 tasks in one atomic insert. Use this when scaffolding a workspace or seeding a backlog.',
+    description:
+      "Create up to 50 tasks in one atomic insert in the workspace that best fits the request. Workspace inference: pass project_id or workspace_id when available; otherwise this tool can return workspace_required so you can ask.",
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Optional. Workspace UUID.' },
+        project_id: { type: 'string', description: 'Optional project UUID used for workspace inference.' },
         tasks: {
           type: 'array',
           description: 'Array of task objects with the same fields as create_task.',
@@ -722,7 +947,8 @@ registerTool(
     },
   },
   async (args, ctx) => {
-    const a = args as { tasks: Array<Record<string, unknown>> };
+    const a = args as { workspace_id?: string; project_id?: string; tasks: Array<Record<string, unknown>> };
+    const workspaceId = await requireResolvedWorkspace(a, ctx, { fromProjectId: a.project_id });
     validateTaskBatchInput(a.tasks);
 
     const rows = await Promise.all(a.tasks.map(async (task, index) => {
@@ -734,11 +960,11 @@ registerTool(
       const status: TaskStatus =
         typeof task.status === 'string' && isTaskStatus(task.status) ? task.status : 'not-started';
       const projectId = typeof task.project_id === 'string' && task.project_id.trim() ? task.project_id.trim() : null;
-      const project = await resolveProjectName(projectId, ctx.workspaceId);
+      const project = await resolveProjectName(projectId, workspaceId);
 
       return {
         user_id: ctx.userId,
-        workspace_id: ctx.workspaceId,
+        workspace_id: workspaceId,
         title,
         description: typeof task.description === 'string' ? task.description.trim() || null : null,
         priority,
@@ -755,20 +981,22 @@ registerTool(
     const { data, error } = await supabaseAdmin
       .from('tasks')
       .insert(rows)
-      .select('id, title, description, priority, status, due_date, project_id, category, created_at');
+      .select('id, title, description, priority, status, due_date, project_id, category, created_at, workspace_id');
 
     if (error) throw new Error(error.message);
-    return { count: data?.length ?? 0, tasks: data ?? [] };
+    return withAuditWorkspace({ count: data?.length ?? 0, tasks: data ?? [] }, workspaceId);
   }
 );
 
 registerTool(
   {
     name: 'create_task',
-    description: 'Create a new task in the current workspace. Use this when the user asks to add a task, todo, action item, or reminder.',
+    description:
+      "Create a task in the workspace that best fits the request. Workspace inference: if the user mentions a project, pass project_id and workspace is derived from it. If the user names a workspace, pass workspace_id. If neither is given and no default is available, this returns workspace_required so you can ask.",
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Optional. Workspace UUID.' },
         title: { type: 'string', description: 'Short, action-oriented title (verb-first preferred). Required.' },
         description: { type: 'string', description: 'Optional detail or context.' },
         priority: { type: 'string', description: 'low | medium | high. Defaults to medium.' },
@@ -787,21 +1015,23 @@ registerTool(
       priority?: string;
       status?: string;
       due_date?: string;
+      workspace_id?: string;
       project_id?: string;
       category?: string;
     };
+    const workspaceId = await requireResolvedWorkspace(a, ctx, { fromProjectId: a.project_id });
     if (!a.title?.trim()) throw new Error('title is required');
 
     const priority: TaskPriority = a.priority && isTaskPriority(a.priority) ? a.priority : 'medium';
     const status: TaskStatus = a.status && isTaskStatus(a.status) ? a.status : 'not-started';
     const projectId = a.project_id && a.project_id.trim() ? a.project_id.trim() : null;
-    const project = await resolveProjectName(projectId, ctx.workspaceId);
+    const project = await resolveProjectName(projectId, workspaceId);
 
     const { data, error } = await supabaseAdmin
       .from('tasks')
       .insert({
         user_id: ctx.userId,
-        workspace_id: ctx.workspaceId,
+        workspace_id: workspaceId,
         title: a.title.trim(),
         description: a.description?.trim() || null,
         priority,
@@ -813,11 +1043,11 @@ registerTool(
         assigned_by_name: 'MCP',
         assigned_by_avatar: '',
       })
-      .select('id, title, priority, status, due_date, project_id, category, created_at')
+      .select('id, title, priority, status, due_date, project_id, category, created_at, workspace_id')
       .single();
 
     if (error) throw new Error(error.message);
-    return { task: data, message: `Task created: ${data?.title}` };
+    return withAuditWorkspace({ task: data, message: `Task created: ${data?.title}` }, workspaceId);
   }
 );
 
@@ -852,6 +1082,8 @@ registerTool(
       category?: string | null;
     };
     if (!a.id) throw new Error('id is required');
+    const taskAccess = await getTaskAccessRow(a.id, ctx);
+    const workspaceId = taskAccess.workspace_id;
 
     const updates: Record<string, unknown> = {};
     if (a.title !== undefined) updates.title = a.title.trim();
@@ -862,7 +1094,7 @@ registerTool(
     if (a.project_id !== undefined) {
       const projectId = a.project_id && a.project_id.trim() ? a.project_id.trim() : null;
       updates.project_id = projectId;
-      updates.project = projectId ? await resolveProjectName(projectId, ctx.workspaceId) : null;
+      updates.project = projectId ? await resolveProjectName(projectId, workspaceId) : null;
     }
     if (a.category !== undefined) updates.category = a.category || null;
 
@@ -874,14 +1106,14 @@ registerTool(
       .from('tasks')
       .update(updates)
       .eq('id', a.id)
-      .eq('workspace_id', ctx.workspaceId)
+      .eq('workspace_id', workspaceId)
       .eq('user_id', ctx.userId)
       .select('id, title, priority, status, due_date')
       .single();
 
     if (error) throw new Error(error.message);
     if (!data) throw new Error('Task not found or not owned by this workspace');
-    return { task: data, message: `Task updated: ${data.title}` };
+    return withAuditWorkspace({ task: data, message: `Task updated: ${data.title}` }, workspaceId);
   }
 );
 
@@ -900,27 +1132,31 @@ registerTool(
   async (args, ctx) => {
     const a = args as { id: string };
     if (!a.id) throw new Error('id is required');
+    const taskAccess = await getTaskAccessRow(a.id, ctx);
+    const workspaceId = taskAccess.workspace_id;
     const { data, error } = await supabaseAdmin
       .from('tasks')
       .update({ status: 'completed' })
       .eq('id', a.id)
-      .eq('workspace_id', ctx.workspaceId)
+      .eq('workspace_id', workspaceId)
       .eq('user_id', ctx.userId)
       .select('id, title, status')
       .single();
     if (error) throw new Error(error.message);
     if (!data) throw new Error('Task not found');
-    return { task: data, message: `Completed: ${data.title}` };
+    return withAuditWorkspace({ task: data, message: `Completed: ${data.title}` }, workspaceId);
   }
 );
 
 registerTool(
   {
     name: 'create_meeting',
-    description: 'Create a meeting in the current workspace. Provide start time as ISO datetime.',
+    description:
+      "Create a meeting in the workspace that best fits the request. Workspace inference: if the user mentions a project, pass project_id and workspace is derived from it. If the user names a workspace, pass workspace_id. If neither is given and no default is available, this returns workspace_required so you can ask.",
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Optional. Workspace UUID.' },
         title: { type: 'string', description: 'Meeting title. Required.' },
         start: { type: 'string', description: 'ISO datetime, e.g. "2026-05-07T14:00:00Z". Required.' },
         duration_minutes: { type: 'integer', description: 'Duration in minutes. Default 30.' },
@@ -942,8 +1178,10 @@ registerTool(
       duration_minutes?: number;
       description?: string;
       attendees?: Array<{ name?: string; email?: string }>;
+      workspace_id?: string;
       project_id?: string;
     };
+    const workspaceId = await requireResolvedWorkspace(a, ctx, { fromProjectId: a.project_id });
     if (!a.title?.trim()) throw new Error('title is required');
     if (!a.start) throw new Error('start is required');
 
@@ -953,6 +1191,10 @@ registerTool(
     const dateLabel = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const timeLabel = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     const duration = a.duration_minutes ?? 30;
+    const projectId = a.project_id && a.project_id.trim() ? a.project_id.trim() : null;
+    if (projectId) {
+      await resolveProjectName(projectId, workspaceId);
+    }
 
     const attendees = (a.attendees ?? []).map((att, i) => ({
       id: `mcp-${Date.now()}-${i}`,
@@ -965,6 +1207,7 @@ registerTool(
       .from('meetings')
       .insert({
         user_id: ctx.userId,
+        workspace_id: workspaceId,
         title: a.title.trim(),
         description: a.description?.trim() || null,
         raw_start: start.toISOString(),
@@ -973,23 +1216,25 @@ registerTool(
         duration_minutes: duration,
         attendees,
         is_past: start.getTime() < Date.now(),
-        project_id: a.project_id || null,
+        project_id: projectId,
       })
-      .select('id, title, raw_start, duration_minutes, project_id')
+      .select('id, title, raw_start, duration_minutes, project_id, workspace_id')
       .single();
 
     if (error) throw new Error(error.message);
-    return { meeting: data, message: `Meeting created: ${data?.title}` };
+    return withAuditWorkspace({ meeting: data, message: `Meeting created: ${data?.title}` }, workspaceId);
   }
 );
 
 registerTool(
   {
     name: 'create_project',
-    description: 'Create a project in the current workspace. Projects group meetings and tasks under one initiative.',
+    description:
+      "Create a project in the workspace that best fits the request. Workspace inference: if the user names a workspace, pass workspace_id. If omitted and no default is available, this returns workspace_required so you can ask.",
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Optional. Workspace UUID.' },
         name: { type: 'string', description: 'Project name. Required.' },
         description: { type: 'string', description: 'Optional description.' },
         color: { type: 'string', description: 'Tailwind color class, e.g. "bg-blue-500". Default bg-blue-500.' },
@@ -999,41 +1244,45 @@ registerTool(
     },
   },
   async (args, ctx) => {
-    const a = args as { name: string; description?: string; color?: string; category_id?: string };
+    const a = args as { workspace_id?: string; name: string; description?: string; color?: string; category_id?: string };
+    const workspaceId = await requireResolvedWorkspace(a, ctx);
     if (!a.name?.trim()) throw new Error('name is required');
 
     const { data, error } = await supabaseAdmin
       .from('projects')
       .insert({
-        workspace_id: ctx.workspaceId,
+        workspace_id: workspaceId,
         name: a.name.trim(),
         description: a.description?.trim() || null,
         color: a.color || 'bg-blue-500',
         category_id: a.category_id || null,
         status: 'active',
       })
-      .select('id, name, color, status, created_at')
+      .select('id, name, color, status, created_at, workspace_id')
       .single();
 
     if (error) throw new Error(error.message);
-    return { project: data, message: `Project created: ${data?.name}` };
+    return withAuditWorkspace({ project: data, message: `Project created: ${data?.name}` }, workspaceId);
   }
 );
 
 registerTool(
   {
     name: 'brain_dump',
-    description: 'Submit text to the user\'s brain dump inbox. AI extracts tasks and notes for the user to review and commit. Use this when the user wants to capture multiple thoughts or items at once.',
+    description:
+      "Submit text to the brain dump inbox in the workspace that best fits the request. Workspace inference: pass workspace_id if named. If omitted and no default is available, this returns workspace_required so you can ask.",
     inputSchema: {
       type: 'object',
       properties: {
+        workspace_id: { type: 'string', description: 'Optional. Workspace UUID.' },
         text: { type: 'string', description: 'Free-form text to extract tasks and notes from. Required.' },
       },
       required: ['text'],
     },
   },
   async (args, ctx) => {
-    const a = args as { text: string };
+    const a = args as { workspace_id?: string; text: string };
+    const workspaceId = await requireResolvedWorkspace(a, ctx);
     if (!a.text?.trim()) throw new Error('text is required');
     if (a.text.length > 6000) throw new Error('text too long (max 6000 chars)');
 
@@ -1041,7 +1290,7 @@ registerTool(
       .from('brain_dump_sessions')
       .insert({
         user_id: ctx.userId,
-        workspace_id: ctx.workspaceId,
+        workspace_id: workspaceId,
         transcript: a.text,
         status: 'pending',
       })
@@ -1054,7 +1303,7 @@ registerTool(
     const extractRes = await fetch(`${baseUrl}/api/brain-dump/extract`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcript: a.text, workspaceId: ctx.workspaceId }),
+      body: JSON.stringify({ transcript: a.text, workspaceId }),
     });
 
     if (!extractRes.ok) {
@@ -1074,7 +1323,7 @@ registerTool(
     const itemRows = items.map((it) => ({
       session_id: session?.id,
       user_id: ctx.userId,
-      workspace_id: ctx.workspaceId,
+      workspace_id: workspaceId,
       type: it.type,
       title: it.title,
       description: it.description,
@@ -1088,11 +1337,14 @@ registerTool(
       if (itemsErr) throw new Error(itemsErr.message);
     }
 
-    return {
-      session_id: session?.id,
-      extracted_count: items.length,
-      items,
-      message: `Captured ${items.length} item(s) in brain dump inbox. Review at /brain-dump.`,
-    };
+    return withAuditWorkspace(
+      {
+        session_id: session?.id,
+        extracted_count: items.length,
+        items,
+        message: `Captured ${items.length} item(s) in brain dump inbox. Review at /brain-dump.`,
+      },
+      workspaceId
+    );
   }
 );
