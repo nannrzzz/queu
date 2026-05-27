@@ -13,14 +13,30 @@ export function getApiClerkToken(): string | null {
   return _clerkToken;
 }
 
-function authHeaders(extra?: HeadersInit): Headers {
+export type TokenGetter = () => Promise<string | null>;
+
+let _clerkTokenGetter: TokenGetter | null = null;
+export function setApiClerkTokenGetter(getter: TokenGetter | null) {
+  _clerkTokenGetter = getter;
+}
+
+export async function freshAuthHeaders(extra?: HeadersInit): Promise<Headers> {
   const headers = new Headers(extra);
-  if (_clerkToken) headers.set('Authorization', `Bearer ${_clerkToken}`);
+  let token: string | null = null;
+  if (_clerkTokenGetter) {
+    try {
+      token = await _clerkTokenGetter();
+    } catch {
+      token = null;
+    }
+  }
+  if (!token) token = _clerkToken;
+  if (token) headers.set('Authorization', `Bearer ${token}`);
   return headers;
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const headers = authHeaders({ 'Content-Type': 'application/json' });
+  const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
   const res = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     headers,
@@ -239,14 +255,16 @@ export const ai = {
 
 export const zoom = {
   getStatus: async (userId: string): Promise<{ connected: boolean; displayName?: string; email?: string }> => {
-    const res = await fetch(`/api/zoom/status?userId=${encodeURIComponent(userId)}`);
+    const headers = await freshAuthHeaders();
+    const res = await fetch(`/api/zoom/status?userId=${encodeURIComponent(userId)}`, { headers });
     if (!res.ok) throw new Error(`Zoom status error (${res.status})`);
     return res.json() as Promise<{ connected: boolean; displayName?: string; email?: string }>;
   },
   disconnect: async (userId: string): Promise<{ success: boolean }> => {
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch('/api/zoom/disconnect', {
       method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ userId }),
     });
     return res.json() as Promise<{ success: boolean }>;
@@ -254,7 +272,8 @@ export const zoom = {
   getConnectUrl: (userId: string) =>
     `/api/zoom/connect?state=${encodeURIComponent(userId)}`,
   getTranscript: async (meetingId: string, userId: string): Promise<{ transcript: string }> => {
-    const res = await fetch(`/api/zoom/transcript/${encodeURIComponent(meetingId)}?userId=${encodeURIComponent(userId)}`);
+    const headers = await freshAuthHeaders();
+    const res = await fetch(`/api/zoom/transcript/${encodeURIComponent(meetingId)}?userId=${encodeURIComponent(userId)}`, { headers });
     const data = await res.json() as { transcript?: string; error?: string };
     if (!res.ok) throw new Error(data.error ?? `Failed to fetch transcript (${res.status})`);
     return { transcript: data.transcript! };
@@ -307,7 +326,8 @@ export const brainDump = {
     const ext = extMap[baseType] ?? 'webm';
     const form = new FormData();
     form.append('audio', audioBlob, `audio.${ext}`);
-    const res = await fetch('/api/brain-dump/transcribe', { method: 'POST', body: form });
+    const headers = await freshAuthHeaders();
+    const res = await fetch('/api/brain-dump/transcribe', { method: 'POST', headers, body: form });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: 'Transcription failed' }));
       throw new Error((err as { error?: string }).error ?? 'Transcription failed');
@@ -329,7 +349,7 @@ export const brainDump = {
   }) => post<{ sessionId: string }>('/brain-dump/session', payload),
 
   getPending: async (userId: string): Promise<{ sessions: BrainDumpSession[] }> => {
-    const headers = authHeaders();
+    const headers = await freshAuthHeaders();
     const res = await fetch(`/api/brain-dump/pending?userId=${encodeURIComponent(userId)}`, { headers });
     if (!res.ok) throw new Error('Failed to load pending dumps');
     return res.json() as Promise<{ sessions: BrainDumpSession[] }>;
@@ -337,7 +357,7 @@ export const brainDump = {
 
   updateItem: async (itemId: string, updates: Partial<BrainDumpItem>, userId: string): Promise<unknown> => {
     const { due_date_source: _dueDateSource, ...serverUpdates } = updates;
-    const headers = authHeaders({ 'Content-Type': 'application/json' });
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`/api/brain-dump/item/${itemId}`, {
       method: 'PATCH',
       headers,
@@ -354,7 +374,7 @@ export const brainDump = {
     post<{ ok: boolean }>('/brain-dump/commit', { itemId, userId }),
 
   deleteItem: async (itemId: string, userId: string): Promise<unknown> => {
-    const headers = authHeaders();
+    const headers = await freshAuthHeaders();
     const res = await fetch(`/api/brain-dump/item/${itemId}?userId=${encodeURIComponent(userId)}`, { method: 'DELETE', headers });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: 'Delete failed' }));
@@ -438,7 +458,7 @@ export interface DebriefAIResult {
 }
 
 export async function aiDebrief(meetingTitle: string, meetingDate: string, input: string): Promise<DebriefAIResult> {
-  const headers = authHeaders({ 'Content-Type': 'application/json' });
+  const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
   const res = await fetch('/api/ai/debrief', {
     method: 'POST',
     headers,

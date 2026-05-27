@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { MEETING_TEMPLATES, type MeetingTemplate } from './MeetingTemplates';
@@ -53,6 +54,7 @@ const RECURRENCE_OPTIONS = [
 
 export function CreateMeetingModal({ open, onClose, onCreated, prefill }: CreateMeetingModalProps) {
   const { getToken } = useAuth();
+  const getFreshToken = useGetFreshClerkToken();
   const { user } = useUserStore();
   const { currentWorkspaceId, workspaces } = useWorkspaceStore();
 
@@ -230,9 +232,12 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
       // Pre-populate questions from template
       if (selectedTemplate) {
         try {
+          const token = await getFreshToken();
+          const headers = new Headers({ 'Content-Type': 'application/json' });
+          if (token) headers.set('Authorization', `Bearer ${token}`);
           await fetch('/api/meetings/pre-populate', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({ meetingId, questions: selectedTemplate.questions }),
           });
         } catch (prepErr) {
@@ -243,6 +248,9 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
       // Send invites if there are attendees
       if (attendees.length > 0) {
         try {
+          const token = await getFreshToken();
+          const headers = new Headers({ 'Content-Type': 'application/json' });
+          if (token) headers.set('Authorization', `Bearer ${token}`);
           const dateLabel = new Date(`${date}T${time}:00`).toLocaleDateString('en-US', {
             weekday: 'long', month: 'long', day: 'numeric',
           });
@@ -252,7 +260,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
 
           await fetch('/api/meetings/invite', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({
               meetingId,
               invitees: attendees,

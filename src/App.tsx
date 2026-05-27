@@ -48,7 +48,7 @@ import { useCalendarSync } from './hooks/useCalendarSync';
 import { useTrackPageviews } from './hooks/useTrackPageviews';
 import { toast } from 'sonner';
 import { setSupabaseToken } from './lib/supabase';
-import { setApiClerkToken } from './lib/api';
+import { getApiClerkToken, setApiClerkToken, setApiClerkTokenGetter } from './lib/api';
 import { clearPersistedClientState, rehydratePersistedClientState } from './lib/clientState';
 import { setPersistedClientUserId } from './lib/clientStateScope';
 import { setSentryUser } from './lib/sentry';
@@ -547,7 +547,20 @@ function AuthenticatedApp() {
   // Keep Supabase token in sync with Clerk session so RLS auth.uid() works.
   // After setting the token, immediately load user data so RLS resolves correctly.
   useEffect(() => {
-    if (!session || !user) { setSupabaseToken(null); setApiClerkToken(null); return; }
+    if (!session || !user) {
+      setSupabaseToken(null);
+      setApiClerkToken(null);
+      setApiClerkTokenGetter(null);
+      return;
+    }
+
+    setApiClerkTokenGetter(async () => {
+      try {
+        return (await session.getToken()) ?? getApiClerkToken();
+      } catch {
+        return getApiClerkToken();
+      }
+    });
 
     const init = async () => {
       // Must use the 'supabase' JWT template so the token is signed with the
@@ -621,7 +634,11 @@ function AuthenticatedApp() {
       });
     }, 30_000);
 
-    return () => { clearInterval(interval); clearInterval(rawInterval); };
+    return () => {
+      clearInterval(interval);
+      clearInterval(rawInterval);
+      setApiClerkTokenGetter(null);
+    };
   }, [session, user]);
 
   // Accept meeting invite token from URL
