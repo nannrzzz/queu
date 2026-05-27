@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ClerkProvider } from '@clerk/clerk-react';
 import * as Sentry from '@sentry/react';
 import { ThemeProvider } from 'next-themes';
+import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import App from './App';
 import { AuthGate } from './components/AuthGate';
@@ -53,7 +54,9 @@ if (path === '/privacy' || path === '/terms') {
   renderWithSentry(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
-        <App />
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
         <Toaster position="bottom-right" richColors />
       </ClerkProvider>
     </ThemeProvider>
@@ -62,7 +65,9 @@ if (path === '/privacy' || path === '/terms') {
   // No Clerk key — run unauthenticated (dev/demo mode)
   renderWithSentry(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-      <App />
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
       <Toaster position="bottom-right" richColors />
     </ThemeProvider>
   );

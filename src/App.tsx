@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from 'next-themes';
 import { Sun, Moon } from 'lucide-react';
 import { useAuth, useUser, useSession } from '@clerk/clerk-react';
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
@@ -41,23 +42,19 @@ import { useGlobalShortcuts } from './lib/useGlobalShortcuts';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
-import { useMeetingStore } from './store/useMeetingStore';
 import { useBrainDumpStore } from './store/useBrainDumpStore';
 import { usePreferencesStore } from './store/usePreferencesStore';
 import { useCalendarSync } from './hooks/useCalendarSync';
+import { useTrackPageviews } from './hooks/useTrackPageviews';
 import { toast } from 'sonner';
 import { setSupabaseToken } from './lib/supabase';
 import { setApiClerkToken } from './lib/api';
 import { clearPersistedClientState, rehydratePersistedClientState } from './lib/clientState';
 import { setPersistedClientUserId } from './lib/clientStateScope';
 import { setSentryUser } from './lib/sentry';
-import { identify, track } from './lib/posthog';
+import { identify } from './lib/posthog';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
-
-type Screen =
-  | 'home' | 'friends' | 'tasks' | 'projects' | 'notes' | 'calendar'
-  | 'ai-chat' | 'settings' | 'pre-meeting' | 'todo-list' | 'ai-chatbot' | 'debrief' | 'brain-dump' | 'admin' | 'weekly-digest';
 
 
 
@@ -66,29 +63,10 @@ interface AppShellProps {
 }
 
 export function AppShell({ getGoogleToken }: AppShellProps = {}) {
-  // Persist current screen + meeting across page refreshes
-  const [currentScreen, setCurrentScreenRaw] = useState<Screen>(() => {
-    const saved = sessionStorage.getItem('queu-screen') as Screen | null;
-    const validScreens: Screen[] = [
-      'home', 'friends', 'tasks', 'projects', 'notes', 'calendar',
-      'ai-chat', 'settings', 'pre-meeting', 'todo-list', 'ai-chatbot',
-      'debrief', 'brain-dump', 'admin', 'weekly-digest',
-    ];
-    return saved && validScreens.includes(saved) ? saved : 'home';
-  });
-  const [selectedMeetingId, setSelectedMeetingIdRaw] = useState<string>(
-    () => sessionStorage.getItem('queu-meeting-id') ?? ''
-  );
+  const navigate = useNavigate();
+  const location = useLocation();
+  useTrackPageviews();
 
-  const setCurrentScreen = (screen: Screen) => {
-    setCurrentScreenRaw(screen);
-    sessionStorage.setItem('queu-screen', screen);
-  };
-  const setSelectedMeetingId = (id: string) => {
-    setSelectedMeetingIdRaw(id);
-    if (id) sessionStorage.setItem('queu-meeting-id', id);
-    else sessionStorage.removeItem('queu-meeting-id');
-  };
   const [showBrainDumpCapture, setShowBrainDumpCapture] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -105,7 +83,49 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const isAdmin = ADMIN_USER_IDS.has(user.id);
 
   const { workspaces, currentWorkspaceId, isLoaded: workspacesLoaded } = useWorkspaceStore();
-  const { getMeeting } = useMeetingStore();
+
+  const routeForScreen = useCallback((screen: string, meetingId?: string): string | null => {
+    switch (screen) {
+      case 'home': return '/';
+      case 'calendar': return '/calendar';
+      case 'tasks': return '/tasks';
+      case 'notes': return '/notes';
+      case 'friends': return '/friends';
+      case 'ai-chat': return '/ai-chat';
+      case 'settings': return '/settings';
+      case 'projects': return '/projects';
+      case 'brain-dump': return '/brain-dump';
+      case 'admin': return '/admin';
+      case 'weekly-digest': return '/weekly-digest';
+      case 'ai-chatbot': return '/ai-chatbot';
+      case 'pre-meeting':
+        return meetingId ? `/meeting/${encodeURIComponent(meetingId)}/prep` : null;
+      case 'debrief':
+        return meetingId ? `/meeting/${encodeURIComponent(meetingId)}/debrief` : null;
+      case 'todo-list':
+        return meetingId ? `/todo-list/${encodeURIComponent(meetingId)}` : '/todo-list';
+      default:
+        return null;
+    }
+  }, []);
+
+  const handleNavigate = useCallback((screen: string, meetingId?: string) => {
+    const path = routeForScreen(screen, meetingId);
+    if (!path) return;
+    navigate(path);
+  }, [navigate, routeForScreen]);
+
+  const handleMeetingSelect = useCallback((meetingId: string) => {
+    navigate(`/meeting/${encodeURIComponent(meetingId)}/prep`);
+  }, [navigate]);
+
+  const goBackOr = useCallback((fallback: string) => {
+    if (window.history.length > 1) {
+      navigate(-1);
+      return;
+    }
+    navigate(fallback);
+  }, [navigate]);
 
   // Apply workspace accent color whenever the active workspace changes
   useEffect(() => {
@@ -143,7 +163,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       // Open the palette as the canonical search surface.
       setShowCommandPalette(true);
     },
-    onNavigate: (screen) => setCurrentScreen(screen as Screen),
+    onNavigate: (screen) => handleNavigate(screen),
   });
 
   // Trigger personal workspace nudge after first task is completed.
@@ -175,12 +195,12 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   // Listen for navigate events dispatched from child components (e.g. ProjectsView)
   useEffect(() => {
     const handler = (e: Event) => {
-      const screen = (e as CustomEvent<string>).detail as Screen;
-      setCurrentScreen(screen);
+      const screen = (e as CustomEvent<string>).detail;
+      handleNavigate(screen);
     };
     window.addEventListener('navigate', handler);
     return () => window.removeEventListener('navigate', handler);
-  }, []);
+  }, [handleNavigate]);
 
   // Listen for global brain-dump open event (from any FAB)
   useEffect(() => {
@@ -199,20 +219,6 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, []);
-
-  useEffect(() => {
-    track('$pageview', { screen: currentScreen });
-  }, [currentScreen]);
-
-  const handleMeetingSelect = (id: string) => {
-    setSelectedMeetingId(id);
-    setCurrentScreen('pre-meeting'); // MeetingView handles prep/debrief tab internally
-  };
-  const handleBackToHome = () => {
-    setCurrentScreen('home');
-    setSelectedMeetingId('');
-  };
-  const handleNavigate = (screen: string) => setCurrentScreen(screen as Screen);
 
   // Wait for Supabase load before deciding to show onboarding
   if (!workspacesLoaded) {
@@ -235,69 +241,64 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     return <Onboarding />;
   }
 
-  const renderContent = () => {
-    const wrap = (node: React.ReactNode) => <ErrorBoundary key={currentScreen}>{node}</ErrorBoundary>;
-    switch (currentScreen) {
-      case 'home':
-        return <HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} onTaskBurn={() => setShowTaskBurn(true)} onNavigate={handleNavigate} />;
-      case 'friends':
-        return <FriendsManager />;
-      case 'tasks':
-        return <AllTasksView onBack={handleBackToHome} onAIHelp={() => setCurrentScreen('ai-chatbot')} onBrainDump={() => setShowBrainDumpCapture(true)} onMeetingSelect={handleMeetingSelect} />;
-      case 'projects':
-        return <ProjectsView onMeetingSelect={handleMeetingSelect} />;
-      case 'calendar':
-        return wrap(
-          <CalendarView
-            onMeetingSelect={handleMeetingSelect}
-            onSync={() => sync()}
-            syncing={calendarLoading}
-            syncError={calendarError}
-            lastSynced={lastSynced}
-            hasGoogleToken={!!getGoogleToken}
-          />
-        );
-      case 'notes':
-        return <NotesView />
-      case 'ai-chat':
-        return <ProjectAIChatbot onBack={handleBackToHome} />;
-      case 'settings':
-        return <Settings getGoogleToken={getGoogleToken} />;
-      case 'admin':
-        return wrap(<AdminPage />);
-      case 'weekly-digest':
-        return wrap(
-          <WeeklyDigest
-            onBack={handleBackToHome}
-            onMeetingSelect={handleMeetingSelect}
-          />
-        );
-      case 'brain-dump':
-        return wrap(<BrainDumpPage />);
-      case 'debrief': // keep for any direct nav, redirect to unified view
-      case 'pre-meeting':
-        return wrap(
-          <MeetingView
-            meetingId={selectedMeetingId}
-            onBack={handleBackToHome}
-            onViewTasks={() => setCurrentScreen('todo-list')}
-          />
-        );
-      case 'todo-list':
-        return wrap(
-          <GroupTodoList
-            onBack={() => setCurrentScreen('pre-meeting')}
-            onAIHelp={() => setCurrentScreen('ai-chatbot')}
-            onBrainDump={() => setShowBrainDumpCapture(true)}
-            onMeetingSelect={handleMeetingSelect}
-          />
-        );
-      case 'ai-chatbot':
-        return wrap(<ProjectAIChatbot onBack={() => setCurrentScreen('todo-list')} />);
-      default:
-        return wrap(<HomeFeed onMeetingSelect={handleMeetingSelect} calendarError={calendarError} hasGoogleToken={!!getGoogleToken} onGoToSettings={() => handleNavigate('settings')} onTaskBurn={() => setShowTaskBurn(true)} onNavigate={handleNavigate} />);
-    }
-  };
+  const wrap = (key: string, node: React.ReactNode) => <ErrorBoundary key={key}>{node}</ErrorBoundary>;
+
+  function PreMeetingRoute() {
+    const { meetingId } = useParams<{ meetingId: string }>();
+    if (!meetingId) return <Navigate to="/" replace />;
+    return wrap(
+      `pre-meeting-${meetingId}`,
+      <PreMeetingTab
+        meetingId={meetingId}
+        onBack={() => navigate(`/meeting/${encodeURIComponent(meetingId)}`)}
+        onViewTasks={() => navigate(`/todo-list/${encodeURIComponent(meetingId)}`)}
+      />
+    );
+  }
+
+  function DebriefRoute() {
+    const { meetingId } = useParams<{ meetingId: string }>();
+    if (!meetingId) return <Navigate to="/" replace />;
+    return wrap(
+      `debrief-${meetingId}`,
+      <DebriefView
+        meetingId={meetingId}
+        onBack={() => navigate(`/meeting/${encodeURIComponent(meetingId)}`)}
+      />
+    );
+  }
+
+  function MeetingRoute() {
+    const { meetingId } = useParams<{ meetingId: string }>();
+    if (!meetingId) return <Navigate to="/" replace />;
+    return wrap(
+      `meeting-${meetingId}`,
+      <MeetingView
+        meetingId={meetingId}
+        onBack={() => navigate('/')}
+        onViewTasks={() => navigate(`/todo-list/${encodeURIComponent(meetingId)}`)}
+      />
+    );
+  }
+
+  function TodoListRoute() {
+    const { meetingId } = useParams<{ meetingId?: string }>();
+    return wrap(
+      `todo-list-${meetingId ?? 'none'}`,
+      <GroupTodoList
+        onBack={() => {
+          if (meetingId) {
+            navigate(`/meeting/${encodeURIComponent(meetingId)}/prep`);
+            return;
+          }
+          navigate('/');
+        }}
+        onAIHelp={() => navigate('/ai-chatbot')}
+        onBrainDump={() => setShowBrainDumpCapture(true)}
+        onMeetingSelect={handleMeetingSelect}
+      />
+    );
+  }
 
   const calendarLabel = calendarLoading ? '⟳ Syncing...'
     : calendarError ? '⚠ Calendar'
@@ -309,8 +310,6 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       {/* Sidebar — desktop only */}
       <div className="hidden md:flex">
         <Sidebar
-          currentScreen={currentScreen}
-          onNavigate={handleNavigate}
           brainDumpPendingCount={pendingCount}
           isAdmin={isAdmin}
           onFeedback={() => setShowFeedback(true)}
@@ -366,13 +365,77 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         <WorkspaceTabs />
 
         {/* Main content — pad bottom for mobile nav */}
-        <div className="flex-1 overflow-auto pb-16 md:pb-0">{renderContent()}</div>
+        <div className="flex-1 overflow-auto pb-16 md:pb-0">
+          <Routes>
+            <Route
+              path="/"
+              element={wrap(
+                `home-${location.pathname}`,
+                <HomeFeed
+                  onMeetingSelect={handleMeetingSelect}
+                  calendarError={calendarError}
+                  hasGoogleToken={!!getGoogleToken}
+                  onGoToSettings={() => navigate('/settings')}
+                  onTaskBurn={() => setShowTaskBurn(true)}
+                  onNavigate={handleNavigate}
+                />
+              )}
+            />
+            <Route path="/calendar" element={wrap(
+              'calendar',
+              <CalendarView
+                onMeetingSelect={handleMeetingSelect}
+                onSync={() => sync()}
+                syncing={calendarLoading}
+                syncError={calendarError}
+                lastSynced={lastSynced}
+                hasGoogleToken={!!getGoogleToken}
+              />
+            )} />
+            <Route path="/tasks" element={wrap(
+              'tasks',
+              <AllTasksView
+                onBack={() => navigate('/')}
+                onAIHelp={() => navigate('/ai-chatbot')}
+                onBrainDump={() => setShowBrainDumpCapture(true)}
+                onMeetingSelect={handleMeetingSelect}
+              />
+            )} />
+            <Route path="/notes" element={wrap('notes', <NotesView />)} />
+            <Route path="/projects" element={wrap(
+              'projects',
+              <ProjectsView onMeetingSelect={handleMeetingSelect} />
+            )} />
+            <Route path="/friends" element={wrap('friends', <FriendsManager />)} />
+            <Route path="/settings" element={wrap('settings', <Settings getGoogleToken={getGoogleToken} />)} />
+            <Route path="/ai-chat" element={wrap(
+              'ai-chat',
+              <ProjectAIChatbot onBack={() => navigate('/')} />
+            )} />
+            <Route path="/ai-chatbot" element={wrap(
+              'ai-chatbot',
+              <ProjectAIChatbot onBack={() => goBackOr('/tasks')} />
+            )} />
+            <Route path="/brain-dump" element={wrap('brain-dump', <BrainDumpPage />)} />
+            <Route path="/admin" element={wrap('admin', <AdminPage />)} />
+            <Route path="/weekly-digest" element={wrap(
+              'weekly-digest',
+              <WeeklyDigest
+                onBack={() => navigate('/')}
+                onMeetingSelect={handleMeetingSelect}
+              />
+            )} />
+            <Route path="/meeting/:meetingId/prep" element={<PreMeetingRoute />} />
+            <Route path="/meeting/:meetingId/debrief" element={<DebriefRoute />} />
+            <Route path="/meeting/:meetingId" element={<MeetingRoute />} />
+            <Route path="/todo-list/:meetingId?" element={<TodoListRoute />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
       </div>
 
       {/* Bottom nav — mobile only */}
       <BottomNav
-        currentScreen={currentScreen}
-        onNavigate={handleNavigate}
         isAdmin={isAdmin}
         onFeedback={() => setShowFeedback(true)}
         onHelp={() => setShowHelp(true)}
@@ -381,7 +444,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       <BrainDumpCapture
         open={showBrainDumpCapture}
         onClose={() => setShowBrainDumpCapture(false)}
-        onComplete={() => { setShowBrainDumpCapture(false); setCurrentScreen('brain-dump'); }}
+        onComplete={() => { setShowBrainDumpCapture(false); navigate('/brain-dump'); }}
       />
 
       <GlobalFAB
@@ -401,7 +464,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       <CommandPalette
         open={showCommandPalette}
         onOpenChange={setShowCommandPalette}
-        onNavigate={(screen) => setCurrentScreen(screen as any)}
+        onNavigate={handleNavigate}
         onMeetingSelect={handleMeetingSelect}
         onSyncCalendar={() => sync()}
         onNewTask={() => {

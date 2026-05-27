@@ -35,6 +35,11 @@ export function track(event: string, props?: Record<string, unknown>): void {
   posthog.capture(event, props);
 }
 
+export function capturePageview(path: string, props?: Record<string, unknown>): void {
+  if (!posthogInitialized) return;
+  posthog.capture('$pageview', { $current_url: window.location.origin + path, ...props });
+}
+
 export function identify(userId: string, traits?: Record<string, unknown>): void {
   if (!posthogInitialized) {
     return;
