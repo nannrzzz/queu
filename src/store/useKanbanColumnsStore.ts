@@ -1,12 +1,5 @@
 import { create } from 'zustand';
-import { getApiClerkToken } from '@/lib/api';
-
-function authHeaders(extra?: Record<string, string>): HeadersInit {
-  const headers: Record<string, string> = { ...(extra ?? {}) };
-  const token = getApiClerkToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  return headers;
-}
+import { freshAuthHeaders } from '@/lib/api';
 
 export interface KanbanColumn {
   id: string;
@@ -48,8 +41,9 @@ export const useKanbanColumnsStore = create<KanbanColumnsStore>()((set, get) => 
     set((s) => ({ loadingWorkspaces: new Set([...s.loadingWorkspaces, workspaceId]) }));
 
     try {
+      const headers = await freshAuthHeaders();
       const res = await fetch(`/api/workspace/${workspaceId}/columns`, {
-        headers: authHeaders(),
+        headers,
       });
       if (!res.ok) throw new Error('Failed to load columns');
       const { columns } = await res.json() as { columns: KanbanColumn[] };
@@ -68,9 +62,10 @@ export const useKanbanColumnsStore = create<KanbanColumnsStore>()((set, get) => 
   },
 
   addColumn: async (workspaceId, userId, name, color = 'bg-gray-400') => {
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`/api/workspace/${workspaceId}/columns`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ userId, name, color }),
     });
     if (!res.ok) {
@@ -88,9 +83,10 @@ export const useKanbanColumnsStore = create<KanbanColumnsStore>()((set, get) => 
   },
 
   updateColumn: async (workspaceId, columnId, userId, updates) => {
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`/api/workspace/${workspaceId}/columns/${columnId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ userId, ...updates }),
     });
     if (!res.ok) {
@@ -109,9 +105,10 @@ export const useKanbanColumnsStore = create<KanbanColumnsStore>()((set, get) => 
   },
 
   deleteColumn: async (workspaceId, columnId, userId) => {
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`/api/workspace/${workspaceId}/columns/${columnId}`, {
       method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ userId }),
     });
     if (!res.ok) {
@@ -140,9 +137,10 @@ export const useKanbanColumnsStore = create<KanbanColumnsStore>()((set, get) => 
       columnsByWorkspace: { ...s.columnsByWorkspace, [workspaceId]: reordered },
     }));
 
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
     await fetch(`/api/workspace/${workspaceId}/columns/reorder`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ userId, order: orderedIds }),
     });
   },
