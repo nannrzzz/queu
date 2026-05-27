@@ -11,7 +11,6 @@ import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 import { toast } from 'sonner';
 import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import { ConfirmDialog } from '../ui/confirm-dialog';
-import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { MembersTab } from './MembersTab';
 import { GroupsTab } from './GroupsTab';
 import { InviteDialog } from './InviteDialog';
@@ -29,23 +28,12 @@ interface PendingInvite {
   created_at: string;
 }
 
-interface WorkspaceSummary {
-  id: string;
-  owner_id: string;
-  created_at?: string | null;
-}
-
-function isSyntheticOwnerId(memberId: string): boolean {
-  return memberId.startsWith('__owner__');
-}
-
 export function FriendsManager() {
   const { currentWorkspace } = useWorkspaceStore();
   const { user } = useUserStore();
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
   const isOwner = useIsWorkspaceOwner(activeWorkspace?.id);
-  const getFreshToken = useGetFreshClerkToken();
   const { meetings } = useMeetingStore();
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [expandedMeetingHistoryId, setExpandedMeetingHistoryId] = useState<string | null>(null);
@@ -79,6 +67,8 @@ export function FriendsManager() {
     'bg-blue-500', 'bg-purple-500', 'bg-green-500', 'bg-orange-500',
     'bg-red-500', 'bg-pink-500', 'bg-indigo-500', 'bg-teal-500',
   ];
+  const findMemberById = (memberId: string): Member | undefined => members.find((member) => member.id === memberId);
+  const isOwnerMemberId = (memberId: string): boolean => findMemberById(memberId)?.role === 'owner';
 
   async function loadMembers() {
     if (!workspaceId || workspaceId === 'default') {
@@ -87,12 +77,7 @@ export function FriendsManager() {
       return;
     }
 
-    const [workspaceRes, membersRes, invitesRes] = await Promise.all([
-      supabase
-        .from('workspaces')
-        .select('id, owner_id, created_at')
-        .eq('id', workspaceId)
-        .maybeSingle(),
+    const [membersRes, invitesRes] = await Promise.all([
       supabase
         .from('workspace_members')
         .select('*')
@@ -107,11 +92,9 @@ export function FriendsManager() {
         .order('created_at', { ascending: false }),
     ]);
 
-    if (workspaceRes.error) console.error('[FriendsManager] loadWorkspace:', workspaceRes.error);
     if (membersRes.error) console.error('[FriendsManager] loadMembers:', membersRes.error);
     if (invitesRes.error) console.error('[FriendsManager] loadPendingInvites:', invitesRes.error);
 
-    const workspace = (workspaceRes.data ?? null) as WorkspaceSummary | null;
     const dbMembers = (membersRes.data ?? []) as DbMember[];
     const dbMemberGroups = (memberGroups ?? []).map((r: any) => ({
       member_id: r.member_id,
@@ -125,49 +108,7 @@ export function FriendsManager() {
       private_notes: m.private_notes ?? null,
     }));
 
-    const ownerInList = workspace ? dbMembers.some((m) => m.user_id === workspace.owner_id) : false;
-    let syntheticOwner: Member | null = null;
-
-    if (workspace && workspace.owner_id && !ownerInList) {
-      // Resolve the owner's real name/email via /api/users/profile so the
-      // Friends list never shows the raw Clerk user_id.
-      let ownerName = '(workspace owner)';
-      let ownerEmail = '';
-      let ownerAvatar: string | null = null;
-
-      try {
-        const token = await getFreshToken();
-        if (token) {
-          const res = await fetch(`/api/users/profile?userId=${encodeURIComponent(workspace.owner_id)}`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          if (res.ok) {
-            const profile = await res.json() as { id: string; name: string | null; email: string | null; avatar: string | null };
-            ownerName = profile.name || profile.email || ownerName;
-            ownerEmail = profile.email ?? '';
-            ownerAvatar = profile.avatar;
-          }
-        }
-      } catch (err) {
-        console.warn('[FriendsManager] could not fetch owner profile:', err);
-      }
-
-      syntheticOwner = {
-        id: `__owner__${workspace.owner_id}`,
-        user_id: workspace.owner_id,
-        name: ownerName,
-        email: ownerEmail,
-        avatar: ownerAvatar,
-        status: 'active',
-        role: 'owner',
-        joined_at: workspace.created_at ?? new Date(0).toISOString(),
-        private_notes: null,
-        groups: [],
-      };
-    }
-
-    const finalMembers = syntheticOwner ? [syntheticOwner, ...membersWithGroups] : membersWithGroups;
-    setMembers(finalMembers);
+    setMembers(membersWithGroups);
     setPendingInvites((invitesRes.data ?? []) as PendingInvite[]);
   }
 
@@ -276,7 +217,7 @@ export function FriendsManager() {
 
   async function updateMember() {
     if (!editingMember || !editingMember.name.trim()) return;
-    if (isSyntheticOwnerId(editingMember.id)) {
+    if (editingMember.role === 'owner') {
       toast.error('Cannot modify the workspace owner');
       return;
     }
@@ -293,7 +234,7 @@ export function FriendsManager() {
   }
 
   async function updateMemberFields(id: string, updates: Partial<Member>) {
-    if (isSyntheticOwnerId(id)) {
+    if (isOwnerMemberId(id)) {
       toast.error('Cannot modify the workspace owner');
       return;
     }
@@ -303,7 +244,7 @@ export function FriendsManager() {
   }
 
   async function deleteMember(id: string) {
-    if (isSyntheticOwnerId(id)) {
+    if (isOwnerMemberId(id)) {
       toast.error('Cannot modify the workspace owner');
       return;
     }
@@ -327,7 +268,7 @@ export function FriendsManager() {
   }
 
   async function updateMemberRole(id: string, role: 'admin' | 'member') {
-    if (isSyntheticOwnerId(id)) {
+    if (isOwnerMemberId(id)) {
       toast.error('Cannot modify the workspace owner');
       return;
     }
@@ -491,7 +432,7 @@ export function FriendsManager() {
   const handleBulkDelete = async () => {
     const ids = confirmBulkDeleteIds ?? [];
     if (ids.length === 0) return;
-    const mutableIds = ids.filter((id) => !isSyntheticOwnerId(id));
+    const mutableIds = ids.filter((id) => !isOwnerMemberId(id));
     if (mutableIds.length !== ids.length) {
       toast.error('Cannot modify the workspace owner');
     }
@@ -511,7 +452,7 @@ export function FriendsManager() {
   };
 
   const handleBulkAddToGroup = async (groupId: string) => {
-    const ids = [...selectedIds].filter((id) => !isSyntheticOwnerId(id));
+    const ids = [...selectedIds].filter((id) => !isOwnerMemberId(id));
     if (ids.length === 0) return;
     if (ids.length !== selectedIds.size) {
       toast.error('Cannot modify the workspace owner');
@@ -529,7 +470,7 @@ export function FriendsManager() {
   };
 
   async function toggleMemberGroup(memberId: string, groupId: string, currentlyIn: boolean) {
-    if (isSyntheticOwnerId(memberId)) {
+    if (isOwnerMemberId(memberId)) {
       toast.error('Cannot modify the workspace owner');
       return;
     }
@@ -556,7 +497,7 @@ export function FriendsManager() {
   }
 
   async function addMemberToGroup(groupId: string, memberId: string) {
-    if (isSyntheticOwnerId(memberId)) {
+    if (isOwnerMemberId(memberId)) {
       toast.error('Cannot modify the workspace owner');
       return;
     }
@@ -573,7 +514,7 @@ export function FriendsManager() {
   }
 
   async function removeMemberFromGroup(groupId: string, memberId: string) {
-    if (isSyntheticOwnerId(memberId)) {
+    if (isOwnerMemberId(memberId)) {
       toast.error('Cannot modify the workspace owner');
       return;
     }
@@ -606,10 +547,10 @@ export function FriendsManager() {
       return !q || m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q);
     })
     .sort((a, b) => {
-      const aSyntheticOwner = isSyntheticOwnerId(a.id);
-      const bSyntheticOwner = isSyntheticOwnerId(b.id);
-      if (aSyntheticOwner && !bSyntheticOwner) return -1;
-      if (!aSyntheticOwner && bSyntheticOwner) return 1;
+      const aOwner = a.role === 'owner';
+      const bOwner = b.role === 'owner';
+      if (aOwner && !bOwner) return -1;
+      if (!aOwner && bOwner) return 1;
       if (sortBy === 'name') return a.name.localeCompare(b.name);
       if (sortBy === 'status') return a.status.localeCompare(b.status);
       return new Date(b.joined_at).getTime() - new Date(a.joined_at).getTime();
@@ -661,14 +602,14 @@ export function FriendsManager() {
           expandedMeetingHistoryId={expandedMeetingHistoryId}
           setExpandedMeetingHistoryId={setExpandedMeetingHistoryId}
           onEditMember={(member) => {
-            if (isSyntheticOwnerId(member.id)) {
+            if (member.role === 'owner') {
               toast.error('Cannot modify the workspace owner');
               return;
             }
             setEditingMember(member);
           }}
           onDeleteMember={(id) => {
-            if (isSyntheticOwnerId(id)) {
+            if (isOwnerMemberId(id)) {
               toast.error('Cannot modify the workspace owner');
               return;
             }
@@ -762,14 +703,14 @@ export function FriendsManager() {
         meetings={meetings}
         onClose={() => setDrawerMember(null)}
         onEdit={(member) => {
-          if (isSyntheticOwnerId(member.id)) {
+          if (member.role === 'owner') {
             toast.error('Cannot modify the workspace owner');
             return;
           }
           setEditingMember(member);
         }}
         onRemove={(member) => {
-          if (isSyntheticOwnerId(member.id)) {
+          if (member.role === 'owner') {
             toast.error('Cannot modify the workspace owner');
             return;
           }

@@ -156,6 +156,24 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           homeWidgetLayout: (data.home_widget_layout as unknown as HomeWidgetConfig[] | null) ?? null,
         };
 
+        const { error: memberErr } = await supabase
+          .from('workspace_members')
+          .insert({
+            workspace_id: newWorkspace.id,
+            user_id: userId,
+            name: '',
+            email: '',
+            role: 'owner',
+            status: 'active',
+            joined_at: new Date().toISOString(),
+          });
+
+        // Ignore duplicate errors (DB trigger may have already inserted this row).
+        if (memberErr && memberErr.code !== '23505' && !memberErr.message.toLowerCase().includes('duplicate')) {
+          console.warn('[workspaces] owner member insert error (non-fatal):', memberErr.message);
+        }
+        // TODO: Pass G — profile refresh for legacy owner placeholders on session start.
+
         set((state) => ({
           workspaces: [...state.workspaces, newWorkspace],
           currentWorkspaceId: state.workspaces.length === 0 ? newWorkspace.id : state.currentWorkspaceId,
