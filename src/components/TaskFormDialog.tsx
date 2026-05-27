@@ -17,6 +17,7 @@ import type { Task } from '@/store/types';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { CalendarDays, ChevronDown, ChevronRight, Copy, FolderKanban, Plus, Users, X as XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -107,6 +108,7 @@ function CollapsibleSection({ defaultOpen, label, summary, children, onToggle, c
 export function TaskFormDialog({ open, onClose, defaultStatus, editTask }: TaskFormDialogProps) {
   const { user } = useUserStore();
   const { addTask, updateTask } = useTaskStore();
+  const getFreshToken = useGetFreshClerkToken();
   const { getUpcoming } = useMeetingStore();
   const wsId = useWorkspaceStore((s) => {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId) ?? s.workspaces[0];
@@ -276,9 +278,14 @@ export function TaskFormDialog({ open, onClose, defaultStatus, editTask }: TaskF
           })
           .filter((a) => a.userId);
 
+        const clerkToken = await getFreshToken();
+        if (!clerkToken) throw new Error('Could not authenticate task assignment');
         const resp = await fetch('/api/tasks/assign', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${clerkToken}`,
+          },
           body: JSON.stringify({
             taskId: newTaskId,
             mode: assignmentMode,
