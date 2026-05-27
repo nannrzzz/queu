@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { logActivity } from './workspace.ts';
 import { assertWorkspaceMember, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
@@ -186,7 +187,7 @@ tasksRouter.post('/assign', async (req, res) => {
 
       // Create one child task per assignee
       const childRows = assignees.map((a) => ({
-        id: crypto.randomUUID(),
+        id: randomUUID(),
         user_id: auth.userId,                  // creator owns all child tasks
         workspace_id: workspaceId,
         parent_task_id: taskId,
