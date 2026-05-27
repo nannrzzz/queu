@@ -11,6 +11,7 @@ import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 import { toast } from 'sonner';
 import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { MembersTab } from './MembersTab';
 import { GroupsTab } from './GroupsTab';
 import { InviteDialog } from './InviteDialog';
@@ -34,6 +35,7 @@ export function FriendsManager() {
   const activeWorkspace = currentWorkspace();
   const workspaceId = activeWorkspace?.id ?? 'default';
   const isOwner = useIsWorkspaceOwner(activeWorkspace?.id);
+  const getFreshToken = useGetFreshClerkToken();
   const { meetings } = useMeetingStore();
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [expandedMeetingHistoryId, setExpandedMeetingHistoryId] = useState<string | null>(null);
@@ -110,6 +112,46 @@ export function FriendsManager() {
 
     setMembers(membersWithGroups);
     setPendingInvites((invitesRes.data ?? []) as PendingInvite[]);
+
+    // Self-heal: any member whose name still equals their user_id is a
+    // Pass G backfill placeholder. Refresh from Clerk via /api/users/profile
+    // (the endpoint opportunistically updates the row server-side); then
+    // re-fetch members so the new name shows up.
+    const placeholderMembers = membersWithGroups.filter(
+      (m) => m.user_id && m.name && m.name === m.user_id
+    );
+    if (placeholderMembers.length > 0) {
+      try {
+        const token = await getFreshToken();
+        if (token) {
+          await Promise.all(
+            placeholderMembers.map((m) =>
+              fetch(`/api/users/profile?userId=${encodeURIComponent(m.user_id!)}`, {
+                headers: { Authorization: `Bearer ${token}` },
+              }).catch(() => null)
+            )
+          );
+          // Re-fetch members now that the rows are updated
+          const { data: refreshed } = await supabase
+            .from('workspace_members')
+            .select('*')
+            .eq('workspace_id', workspaceId)
+            .neq('status', 'pending')
+            .order('joined_at', { ascending: false });
+          if (refreshed) {
+            const refreshedWithGroups: Member[] = (refreshed as DbMember[]).map((m) => ({
+              ...m,
+              role: (m.role ?? 'member') as Member['role'],
+              groups: dbMemberGroups.filter((mg) => mg.member_id === m.id).map((mg) => mg.group_id),
+              private_notes: m.private_notes ?? null,
+            }));
+            setMembers(refreshedWithGroups);
+          }
+        }
+      } catch (err) {
+        console.warn('[FriendsManager] profile self-heal failed:', err);
+      }
+    }
   }
 
   useEffect(() => {
