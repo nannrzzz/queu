@@ -10,7 +10,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ArrowLeft, Clock, Calendar, ExternalLink,
-  CheckSquare, Plus, FileText, Upload,
+  CheckSquare, Plus, FileText, HelpCircle, Paperclip,
   Loader2, Sparkles, FolderOpen, ChevronDown, Check, Pencil,
 } from 'lucide-react';
 import { Button } from './ui/button';
@@ -28,6 +28,8 @@ import { sanitizeStorageFilename } from '@/lib/storageFilename';
 import { DebriefView } from './DebriefView';
 import { EditMeetingModal } from './EditMeetingModal';
 import { NoteDrawer } from './ui/NoteDrawer';
+import { PrepQuickAdd, type PrepQuickAddHandle } from './meeting/PrepQuickAdd';
+import { PrepStarter } from './meeting/PrepStarter';
 import { toast } from 'sonner';
 
 interface MeetingViewProps {
@@ -463,6 +465,7 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
   const [noteInput, setNoteInput] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const quickAddRef = useRef<PrepQuickAddHandle>(null);
 
   const loadActivity = useCallback(async () => {
     const { data, error } = await supabase
@@ -575,10 +578,31 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
     toast.success('Action item added');
   };
 
+  const handleQuickAdd = async (type: 'question' | 'note' | 'action', text: string) => {
+    if (!text.trim()) return;
+    if (type === 'action') {
+      await handleAddActionItem(text.trim());
+    } else {
+      await insertActivity(type, text.trim());
+    }
+  };
+
   const questions = activity.filter((a) => a.type === 'question');
   const notes = activity.filter((a) => a.type === 'note');
   const files = activity.filter((a) => a.type === 'file');
   const linkedTasks = getTasksByMeeting(meetingId);
+  const isPrepEmpty = questions.length === 0 && notes.length === 0 && files.length === 0 && linkedTasks.length === 0;
+
+  const AddPill = ({ icon: Icon, label, onClick }: { icon: typeof HelpCircle; label: string; onClick: () => void }) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-border text-xs text-muted-foreground hover:bg-muted transition-colors"
+    >
+      <Icon className="w-3.5 h-3.5" />
+      {label}
+    </button>
+  );
 
   return (
     <div className="p-4 md:p-6 space-y-4">
@@ -608,31 +632,88 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
         </Card>
       )}
 
-      {/* Questions */}
-      <Card className="p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-semibold text-foreground">Questions</h2>
-          <InlineAddModal placeholder="What do you want to cover?" onSubmit={(t) => insertActivity('question', t)} multiline />
-        </div>
-        {questions.length === 0
-          ? <p className="text-sm text-muted-foreground/60 italic">No questions yet.</p>
-          : <div className="space-y-3">{questions.map((item) => <ActivityRow key={item.id} item={item} onReact={handleReaction} />)}</div>
-        }
-      </Card>
+      <PrepQuickAdd ref={quickAddRef} onSubmit={handleQuickAdd} />
 
-      {/* Notes */}
-      <Card className="p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-semibold text-foreground">Notes</h2>
-          <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={() => setShowNoteDrawer(true)}>
-            <Plus className="w-3.5 h-3.5 mr-1" />Add
-          </Button>
-        </div>
-        {notes.length === 0
-          ? <p className="text-sm text-muted-foreground/60 italic">No notes yet.</p>
-          : <div className="space-y-3">{notes.map((item) => <ActivityRow key={item.id} item={item} onReact={handleReaction} />)}</div>
-        }
-      </Card>
+      {isPrepEmpty ? (
+        <PrepStarter
+          onPickType={(type) => quickAddRef.current?.focusWithType(type)}
+          onPickFile={() => fileInputRef.current?.click()}
+        />
+      ) : (
+        <>
+          {/* Questions */}
+          {questions.length > 0 && (
+            <Card className="p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-semibold text-foreground">Questions</h2>
+                <InlineAddModal placeholder="What do you want to cover?" onSubmit={(t) => insertActivity('question', t)} multiline />
+              </div>
+              <div className="space-y-3">{questions.map((item) => <ActivityRow key={item.id} item={item} onReact={handleReaction} />)}</div>
+            </Card>
+          )}
+
+          {/* Notes */}
+          {notes.length > 0 && (
+            <Card className="p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-semibold text-foreground">Notes</h2>
+                <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={() => setShowNoteDrawer(true)}>
+                  <Plus className="w-3.5 h-3.5 mr-1" />Add
+                </Button>
+              </div>
+              <div className="space-y-3">{notes.map((item) => <ActivityRow key={item.id} item={item} onReact={handleReaction} />)}</div>
+            </Card>
+          )}
+
+          {/* Files */}
+          {files.length > 0 && (
+            <Card className="p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-semibold text-foreground">Files</h2>
+                <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
+                  {isUploading ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Plus className="w-3.5 h-3.5 mr-1" />}Upload
+                </Button>
+              </div>
+              <div className="space-y-2">
+                {files.map((item) => (
+                  <div key={item.id} className="flex items-center gap-2 py-1.5">
+                    <FileText className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
+                    {item.file_url
+                      ? <a href={item.file_url} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline flex-1 truncate">{item.file_name ?? item.content}</a>
+                      : <span className="text-sm text-foreground/80 flex-1 truncate">{item.content}</span>
+                    }
+                    <span className="text-xs text-muted-foreground/50 flex-shrink-0">{item.timestamp}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {/* Action Items */}
+          {linkedTasks.length > 0 && (
+            <Card className="p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-semibold text-foreground">Action Items</h2>
+                <div className="flex gap-1">
+                  <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={onViewTasks}>View all</Button>
+                  <InlineAddModal placeholder="What needs to happen…" onSubmit={handleAddActionItem} />
+                </div>
+              </div>
+              <div className="space-y-2">
+                {linkedTasks.map((t) => (
+                  <div key={t.id} className="flex items-start justify-between gap-2 py-1.5">
+                    <span className={`text-sm flex-1 ${t.status === 'completed' ? 'line-through text-muted-foreground/50' : 'text-foreground/80'}`}>{t.title}</span>
+                    {t.status === 'completed' && (
+                      <span className="text-xs text-green-600 flex items-center gap-1 flex-shrink-0"><Check className="w-3 h-3" />Done</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+        </>
+      )}
+
       <NoteDrawer
         open={showNoteDrawer}
         onOpenChange={setShowNoteDrawer}
@@ -648,56 +729,22 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
         }}
       />
 
-      {/* Files */}
-      <Card className="p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-semibold text-foreground">Files</h2>
-          <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
-            {isUploading ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Plus className="w-3.5 h-3.5 mr-1" />}Upload
-          </Button>
+      {!isPrepEmpty && (
+        <div className="flex flex-wrap gap-2 pt-2">
+          {questions.length === 0 && (
+            <AddPill icon={HelpCircle} label="Add question" onClick={() => quickAddRef.current?.focusWithType('question')} />
+          )}
+          {notes.length === 0 && (
+            <AddPill icon={FileText} label="Add note" onClick={() => quickAddRef.current?.focusWithType('note')} />
+          )}
+          {files.length === 0 && (
+            <AddPill icon={Paperclip} label="Attach file" onClick={() => fileInputRef.current?.click()} />
+          )}
+          {linkedTasks.length === 0 && (
+            <AddPill icon={CheckSquare} label="Add action" onClick={() => quickAddRef.current?.focusWithType('action')} />
+          )}
         </div>
-        {files.length === 0
-          ? <p className="text-sm text-muted-foreground/60 italic">No files attached.</p>
-          : <div className="space-y-2">
-              {files.map((item) => (
-                <div key={item.id} className="flex items-center gap-2 py-1.5">
-                  <FileText className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
-                  {item.file_url
-                    ? <a href={item.file_url} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline flex-1 truncate">{item.file_name ?? item.content}</a>
-                    : <span className="text-sm text-foreground/80 flex-1 truncate">{item.content}</span>
-                  }
-                  <span className="text-xs text-muted-foreground/50 flex-shrink-0">{item.timestamp}</span>
-                </div>
-              ))}
-            </div>
-        }
-      </Card>
-
-      {/* Action Items */}
-      <Card className="p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-semibold text-foreground">Action Items</h2>
-          <div className="flex gap-1">
-            {linkedTasks.length > 0 && (
-              <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={onViewTasks}>View all</Button>
-            )}
-            <InlineAddModal placeholder="What needs to happen…" onSubmit={handleAddActionItem} />
-          </div>
-        </div>
-        {linkedTasks.length === 0
-          ? <p className="text-sm text-muted-foreground/60 italic">No action items yet.</p>
-          : <div className="space-y-2">
-              {linkedTasks.map((t) => (
-                <div key={t.id} className="flex items-start justify-between gap-2 py-1.5">
-                  <span className={`text-sm flex-1 ${t.status === 'completed' ? 'line-through text-muted-foreground/50' : 'text-foreground/80'}`}>{t.title}</span>
-                  {t.status === 'completed' && (
-                    <span className="text-xs text-green-600 flex items-center gap-1 flex-shrink-0"><Check className="w-3 h-3" />Done</span>
-                  )}
-                </div>
-              ))}
-            </div>
-        }
-      </Card>
+      )}
 
     </div>
   );

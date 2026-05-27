@@ -270,6 +270,7 @@ export function NoteEditor({ initialContent, onChange, placeholder = 'Start writ
       },
     },
     onUpdate({ editor: updatedEditor }) {
+      if (!updatedEditor.schema) return;
       onChange(updatedEditor.getHTML());
       syncSlashMenu(updatedEditor);
     },
@@ -277,6 +278,8 @@ export function NoteEditor({ initialContent, onChange, placeholder = 'Start writ
 
   useEffect(() => {
     if (!editor) return;
+    // Guard first-render timing where TipTap editor/schema can be transiently unavailable.
+    if (!editor.schema) return;
     const next = looksLikeHtml(initialContent) ? initialContent : markdownToHtml(initialContent);
     if (next !== editor.getHTML()) {
       editor.commands.setContent(next, { emitUpdate: false });
