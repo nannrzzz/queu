@@ -1,166 +1,183 @@
 {
-  "version": "2026-05-23",
+  "version": "2026-05-26",
   "entries": [
     {
-      "date": "2026-05-23",
-      "title": "Workspace sharing actually works now \u2014 invites, admin access, and tasks all fixed in one Saturday sweep",
+      "date": "2026-05-26",
+      "title": "Workspace tabs across the top, projects in the sidebar, and a friendlier New Task modal — plus a quiet security sweep",
       "items": [
-        "\ud83d\udce8 **Invites finally work end-to-end.** Two layers were quietly blocking invitees: the beta gate would wall them off behind the waitlist screen if their email wasn't on the beta list, and even after accepting, row-level security wouldn't let them read the workspace they'd just joined. Both fixed. If you've been trying to invite a teammate this past week and they reported seeing the wrong screen \u2014 it should work now.",
-        "\ud83d\udc40 **Admins can see all workspace tasks.** Previously, the task loader was filtering by the user's own ID, so admins (anyone with the Admin role, not just the workspace owner) saw an empty task list even though the database was happy to show them. Now admins see everything in workspaces they admin, the same as owners.",
-        "\u270f\ufe0f **Admins can also *edit and delete* workspace tasks and meetings now.** Read access landed earlier; write access landed today. If you're an Admin in someone else's workspace, you can finally update task status, change due dates, and remove items without bouncing the owner.",
-        "\ud83d\udc1b **Fixed:** Members were briefly seeing every project in the workspace flash on screen before the UI corrected to only show the projects they have access to. The role check now hits the database first instead of guessing from local state.",
-        "\ud83d\udc1b **Hotfix:** Mid-afternoon today, tasks started 500-ing for everyone. A row-level-security policy added in the morning's deploy created an infinite recursion loop on the tasks query. Pushed a fix within ~30 minutes \u2014 calling honestly, sorry about the noise.",
-        "\ud83d\udee1\ufe0f **Only admins and owners can invite new members now.** Previously, any active member could send invites. Tightened to admin-or-owner only \u2014 matches the documented permission model.",
-        "\ud83d\udee1\ufe0f **Auth tightening across the invite endpoints.** `/api/meetings/accept-invite`, `/api/workspace/accept-invite`, and `/api/workspace/decline-invite` now derive your identity from your Clerk session instead of trusting the user ID the browser sends. The accept endpoints also verify that the invited email matches your verified Clerk email before letting you in \u2014 so a forwarded invite link can't be claimed by the wrong account.",
-        "\ud83d\udee1\ufe0f **Beta gate now checks workspace invites server-side.** If you've been invited to a workspace, the gate that decides whether to show the waitlist or let you in now runs that check on the server with proper credentials, instead of trying to read the invite table from the browser (which RLS was \u2014 correctly \u2014 refusing).",
-        "\u2699\ufe0f Under the hood \u2014 three new SECURITY DEFINER RLS helpers (`is_workspace_admin_or_owner`, `is_workspace_member_any_role`, `task_belongs_to_admin_workspace`) so admin/member access can be enforced without recursive policy chains. This is the foundation the rest of today's changes sit on."
+        "🗂️ **Workspaces are now tabs across the top of the desktop layout.** No more hunting for the workspace switcher dropdown — every workspace you belong to is a tab, drag them to reorder, and the order sticks per user. Tabs overflow into a `»` dropdown if you have a lot of them, and the **+** pill at the end of the row creates a new workspace in one click. The active tab gets an underline pill so you always know which context you're in. (Mobile is unchanged for now — bottom nav still uses the workspace dropdown; mobile redesign is its own pass.)",
+        "📁 **Projects moved into the left sidebar.** They're listed under the main nav items. Click a project to filter Home / Tasks / Notes / Calendar to just that project — click it again to clear the filter. **All Projects** at the bottom of the sidebar list opens the full Projects management page (the same one that used to live as a top-level nav item).",
+        "✨ **New Task / Edit Task modal redesigned around progressive disclosure.** Same fields, same data, same save behavior — just a calmer layout. The title input + smart-parse chips stay at the top. Underneath them is a new pill row: **📅 Due · ⚡ Priority · 📁 Project · + More**, each opening a small popover with the existing picker. The pill label updates live (so \"Due\" becomes \"Today\" or \"Fri Jun 5\"). Below the pills are three collapsible sections — **Add description**, **Assign to people**, and **More options** (column, category, link-to-meeting) — all closed by default for a fresh task, auto-opened when editing a task that already has those fields filled in. When you do open **Assign to people**, the context-note textarea now nests inside it (since the context note only matters when there's an assignee). For 90% of tasks, you can just type a title and hit Enter; everything else is one click away.",
+        "🐛 **Quick-Assign rules no longer silently lose their assignments on refresh.** A race condition in the meetings store was clobbering the rule's `assigned_user_ids` after save. Fixed. If you've been creating rules and watching them quietly forget who they were assigned to — they'll stick now.",
+        "🛡️ **Error monitoring is live.** Queu now reports unrecoverable errors to Sentry (both browser and server) so we can see and fix crashes faster. If you ever hit a React error that breaks the page, you'll now see a friendly \"Something went wrong — please refresh\" card instead of a blank white screen. No personal data is sent in the error reports.",
+        "📊 **Product analytics via PostHog.** Page navigation and user identity are now captured for product analytics — the same kind of thing every modern SaaS uses to understand which features are getting used. No surveillance, no third-party ad networks, no selling data.",
+        "🛡️ **Security sweep — quietly closing a stack of issues.** Email-sending endpoints on `/api/meetings/*` now require authentication (previously a few endpoints were technically open, which would have allowed a phishing-relay class of attack from a malicious script). Kanban columns GET now requires both auth and workspace membership. Notification `actor_name` is now derived server-side from your Clerk identity instead of trusting whatever the browser sends (closes an in-app spoofing surface). Admin row-level-security on meetings was tightened so admins now see ad-hoc meetings in workspaces they admin. Patched a `js-cookie` CVE via npm overrides — `npm audit` is now at 0 vulnerabilities.",
+        "🛡️ **Rate limits added on the AI / brain-dump / calendar / debrief / digest endpoints.** 30 AI calls/min/user, 20 brain-dump, 60 calendar, 5 debrief sends, 5 digest sends. Real people won't notice; runaway loops and abuse will.",
+        "🛡️ **Hotfix — Sentry trace headers were breaking Clerk login.** When Sentry shipped, its trace-propagation config was too aggressive and added the `sentry-trace` header to every outbound request, including to `clerk.queu.app` — Clerk's CORS preflight (correctly) rejected it and sign-in stopped working in production. Hotfixed within the hour by scoping Sentry trace headers to first-party `/api/*` calls only. If you had trouble logging in for a window on 5/26, that's why — sorry about the noise.",
+        "🐛 **Hotfix — task_assignees RLS recursion re-applied.** The recursion fix from last week's deploy got drift-reverted by a later migration; re-applied it idempotently so it can't silently regress again.",
+        "⚙️ Under the hood — three new DB migrations (workspace tab order, meetings admin RLS keyed on workspace_id, task_assignees recursion reapply), all run on production. New utility files: `WorkspaceTabs`, `SidebarProjects`, `AllTasksView`, `useUIStore`, browser + server Sentry wrappers, a PostHog wrapper, a server rate-limit util, and a shadcn `Popover` wrapper around `@radix-ui/react-popover` for the new task-modal pills."
+      ]
+    },
+    {
+      "date": "2026-05-23",
+      "title": "Workspace sharing actually works now — invites, admin access, and tasks all fixed in one Saturday sweep",
+      "items": [
+        "📨 **Invites finally work end-to-end.** Two layers were quietly blocking invitees: the beta gate would wall them off behind the waitlist screen if their email wasn't on the beta list, and even after accepting, row-level security wouldn't let them read the workspace they'd just joined. Both fixed. If you've been trying to invite a teammate this past week and they reported seeing the wrong screen — it should work now.",
+        "👀 **Admins can see all workspace tasks.** Previously, the task loader was filtering by the user's own ID, so admins (anyone with the Admin role, not just the workspace owner) saw an empty task list even though the database was happy to show them. Now admins see everything in workspaces they admin, the same as owners.",
+        "✏️ **Admins can also *edit and delete* workspace tasks and meetings now.** Read access landed earlier; write access landed today. If you're an Admin in someone else's workspace, you can finally update task status, change due dates, and remove items without bouncing the owner.",
+        "🐛 **Fixed:** Members were briefly seeing every project in the workspace flash on screen before the UI corrected to only show the projects they have access to. The role check now hits the database first instead of guessing from local state.",
+        "🐛 **Hotfix:** Mid-afternoon today, tasks started 500-ing for everyone. A row-level-security policy added in the morning's deploy created an infinite recursion loop on the tasks query. Pushed a fix within ~30 minutes — calling honestly, sorry about the noise.",
+        "🛡️ **Only admins and owners can invite new members now.** Previously, any active member could send invites. Tightened to admin-or-owner only — matches the documented permission model.",
+        "🛡️ **Auth tightening across the invite endpoints.** `/api/meetings/accept-invite`, `/api/workspace/accept-invite`, and `/api/workspace/decline-invite` now derive your identity from your Clerk session instead of trusting the user ID the browser sends. The accept endpoints also verify that the invited email matches your verified Clerk email before letting you in — so a forwarded invite link can't be claimed by the wrong account.",
+        "🛡️ **Beta gate now checks workspace invites server-side.** If you've been invited to a workspace, the gate that decides whether to show the waitlist or let you in now runs that check on the server with proper credentials, instead of trying to read the invite table from the browser (which RLS was — correctly — refusing).",
+        "⚙️ Under the hood — three new SECURITY DEFINER RLS helpers (`is_workspace_admin_or_owner`, `is_workspace_member_any_role`, `task_belongs_to_admin_workspace`) so admin/member access can be enforced without recursive policy chains. This is the foundation the rest of today's changes sit on."
       ]
     },
     {
       "date": "2026-05-22",
       "title": "Meetings get a workspace, Notes get a toolbar + slash menu, and the AI finally stops saying 'Sure!'",
       "items": [
-        "\ud83c\udfe2 Meetings now live inside a workspace. The Create Meeting modal has a workspace picker, the Edit Meeting modal does too \u2014 so calendar events that landed in the wrong workspace (looking at you, personal events that imported into the work bucket) can finally be moved. Home Feed defaults to the current workspace with an **All** toggle if you want to see everything.",
-        "\u270d\ufe0f Notes editor got an always-visible toolbar at the top \u2014 bold, italic, headings, lists, checklists, quotes, code, links \u2014 no more hunting for the bubble menu.",
-        "\u2328\ufe0f Slash command menu in Notes \u2014 type `/` anywhere in a note to insert a heading, list, checklist, quote, or code block. Filter by typing (e.g. `/h2`, `/check`). The 'coming soon' note in the help center is now real.",
-        "\ud83e\uddf5 Meeting **Prep** tab redesigned \u2014 one unified canvas with a single input row and a chronological feed of agenda, prep notes, attendees, and linked tasks. No more bouncing between sub-sections.",
-        "\ud83d\udc65 Quick Assign got smarter \u2014 assign a meeting to a workspace **and** a project in one step. New `meeting_assignment` notification type so assignees actually find out.",
-        "\ud83d\udce8 **Smart Invite** (opt-in) \u2014 when you invite someone to a workspace, Queu now checks if they already have a Queu account. If they do, they get an in-app notification with **Accept** / **Decline** buttons right in the bell, alongside the usual email. They still have to accept \u2014 no auto-add.",
-        "\ud83d\udc1b Invite link preview no longer eats the invite. Previously, just opening the invited-onboarding page would mark the invite as used. Now the preview is read-only; the invite is only consumed when you click **Join**.",
-        "\ud83d\udd0c **Settings \u2192 API** redesigned. The 'Add Custom Connector' flow for Claude.ai and Claude Desktop now leads the panel (no token, no config file needed). The hand-edit-claude_desktop_config.json block is gone \u2014 Cursor / Zed / Continue still get a URL + token block for clients that need it.",
-        "\ud83e\udd16 AI voice cleanup \u2014 every AI prompt in Queu (chat, summaries, agenda, debrief, daily brief, brain-dump extraction) now runs through a shared 'Queu Voice' style guide. No more literal `**bold**` markdown showing up in AI output where it's rendered as plain text. No more 'Sure!' / 'Great question!' / 'As an AI\u2026' filler. Concise, second-person, no fluff.",
-        "\ud83d\udc1b Fixed: brain-dump pending list could 401 after a token refresh \u2014 the client wasn't sending the Clerk JWT on those calls. Now it does, automatically.",
-        "\ud83d\udc1b Fixed: Notes editor logged a 'Duplicate extension names found: link' warning in the console. Tiptap v3's StarterKit already bundles Link; the extra import is gone.",
-        "\ud83d\udc1b Fixed: a fresh meeting with no debrief row was logging a 406 in the console. The debrief loader now handles 'no row yet' as expected.",
-        "\ud83d\udc1b Fixed: file uploads on the meeting page would 400 if the filename had a space or a non-breaking space \u2014 common in macOS screenshots. Filenames are now sanitized before upload.",
-        "\ud83d\udee1\ufe0f Server hardening \u2014 `/api/ai/*` endpoints now require a Clerk JWT (no more open AI token burn surface). `/api/beta-invite/*` admin actions now verify the caller against the canonical admin list server-side instead of trusting the browser.",
-        "\ud83d\udee1\ufe0f Security patches \u2014 bumped Clerk (closes a middleware route-protection bypass CVE), Vite (5 dev-server CVEs), ws, and js-cookie via the Clerk chain. One transitive js-cookie path still pending an upstream Clerk client release; we're tracking it.",
-        "\u2699\ufe0f Under the hood \u2014 CI now boots the server before merge (a duplicate-variable crash slipped to prod for ~50 minutes on 5/22 at lunchtime; this wouldn't have happened with the new smoke test). TypeScript debt taken from 198 errors to 0 and the typecheck gate is now required."
+        "🏢 Meetings now live inside a workspace. The Create Meeting modal has a workspace picker, the Edit Meeting modal does too — so calendar events that landed in the wrong workspace (looking at you, personal events that imported into the work bucket) can finally be moved. Home Feed defaults to the current workspace with an **All** toggle if you want to see everything.",
+        "✍️ Notes editor got an always-visible toolbar at the top — bold, italic, headings, lists, checklists, quotes, code, links — no more hunting for the bubble menu.",
+        "⌨️ Slash command menu in Notes — type `/` anywhere in a note to insert a heading, list, checklist, quote, or code block. Filter by typing (e.g. `/h2`, `/check`). The 'coming soon' note in the help center is now real.",
+        "🧵 Meeting **Prep** tab redesigned — one unified canvas with a single input row and a chronological feed of agenda, prep notes, attendees, and linked tasks. No more bouncing between sub-sections.",
+        "👥 Quick Assign got smarter — assign a meeting to a workspace **and** a project in one step. New `meeting_assignment` notification type so assignees actually find out.",
+        "📨 **Smart Invite** (opt-in) — when you invite someone to a workspace, Queu now checks if they already have a Queu account. If they do, they get an in-app notification with **Accept** / **Decline** buttons right in the bell, alongside the usual email. They still have to accept — no auto-add.",
+        "🐛 Invite link preview no longer eats the invite. Previously, just opening the invited-onboarding page would mark the invite as used. Now the preview is read-only; the invite is only consumed when you click **Join**.",
+        "🔌 **Settings → API** redesigned. The 'Add Custom Connector' flow for Claude.ai and Claude Desktop now leads the panel (no token, no config file needed). The hand-edit-claude_desktop_config.json block is gone — Cursor / Zed / Continue still get a URL + token block for clients that need it.",
+        "🤖 AI voice cleanup — every AI prompt in Queu (chat, summaries, agenda, debrief, daily brief, brain-dump extraction) now runs through a shared 'Queu Voice' style guide. No more literal `**bold**` markdown showing up in AI output where it's rendered as plain text. No more 'Sure!' / 'Great question!' / 'As an AI…' filler. Concise, second-person, no fluff.",
+        "🐛 Fixed: brain-dump pending list could 401 after a token refresh — the client wasn't sending the Clerk JWT on those calls. Now it does, automatically.",
+        "🐛 Fixed: Notes editor logged a 'Duplicate extension names found: link' warning in the console. Tiptap v3's StarterKit already bundles Link; the extra import is gone.",
+        "🐛 Fixed: a fresh meeting with no debrief row was logging a 406 in the console. The debrief loader now handles 'no row yet' as expected.",
+        "🐛 Fixed: file uploads on the meeting page would 400 if the filename had a space or a non-breaking space — common in macOS screenshots. Filenames are now sanitized before upload.",
+        "🛡️ Server hardening — `/api/ai/*` endpoints now require a Clerk JWT (no more open AI token burn surface). `/api/beta-invite/*` admin actions now verify the caller against the canonical admin list server-side instead of trusting the browser.",
+        "🛡️ Security patches — bumped Clerk (closes a middleware route-protection bypass CVE), Vite (5 dev-server CVEs), ws, and js-cookie via the Clerk chain. One transitive js-cookie path still pending an upstream Clerk client release; we're tracking it.",
+        "⚙️ Under the hood — CI now boots the server before merge (a duplicate-variable crash slipped to prod for ~50 minutes on 5/22 at lunchtime; this wouldn't have happened with the new smoke test). TypeScript debt taken from 198 errors to 0 and the typecheck gate is now required."
       ]
     },
     {
       "date": "2026-05-21",
-      "title": "Quiet but important \u2014 sign-out actually wipes your data, and the back end got a security pass",
+      "title": "Quiet but important — sign-out actually wipes your data, and the back end got a security pass",
       "items": [
-        "\ud83d\udd12 Shared-browser fix: signing out now fully clears your tasks, meetings, notes, and workspaces from the browser. If you sign in as a different person on the same machine, you'll see *their* data immediately \u2014 not a flash of the previous user's. (P0 fix from the 2026-05-21 audit.)",
-        "\ud83d\udee1\ufe0f Server hardening: every write endpoint that touches your data \u2014 task assign/decline, workspace invites, kanban column edits, Zoom OAuth, brain-dump capture, task rules, meeting invites \u2014 now verifies your Clerk session on the server before doing anything. The server no longer trusts user IDs sent from the browser.",
-        "\ud83d\udee1\ufe0f Zoom OAuth now uses an HMAC-signed state token backed by a server-side `oauth_state` table \u2014 harder to forge, harder to replay.",
-        "\ud83d\udc1b Fixed: a couple of row-level security loops (workspace members reading each other, and shared notes referencing their parent) could deadlock and leave the app stuck on a loading state. Both broken cycles are replaced with security-definer helpers that resolve cleanly.",
-        "\ud83e\udd2b Under the hood: error messages from write routes no longer leak internal exception text. You get a stable 401/403 instead of a database error string."
+        "🔒 Shared-browser fix: signing out now fully clears your tasks, meetings, notes, and workspaces from the browser. If you sign in as a different person on the same machine, you'll see *their* data immediately — not a flash of the previous user's. (P0 fix from the 2026-05-21 audit.)",
+        "🛡️ Server hardening: every write endpoint that touches your data — task assign/decline, workspace invites, kanban column edits, Zoom OAuth, brain-dump capture, task rules, meeting invites — now verifies your Clerk session on the server before doing anything. The server no longer trusts user IDs sent from the browser.",
+        "🛡️ Zoom OAuth now uses an HMAC-signed state token backed by a server-side `oauth_state` table — harder to forge, harder to replay.",
+        "🐛 Fixed: a couple of row-level security loops (workspace members reading each other, and shared notes referencing their parent) could deadlock and leave the app stuck on a loading state. Both broken cycles are replaced with security-definer helpers that resolve cleanly.",
+        "🤫 Under the hood: error messages from write routes no longer leak internal exception text. You get a stable 401/403 instead of a database error string."
       ]
     },
     {
       "date": "2026-05-18",
-      "title": "Beta hotfix \u2014 invited members can see themselves again, and What's New stays dismissed",
+      "title": "Beta hotfix — invited members can see themselves again, and What's New stays dismissed",
       "items": [
-        "\ud83d\udc1b Fixed: invited users couldn't see their own workspace membership after refresh \u2014 the row was there, but row-level security wasn't letting them read it. Now self-read and co-member visibility both work. (This was also why the Friends tab looked empty for some invited users \u2014 same root cause.)",
-        "\ud83d\udc1b Fixed: the What's New popup kept reappearing after you dismissed it. Dismiss is now backed by localStorage first with a Supabase fallback, so closing it actually sticks \u2014 even if the network round-trip hiccups.",
-        "\ud83d\ude4f Thanks to Zachary Arrington (Poncho) for catching both issues in beta."
+        "🐛 Fixed: invited users couldn't see their own workspace membership after refresh — the row was there, but row-level security wasn't letting them read it. Now self-read and co-member visibility both work. (This was also why the Friends tab looked empty for some invited users — same root cause.)",
+        "🐛 Fixed: the What's New popup kept reappearing after you dismissed it. Dismiss is now backed by localStorage first with a Supabase fallback, so closing it actually sticks — even if the network round-trip hiccups.",
+        "🙏 Thanks to Zachary Arrington (Poncho) for catching both issues in beta."
       ]
     },
     {
       "date": "2026-05-13",
-      "title": "Three tabs, one big day \u2014 Tasks, Notes, and Members all got the UX treatment",
+      "title": "Three tabs, one big day — Tasks, Notes, and Members all got the UX treatment",
       "items": [
-        "\u2728 Quick Copy template variables \u2014 drop {name}, {topic}, {next_steps} into any Quick Copy and Queu turns it into a fill-in-the-blank form when you click Copy. Last-used values are remembered per variable, per workspace.",
-        "\ud83d\udcdd Notes got a real rich-text editor \u2014 headings, bold, italic, strikethrough, inline code, bullet and numbered lists, task-list checkboxes, quotes, code blocks, links. Select text for a bubble menu, or type **bold**, ## heading, - bullet, > quote and watch it auto-format. Cmd/Ctrl+Enter saves.",
-        "\ud83d\udd17 Notes now connect to the rest of Queu \u2014 link a note to a Project, tag it with a Category, attach it to a meeting on creation, and use the Project filter dropdown to scope your view. Project notes also show on the meeting page now.",
-        "\ud83d\udccc Regular notes can be pinned \u2014 not just Quick Copies. Pinned notes float to the top with a pin indicator.",
-        "\ud83e\ude9e Duplicate any Quick Copy with one click \u2014 creates a fresh '{title} (copy)' with the same content, category, and project. Starts as private.",
-        "\ud83d\udcca Quick Copy usage counters \u2014 cards show 'Used N times' once they've been copied. See what's actually earning its keep.",
-        "\ud83c\udfaf Filter chips on Notes \u2014 All / Mine / Shared with me / Pinned, each with a count, persists per workspace. Plus a 'Shared by [name]' label on notes others share with you.",
-        "\ud83d\udcf1 Notes action buttons (Edit / Delete / Pin / Duplicate) are now visible on mobile \u2014 used to be hover-only, which meant invisible on phones.",
-        "\ud83d\udccb Tasks list view now groups by horizon \u2014 Overdue / Today / This Week / Later / No Date / Completed. Click a section header to collapse it; preference persists per workspace.",
-        "\u2b07\ufe0f Tasks list view got a Sort dropdown \u2014 Default / Due date / Priority / Recently updated / Recently created. Sort applies within each horizon section.",
-        "\u270f\ufe0f Inline editing in the task detail drawer \u2014 status, priority, and due date can be changed right from the drawer without opening Edit Task.",
-        "\u2611\ufe0f Bulk select now works in three places \u2014 Tasks list (was Kanban-only), Notes, and Members. Toggle 'Select' in the toolbar, check the items you want, then move / delete / add-to-group from the bar at the top.",
-        "\ud83d\udd00 Drag-and-drop reordering within Kanban columns \u2014 drag a task within the same column to set its order. Persists per workspace + per status.",
-        "\ud83e\uddf9 Filter chip count + Clear filters button on Tasks \u2014 see the active filter count at a glance and one-click reset.",
-        "\ud83d\udcc5 Custom date picker now shows the chosen date inline ('Apr 28' instead of staying stuck on 'Pick a Date').",
-        "\ud83d\udd17 Task detail 'From meeting' is now a clickable link that opens the linked meeting.",
-        "\ud83d\udc65 Multi-assignee progress card is now visible to all assignees \u2014 previously only the task creator could see it.",
-        "\ud83e\ude9f MemberDetailDrawer \u2014 click any member card to slide in a panel with everything in one place: email (with copy button), role, status, groups, shared meetings, and private notes (which save on blur, no more popping open Edit dialog).",
-        "\ud83d\udc4b Self-leave workspace \u2014 non-owner members can leave a workspace themselves. The confirm dialog spells out exactly what changes (you lose access; things you created stay visible to others).",
-        "\ud83d\udce7 Multi-email invite \u2014 paste a list of emails separated by commas, semicolons, or newlines. Queu shows 'N valid, M invalid' as you type and the button updates to 'Send 5 invites'.",
-        "\ud83d\udcdb No more name field on invites \u2014 invitee's name now auto-populates from their Clerk account on accept. Until then the row shows the email.",
-        "\ud83d\udd17 Copy invite link \u2014 pending members get a 'Copy invite link' option from the dropdown menu. Send it via Slack, text, anywhere.",
-        "\ud83c\udfaf Members tab got status filter chips (All / Active / Pending / Inactive) + a sort dropdown (Joined date / Name / Status). Both persist per workspace.",
-        "\ud83d\udc1b Fixed: 'Today' / 'Tomorrow' task labels were wrong for users east of the server (same class as last week's calendar fix).",
-        "\ud83d\udc1b Fixed: Selecting 'No project' in Add Task was saving the literal string '_none' as the project name.",
-        "\ud83d\udc1b Fixed: Custom Kanban column labels now appear in the Add/Edit Task status select (used to show hardcoded Backlog/To Do/In Progress/Done).",
-        "\ud83d\udc1b Fixed: 'Private notes saved' toast was firing in a loop while typing \u2014 debounced save was fighting with onBlur save.",
-        "\ud83d\udc1b Fixed: Group toggle (adding/removing a member from a group via chips) used to be silent \u2014 now toasts.",
-        "\ud83d\udc1b Fixed: Notes formatting wasn't visible because the typography plugin wasn't installed. It is now, and formatting renders properly in both the editor and the card preview."
+        "✨ Quick Copy template variables — drop {name}, {topic}, {next_steps} into any Quick Copy and Queu turns it into a fill-in-the-blank form when you click Copy. Last-used values are remembered per variable, per workspace.",
+        "📝 Notes got a real rich-text editor — headings, bold, italic, strikethrough, inline code, bullet and numbered lists, task-list checkboxes, quotes, code blocks, links. Select text for a bubble menu, or type **bold**, ## heading, - bullet, > quote and watch it auto-format. Cmd/Ctrl+Enter saves.",
+        "🔗 Notes now connect to the rest of Queu — link a note to a Project, tag it with a Category, attach it to a meeting on creation, and use the Project filter dropdown to scope your view. Project notes also show on the meeting page now.",
+        "📌 Regular notes can be pinned — not just Quick Copies. Pinned notes float to the top with a pin indicator.",
+        "🪞 Duplicate any Quick Copy with one click — creates a fresh '{title} (copy)' with the same content, category, and project. Starts as private.",
+        "📊 Quick Copy usage counters — cards show 'Used N times' once they've been copied. See what's actually earning its keep.",
+        "🎯 Filter chips on Notes — All / Mine / Shared with me / Pinned, each with a count, persists per workspace. Plus a 'Shared by [name]' label on notes others share with you.",
+        "📱 Notes action buttons (Edit / Delete / Pin / Duplicate) are now visible on mobile — used to be hover-only, which meant invisible on phones.",
+        "📋 Tasks list view now groups by horizon — Overdue / Today / This Week / Later / No Date / Completed. Click a section header to collapse it; preference persists per workspace.",
+        "⬇️ Tasks list view got a Sort dropdown — Default / Due date / Priority / Recently updated / Recently created. Sort applies within each horizon section.",
+        "✏️ Inline editing in the task detail drawer — status, priority, and due date can be changed right from the drawer without opening Edit Task.",
+        "☑️ Bulk select now works in three places — Tasks list (was Kanban-only), Notes, and Members. Toggle 'Select' in the toolbar, check the items you want, then move / delete / add-to-group from the bar at the top.",
+        "🔀 Drag-and-drop reordering within Kanban columns — drag a task within the same column to set its order. Persists per workspace + per status.",
+        "🧹 Filter chip count + Clear filters button on Tasks — see the active filter count at a glance and one-click reset.",
+        "📅 Custom date picker now shows the chosen date inline ('Apr 28' instead of staying stuck on 'Pick a Date').",
+        "🔗 Task detail 'From meeting' is now a clickable link that opens the linked meeting.",
+        "👥 Multi-assignee progress card is now visible to all assignees — previously only the task creator could see it.",
+        "🪟 MemberDetailDrawer — click any member card to slide in a panel with everything in one place: email (with copy button), role, status, groups, shared meetings, and private notes (which save on blur, no more popping open Edit dialog).",
+        "👋 Self-leave workspace — non-owner members can leave a workspace themselves. The confirm dialog spells out exactly what changes (you lose access; things you created stay visible to others).",
+        "📧 Multi-email invite — paste a list of emails separated by commas, semicolons, or newlines. Queu shows 'N valid, M invalid' as you type and the button updates to 'Send 5 invites'.",
+        "📛 No more name field on invites — invitee's name now auto-populates from their Clerk account on accept. Until then the row shows the email.",
+        "🔗 Copy invite link — pending members get a 'Copy invite link' option from the dropdown menu. Send it via Slack, text, anywhere.",
+        "🎯 Members tab got status filter chips (All / Active / Pending / Inactive) + a sort dropdown (Joined date / Name / Status). Both persist per workspace.",
+        "🐛 Fixed: 'Today' / 'Tomorrow' task labels were wrong for users east of the server (same class as last week's calendar fix).",
+        "🐛 Fixed: Selecting 'No project' in Add Task was saving the literal string '_none' as the project name.",
+        "🐛 Fixed: Custom Kanban column labels now appear in the Add/Edit Task status select (used to show hardcoded Backlog/To Do/In Progress/Done).",
+        "🐛 Fixed: 'Private notes saved' toast was firing in a loop while typing — debounced save was fighting with onBlur save.",
+        "🐛 Fixed: Group toggle (adding/removing a member from a group via chips) used to be silent — now toasts.",
+        "🐛 Fixed: Notes formatting wasn't visible because the typography plugin wasn't installed. It is now, and formatting renders properly in both the editor and the card preview."
       ]
     },
     {
       "date": "2026-05-12",
-      "title": "Calendar and Projects, restructured \u2014 same Queu, way better to live in",
+      "title": "Calendar and Projects, restructured — same Queu, way better to live in",
       "items": [
-        "\ud83d\udcc5 New Calendar views \u2014 switch between Day, Week, and Month from the top-right of the Calendar tab. Week is the default on desktop, Day on mobile, and Queu remembers your last pick.",
-        "\ud83d\uddd3\ufe0f Week view is the new landing page \u2014 a stacked agenda of the next 7 days, today first, with meetings and tasks laid out underneath each day.",
-        "\ud83d\udd0d Month view actually shows meetings now \u2014 up to 2 meeting titles per cell on desktop (mobile keeps the compact dots). The dead 4-dot legend is gone.",
-        "\ud83d\udd34 'Now' indicator \u2014 a subtle red line and 'Now \u00b7 3:45 PM' label appears at the current time in Day view and today's section of Week view, ticking every minute.",
-        "\ud83d\udd04 Sync status pill \u2014 a small pill under the Calendar title shows 'Syncing\u2026', 'Synced 4m ago', or 'Sync failed'. Tap it to sync without leaving the tab.",
-        "\ud83d\udd50 Find a Time, fully redesigned \u2014 now a dedicated button next to the view switcher that opens a 'When am I free?' dialog. Pre-fills your selected date, uses native time pickers, and auto-expands the first day with open slots so you actually see something useful.",
-        "\ud83d\udc1b Fixed: Find a Time used to assume every meeting was 60 minutes, which meant a 2-hour meeting could still surface conflicting slots during its second hour. It now uses each meeting's actual duration.",
-        "\ud83e\uddf0 Projects toolbar \u2014 search by name or description, filter by status (Active / On Hold / Completed), and sort by recent activity, name, or project age. Filter and sort preferences persist.",
-        "\ud83d\uddc2\ufe0f Three Projects view modes \u2014 Cards (default full accordion), Grid (compact tiles), and Board (Kanban-style lanes by status). Pick the one that fits the moment.",
-        "\ud83c\udfa8 Project cards got cleaner \u2014 a vertical color stripe on the left edge, a fixed 5-stat health row (Meetings \u00b7 Tasks \u00b7 Last met \u00b7 Completed this week \u00b7 Open blockers) that no longer jumps around, and descriptions clamp to 2 lines until expanded.",
-        "\ud83d\udd01 Click-to-edit project status \u2014 the Active / On Hold / Completed badge is now a one-click dropdown. No more trip to Settings to change it.",
-        "\u2795 + New Project opens inline \u2014 the button used to bounce you to Settings; now it opens a modal right where you are, with name, description, color, and status fields.",
-        "\ud83d\udccc Auto-Assign Rules moved to the top \u2014 collapsible, collapsed by default, no more scrolling past every project to find it.",
-        "\u23ed\ufe0f Quick Assign Skip is now a menu \u2014 choose 'Skip for now' (same as before) or 'Don't ask again' to permanently dismiss a meeting from the Quick Assign queue.",
-        "\ud83d\udccb Tasks 'Show all (N)' inside project cards \u2014 expand the full task list instead of being capped at 6, and Queu remembers per project. Same goes for the List vs Kanban toggle inside each project.",
-        "\ud83d\udc1b Fixed: all-day calendar events were sometimes showing on the wrong day (off by one or two days depending on your timezone). Fixed at the source. They now also format as 'Tomorrow \u00b7 All day' instead of the awkward 'Tomorrow \u2022 All Day'."
+        "📅 New Calendar views — switch between Day, Week, and Month from the top-right of the Calendar tab. Week is the default on desktop, Day on mobile, and Queu remembers your last pick.",
+        "🗓️ Week view is the new landing page — a stacked agenda of the next 7 days, today first, with meetings and tasks laid out underneath each day.",
+        "🔍 Month view actually shows meetings now — up to 2 meeting titles per cell on desktop (mobile keeps the compact dots). The dead 4-dot legend is gone.",
+        "🔴 'Now' indicator — a subtle red line and 'Now · 3:45 PM' label appears at the current time in Day view and today's section of Week view, ticking every minute.",
+        "🔄 Sync status pill — a small pill under the Calendar title shows 'Syncing…', 'Synced 4m ago', or 'Sync failed'. Tap it to sync without leaving the tab.",
+        "🕐 Find a Time, fully redesigned — now a dedicated button next to the view switcher that opens a 'When am I free?' dialog. Pre-fills your selected date, uses native time pickers, and auto-expands the first day with open slots so you actually see something useful.",
+        "🐛 Fixed: Find a Time used to assume every meeting was 60 minutes, which meant a 2-hour meeting could still surface conflicting slots during its second hour. It now uses each meeting's actual duration.",
+        "🧰 Projects toolbar — search by name or description, filter by status (Active / On Hold / Completed), and sort by recent activity, name, or project age. Filter and sort preferences persist.",
+        "🗂️ Three Projects view modes — Cards (default full accordion), Grid (compact tiles), and Board (Kanban-style lanes by status). Pick the one that fits the moment.",
+        "🎨 Project cards got cleaner — a vertical color stripe on the left edge, a fixed 5-stat health row (Meetings · Tasks · Last met · Completed this week · Open blockers) that no longer jumps around, and descriptions clamp to 2 lines until expanded.",
+        "🔁 Click-to-edit project status — the Active / On Hold / Completed badge is now a one-click dropdown. No more trip to Settings to change it.",
+        "➕ + New Project opens inline — the button used to bounce you to Settings; now it opens a modal right where you are, with name, description, color, and status fields.",
+        "📌 Auto-Assign Rules moved to the top — collapsible, collapsed by default, no more scrolling past every project to find it.",
+        "⏭️ Quick Assign Skip is now a menu — choose 'Skip for now' (same as before) or 'Don't ask again' to permanently dismiss a meeting from the Quick Assign queue.",
+        "📋 Tasks 'Show all (N)' inside project cards — expand the full task list instead of being capped at 6, and Queu remembers per project. Same goes for the List vs Kanban toggle inside each project.",
+        "🐛 Fixed: all-day calendar events were sometimes showing on the wrong day (off by one or two days depending on your timezone). Fixed at the source. They now also format as 'Tomorrow · All day' instead of the awkward 'Tomorrow • All Day'."
       ]
     },
     {
       "date": "2026-05-07",
-      "title": "Plug AI into Queu \u2014 and let it do the boring stuff for you",
+      "title": "Plug AI into Queu — and let it do the boring stuff for you",
       "items": [
-        "\ud83e\udd16 Your AI now talks to Queu \u2014 connect Claude, Cursor, Zed, or your favorite AI tool and start asking real questions: \"What's on my plate today?\" and get a real answer.",
-        "\u2728 Let AI set up your workspace \u2014 connect Claude Desktop, click one button, answer four quick questions, and watch it scaffold your categories, projects, templates, and starter tasks. No more empty-workspace paralysis.",
-        "\ud83c\udfe0 Build the home page you actually want \u2014 pick exactly which widgets show, in what order, per workspace. Make Work and Personal feel completely different.",
-        "\ud83c\udf05 A home page that knows the time of day \u2014 morning brief, afternoon focus, evening debrief, night prep. A small touch you'll feel every time you open Queu.",
-        "\ud83e\udde0 Brain Dump that actually remembers \u2014 captured thoughts now always get a due date, so nothing silently falls off your radar. Plus bulk-set due dates for whole batches at once.",
-        "\ud83d\udcbc Two workspace flavors, half the setup \u2014 pick Work or Personal and Queu seeds your categories, templates, and a starter project. You're already most of the way there.",
-        "\ud83d\udd12 Plus: AI audit log, revoke-anytime tokens, smarter Settings tooltips, color picker fix, and updated Terms & Privacy."
+        "🤖 Your AI now talks to Queu — connect Claude, Cursor, Zed, or your favorite AI tool and start asking real questions: \"What's on my plate today?\" and get a real answer.",
+        "✨ Let AI set up your workspace — connect Claude Desktop, click one button, answer four quick questions, and watch it scaffold your categories, projects, templates, and starter tasks. No more empty-workspace paralysis.",
+        "🏠 Build the home page you actually want — pick exactly which widgets show, in what order, per workspace. Make Work and Personal feel completely different.",
+        "🌅 A home page that knows the time of day — morning brief, afternoon focus, evening debrief, night prep. A small touch you'll feel every time you open Queu.",
+        "🧠 Brain Dump that actually remembers — captured thoughts now always get a due date, so nothing silently falls off your radar. Plus bulk-set due dates for whole batches at once.",
+        "💼 Two workspace flavors, half the setup — pick Work or Personal and Queu seeds your categories, templates, and a starter project. You're already most of the way there.",
+        "🔒 Plus: AI audit log, revoke-anytime tokens, smarter Settings tooltips, color picker fix, and updated Terms & Privacy."
       ]
     },
     {
       "date": "2026-04-23",
       "title": "Share notes, juggle assignees, and run your team without spreadsheets",
       "items": [
-        "\ud83d\udd17 Share notes properly \u2014 keep them Private, share with the whole Workspace, or pick exact people and groups. Color badges tell you who can see what at a glance.",
-        "\ud83d\udcc2 Task Detail Drawer \u2014 click any task title from the list or Kanban and a clean side drawer slides in. Edit on the spot, no more full-page modal interruptions.",
-        "\ud83d\udc65 Assign tasks to multiple people \u2014 each assignee gets their own status. See progress as an avatar stack with X/Y Complete pill.",
-        "\ud83e\udd1d Shared vs. Delegated modes \u2014 Shared means you all own it together; Delegated spins up a copy for each person under your parent task.",
-        "\ud83c\udff7\ufe0f Workspace Groups \u2014 bundle members into teams, then assign tasks or grant project access to a whole group at once. No more clicking each person.",
-        "\ud83c\udfaf Filter Tasks and Kanban by group \u2014 see only what's relevant to a specific team.",
-        "\ud83d\udee1\ufe0f Cleaner project access \u2014 manage who's on each project right from the Projects view, no Settings detour."
+        "🔗 Share notes properly — keep them Private, share with the whole Workspace, or pick exact people and groups. Color badges tell you who can see what at a glance.",
+        "📂 Task Detail Drawer — click any task title from the list or Kanban and a clean side drawer slides in. Edit on the spot, no more full-page modal interruptions.",
+        "👥 Assign tasks to multiple people — each assignee gets their own status. See progress as an avatar stack with X/Y Complete pill.",
+        "🤝 Shared vs. Delegated modes — Shared means you all own it together; Delegated spins up a copy for each person under your parent task.",
+        "🏷️ Workspace Groups — bundle members into teams, then assign tasks or grant project access to a whole group at once. No more clicking each person.",
+        "🎯 Filter Tasks and Kanban by group — see only what's relevant to a specific team.",
+        "🛡️ Cleaner project access — manage who's on each project right from the Projects view, no Settings detour."
       ]
     },
     {
       "date": "2026-04-22",
       "title": "Tasks land in your court only when you say so",
       "items": [
-        "\ud83d\udce8 Requested Tasks inbox \u2014 assigned tasks now land in a dedicated yellow widget instead of cluttering your list. Accept, complete, or decline (with an optional note) on your terms.",
-        "\ud83d\udcdd Context Notes on assignments \u2014 assigners can finally explain *why* they're sending you something. No more guessing.",
-        "\ud83d\udcfa Activity Ticker in the header \u2014 live feed of what's happening in your workspace. Click to open the full Activity Log. Hide it with \u00d7 if you'd rather focus.",
-        "\ud83d\udc8c A real invite experience \u2014 invitees see a personalized \"You're invited to Queu\" screen, not a generic welcome. Accept once, land in the right workspace.",
-        "\ud83d\udd10 Members see only their stuff \u2014 projects they're on, meetings they're invited to, tasks they own. Privacy by default."
+        "📨 Requested Tasks inbox — assigned tasks now land in a dedicated yellow widget instead of cluttering your list. Accept, complete, or decline (with an optional note) on your terms.",
+        "📝 Context Notes on assignments — assigners can finally explain *why* they're sending you something. No more guessing.",
+        "📺 Activity Ticker in the header — live feed of what's happening in your workspace. Click to open the full Activity Log. Hide it with × if you'd rather focus.",
+        "💌 A real invite experience — invitees see a personalized \"You're invited to Queu\" screen, not a generic welcome. Accept once, land in the right workspace.",
+        "🔐 Members see only their stuff — projects they're on, meetings they're invited to, tasks they own. Privacy by default."
       ]
     },
     {
       "date": "2026-04-20",
       "title": "Kanban gets the upgrade it deserved",
       "items": [
-        "\ud83d\udccb Full-width Kanban board on desktop \u2014 columns finally stretch evenly across your screen.",
-        "\ud83d\uddb1\ufe0f Drag-and-drop task cards between columns with smooth animations.",
-        "\u270f\ufe0f Inline editing \u2014 tweak tasks right on the Kanban card without opening anything.",
-        "\u26a1 Meeting auto-task rules \u2014 set a pattern (\"1:1\") and Queu creates tasks for you every time a meeting matches.",
-        "\ud83c\udf9b\ufe0f Settings \u2192 Automations is back where it belongs (a tab-count bug had it hidden \u2014 fixed)."
+        "📋 Full-width Kanban board on desktop — columns finally stretch evenly across your screen.",
+        "🖱️ Drag-and-drop task cards between columns with smooth animations.",
+        "✏️ Inline editing — tweak tasks right on the Kanban card without opening anything.",
+        "⚡ Meeting auto-task rules — set a pattern (\"1:1\") and Queu creates tasks for you every time a meeting matches.",
+        "🎛️ Settings → Automations is back where it belongs (a tab-count bug had it hidden — fixed)."
       ]
     }
   ]
