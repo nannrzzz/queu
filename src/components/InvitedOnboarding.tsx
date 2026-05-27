@@ -5,6 +5,7 @@ import { Input } from './ui/input';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
 import { supabase } from '@/lib/supabase';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import type { Workspace } from '@/store/types';
 
 interface InvitedOnboardingProps {
@@ -25,6 +26,7 @@ interface InviteInfo {
 export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
   const { user } = useUserStore();
   const { addWorkspace: _addWorkspace, setCurrentWorkspace, workspaces } = useWorkspaceStore();
+  const getFreshToken = useGetFreshClerkToken();
 
   const [state, setState] = useState<State>('loading');
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
@@ -65,7 +67,7 @@ export function InvitedOnboarding({ token }: InvitedOnboardingProps) {
     setState('joining');
 
     const email = user.email ?? '';
-    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+    const clerkToken = (await getFreshToken()) ?? '';
     const authHeaders = new Headers({ 'Content-Type': 'application/json' });
     if (clerkToken) {
       authHeaders.set('Authorization', `Bearer ${clerkToken}`);
