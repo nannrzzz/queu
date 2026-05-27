@@ -591,14 +591,17 @@ function AuthenticatedApp() {
 
     void init();
 
-    // Refresh the Clerk→Supabase JWT every 50 s (tokens expire in ~60 s).
+    // Refresh the Clerk→Supabase JWT every 30 s (tokens expire in ~60 s).
+    // 30s instead of 50s — Clerk JWTs default to ~60s lifetime, so 50s
+    // could leave a stale-by-the-time-we-call cache window. 30s gives
+    // a healthy safety margin.
     // Only update when we actually receive a token — never wipe a valid token
     // with null due to a transient Clerk error.
     const interval = setInterval(() => {
       void session.getToken({ template: 'supabase' }).then((t) => {
         if (t) setSupabaseToken(t);
       });
-    }, 50_000);
+    }, 30_000);
 
     // Expose a raw Clerk token globally so non-hook components (e.g. Automations tab)
     // can authenticate API calls without prop-drilling, AND stash it inside src/lib/api.ts
@@ -616,7 +619,7 @@ function AuthenticatedApp() {
           setApiClerkToken(t);
         }
       });
-    }, 50_000);
+    }, 30_000);
 
     return () => { clearInterval(interval); clearInterval(rawInterval); };
   }, [session, user]);

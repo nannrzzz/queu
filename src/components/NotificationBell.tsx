@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, Check } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Button } from './ui/button';
 import { supabase } from '@/lib/supabase';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { toast } from 'sonner';
@@ -65,6 +66,7 @@ interface NotificationBellProps {
 export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
   const { user } = useUserStore();
   const { loadFromSupabase: loadWorkspacesFromSupabase, setCurrentWorkspace } = useWorkspaceStore();
+  const getFreshToken = useGetFreshClerkToken();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -112,10 +114,14 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
   }, [notifications]);
 
   const markAllRead = async () => {
-    const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id);
+    const unreadIds = notifications
+      .filter((n) => !n.is_read && n.type !== 'workspace_invite')
+      .map((n) => n.id);
     if (!unreadIds.length) return;
     await supabase.from('notifications').update({ is_read: true }).in('id', unreadIds);
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    setNotifications((prev) => prev.map((n) => (
+      unreadIds.includes(n.id) ? { ...n, is_read: true } : n
+    )));
   };
 
   const markOneRead = async (notificationId: string) => {
@@ -129,7 +135,6 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
 
   const handleNotificationClick = async (n: Notification) => {
     if (n.type === 'workspace_invite') {
-      if (!n.is_read) await markOneRead(n.id);
       return;
     }
 
@@ -148,7 +153,7 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
       return;
     }
 
-    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+    const clerkToken = (await getFreshToken()) ?? '';
     const authHeaders = new Headers({ 'Content-Type': 'application/json' });
     if (clerkToken) {
       authHeaders.set('Authorization', `Bearer ${clerkToken}`);
@@ -170,11 +175,12 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
         return;
       }
 
+      setNotifications((prev) => prev.map((nn) => (nn.id === n.id ? { ...nn, is_read: true } : nn)));
+      await markOneRead(n.id);
       if (n.metadata?.workspaceId) {
         await loadWorkspacesFromSupabase(user.id);
         setCurrentWorkspace(n.metadata.workspaceId);
       }
-      await markOneRead(n.id);
       return;
     }
 
@@ -190,6 +196,7 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
       return;
     }
 
+    setNotifications((prev) => prev.map((nn) => (nn.id === n.id ? { ...nn, is_read: true } : nn)));
     await markOneRead(n.id);
   };
 
@@ -249,24 +256,32 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
                         <span className="font-medium">{n.metadata?.workspaceName ?? n.meeting_title ?? 'a workspace'}</span>
                       </p>
                       <p className="text-xs text-muted-foreground/70 truncate">{n.content}</p>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          className="h-7 px-3 text-xs"
-                          onClick={(e) => { e.stopPropagation(); void handleInviteAction(n, 'accept'); }}
-                        >
-                          Accept
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 px-3 text-xs"
-                          onClick={(e) => { e.stopPropagation(); void handleInviteAction(n, 'decline'); }}
-                        >
-                          Decline
-                        </Button>
-                        <p className="text-[10px] text-muted-foreground/40 ml-auto">{relativeTime(n.created_at)}</p>
-                      </div>
+                      {n.is_read ? (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>You've responded to this invite</span>
+                          <p className="text-[10px] text-muted-foreground/40 ml-auto">{relativeTime(n.created_at)}</p>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            className="h-7 px-3 text-xs"
+                            onClick={(e) => { e.stopPropagation(); void handleInviteAction(n, 'accept'); }}
+                          >
+                            Accept
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-3 text-xs"
+                            onClick={(e) => { e.stopPropagation(); void handleInviteAction(n, 'decline'); }}
+                          >
+                            Decline
+                          </Button>
+                          <p className="text-[10px] text-muted-foreground/40 ml-auto">{relativeTime(n.created_at)}</p>
+                        </div>
+                      )}
                     </div>
                     {!n.is_read && (
                       <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />
