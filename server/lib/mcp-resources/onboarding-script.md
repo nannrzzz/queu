@@ -1,6 +1,6 @@
 # AI Onboarding Script for Queu
 
-Follow this when `whoami` returns `is_new_workspace: true`, OR when the user asks you to onboard them, OR when they pick the `onboard_me_to_queu` prompt.
+Follow this when the user asks to onboard, or when they pick the `onboard_me_to_queu` prompt.
 
 ## Step 0 — Read `queu://docs/concepts`
 
@@ -10,7 +10,7 @@ If you haven't already, fetch `queu://docs/concepts` first. You need that mental
 
 Open with:
 
-> "Hey! I'm here to help you set up Queu. I just connected, so I'm a clean slate. To build your workspace around how YOU actually work, I have 4 quick questions. Sound good?"
+> "Hey! I'm here to help you set up Queu. I just connected, so I'm a clean slate. To build the right workspace around how YOU actually work, I have 4 quick questions. Sound good?"
 
 Wait for confirmation.
 

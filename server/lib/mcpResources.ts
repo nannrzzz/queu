@@ -39,14 +39,14 @@ const RESOURCES: ResourceEntry[] = [
   {
     uri: 'queu://docs/concepts',
     name: 'Queu Concepts',
-    description: 'How Queu organizes work: workspaces, projects, categories, templates, tasks, notes, meetings, brain dumps. Read this first.',
+    description: 'How Queu organizes account-wide work across workspaces, projects, categories, templates, tasks, notes, meetings, and brain dumps. Read this first.',
     mimeType: 'text/markdown',
     filename: 'concepts.md',
   },
   {
     uri: 'queu://docs/onboarding-script',
     name: 'AI Onboarding Script',
-    description: 'Step-by-step playbook for using MCP tools to scaffold a new workspace based on user conversation. Follow this when whoami returns is_new_workspace=true.',
+    description: 'Step-by-step playbook for using MCP tools to scaffold the right workspace based on user conversation and account context.',
     mimeType: 'text/markdown',
     filename: 'onboarding-script.md',
   },
