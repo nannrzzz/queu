@@ -256,7 +256,11 @@ tasksRouter.post('/assign', async (req, res) => {
     }
   } catch (err: unknown) {
     console.error('[tasks/assign] error:', err);
-    return res.status(500).json({ error: 'Assignment failed' });
+    // Surface to Sentry — the surrounding try/catch swallows it otherwise.
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'tasks/assign' }, extra: { taskId, workspaceId, assigneeCount: assignees?.length } });
+    const message = err instanceof Error ? err.message : 'Assignment failed';
+    return res.status(500).json({ error: 'Assignment failed', detail: message });
   }
 });
 
