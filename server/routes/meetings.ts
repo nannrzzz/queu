@@ -780,9 +780,10 @@ meetingsRouter.post('/send-debrief', async (req: Request<Record<string, string>,
   // Pass 73 — Quinn Q-20260526-001 / Q-20260526-004. Previously unauth: any
   // attacker could POST attacker-controlled emails and have @queu.app mail
   // them on behalf of an unverified senderName. Now: require Clerk JWT, look
-  // up the meeting, verify caller is a member of its workspace (with a
-  // fallback through projects for legacy rows where meetings.workspace_id is
-  // null — see Pass 73c TODO to enforce NOT NULL on that column).
+  // up the meeting, verify caller is a member of its workspace.
+  //
+  // Pass Q5 (Q-20260528-003) landed Pass 73c — meetings.workspace_id is now
+  // NOT NULL + FK to workspaces. Dropped the projects-fallback branch.
   const auth = await verifyClerkJwt(req);
   if (!auth) {
     res.status(401).json({ error: 'Unauthorized' });
@@ -792,7 +793,7 @@ meetingsRouter.post('/send-debrief', async (req: Request<Record<string, string>,
   const supabase = getSupabase();
   const { data: meetingRow } = await supabase
     .from('meetings')
-    .select('id, workspace_id, project_id, user_id')
+    .select('id, workspace_id, user_id')
     .eq('id', meetingId)
     .maybeSingle();
 
@@ -801,26 +802,10 @@ meetingsRouter.post('/send-debrief', async (req: Request<Record<string, string>,
     return;
   }
 
-  const meetingRecord = meetingRow as { id: string; workspace_id: string | null; project_id: string | null; user_id: string };
+  const meetingRecord = meetingRow as { id: string; workspace_id: string; user_id: string };
+  const workspaceId = meetingRecord.workspace_id;
 
-  let workspaceId: string | null = meetingRecord.workspace_id;
-  if (!workspaceId && meetingRecord.project_id) {
-    const { data: project } = await supabase
-      .from('projects')
-      .select('workspace_id')
-      .eq('id', meetingRecord.project_id)
-      .maybeSingle();
-    workspaceId = (project as { workspace_id?: string } | null)?.workspace_id ?? null;
-  }
-
-  // If the meeting has no workspace anchor, only the meeting's creator may
-  // send the debrief. Otherwise: workspace membership required.
-  if (!workspaceId) {
-    if (meetingRecord.user_id !== auth.userId) {
-      res.status(403).json({ error: 'Forbidden' });
-      return;
-    }
-  } else if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
+  if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
     res.status(403).json({ error: 'Forbidden' });
     return;
   }
