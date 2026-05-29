@@ -1,7 +1,8 @@
 import { Router, type Request, type Response } from 'express';
-import { createClerkClient, verifyToken } from '@clerk/backend';
+import { createClerkClient } from '@clerk/backend';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '../../src/lib/database';
+import { verifyClerkJwt } from '../lib/auth.ts';
 
 function getSupabase() {
   return createClient<Database>(
@@ -44,7 +45,12 @@ interface GoogleCalendarListEntry {
 }
 
 interface CalendarRequestBody {
-  clerkToken: string;
+  /**
+   * @deprecated Pass Q6 — server now reads the Clerk JWT from the
+   * Authorization header via verifyClerkJwt. Clients may keep sending it for
+   * backward compat; this server ignores it.
+   */
+  clerkToken?: string;
   daysAhead?: number;
   daysBehind?: number;
   calendarIds?: string[];
@@ -53,7 +59,8 @@ interface CalendarRequestBody {
 }
 
 interface CalendarListRequestBody {
-  clerkToken: string;
+  /** @deprecated Pass Q6 — see CalendarRequestBody. */
+  clerkToken?: string;
 }
 
 // Simple in-memory cache for Google tokens (per user, 45min TTL)
@@ -74,14 +81,12 @@ async function getGoogleAccessToken(userId: string): Promise<string | null> {
   return token;
 }
 
-async function verifyAndGetGoogleToken(clerkToken: string): Promise<{ userId: string; googleToken: string } | null> {
-  const verifiedToken = await verifyToken(clerkToken, {
-    secretKey: process.env.CLERK_SECRET_KEY,
-  });
-  const userId = verifiedToken.sub;
-  const googleAccessToken = await getGoogleAccessToken(userId);
+async function getGoogleTokenForRequest(req: Request): Promise<{ userId: string; googleToken: string } | null> {
+  const auth = await verifyClerkJwt(req);
+  if (!auth) return null;
+  const googleAccessToken = await getGoogleAccessToken(auth.userId);
   if (!googleAccessToken) return null;
-  return { userId, googleToken: googleAccessToken };
+  return { userId: auth.userId, googleToken: googleAccessToken };
 }
 
 // ─── Fetch events from a single calendarId ────────────────────────────────────
@@ -116,25 +121,18 @@ async function fetchCalendarEvents(
   return data.items ?? [];
 }
 
-// GET /api/calendar/test
-calendarRouter.get('/test', (_req, res) => {
-  res.json({ status: 'calendar router ok', hasClerkKey: !!process.env.CLERK_SECRET_KEY });
-});
+// Pass Q6 (Q-20260528-008): removed GET /api/calendar/test — it leaked
+// whether CLERK_SECRET_KEY was set, an environment fingerprint that's
+// useful only to an attacker. Liveness probing the calendar router can be
+// done via POST /api/calendar/list with a real token instead.
 
 // POST /api/calendar/list — list user's Google calendars
 calendarRouter.post('/list', async (
   req: Request<Record<string, string>, object, CalendarListRequestBody>,
   res: Response
 ) => {
-  const { clerkToken } = req.body;
-
-  if (!clerkToken) {
-    res.status(400).json({ error: 'clerkToken required' });
-    return;
-  }
-
   try {
-    const result = await verifyAndGetGoogleToken(clerkToken);
+    const result = await getGoogleTokenForRequest(req);
 
     if (!result) {
       res.status(401).json({ error: 'Google Calendar not connected.' });
@@ -183,16 +181,11 @@ calendarRouter.post('/events', async (
   req: Request<Record<string, string>, object, CalendarRequestBody>,
   res: Response
 ) => {
-  const { clerkToken, daysAhead = 14, daysBehind = 7, calendarIds, timeZone } = req.body;
+  const { daysAhead = 14, daysBehind = 7, calendarIds, timeZone } = req.body;
   const tz = (typeof timeZone === 'string' && timeZone) ? timeZone : 'UTC';
 
-  if (!clerkToken) {
-    res.status(400).json({ error: 'clerkToken required' });
-    return;
-  }
-
   try {
-    const result = await verifyAndGetGoogleToken(clerkToken);
+    const result = await getGoogleTokenForRequest(req);
 
     if (!result) {
       res.status(401).json({ error: 'Google Calendar not connected. Sign in with Google to enable calendar sync.' });
