@@ -48,7 +48,7 @@ import { useCalendarSync } from './hooks/useCalendarSync';
 import { useTrackPageviews } from './hooks/useTrackPageviews';
 import { toast } from 'sonner';
 import { setSupabaseToken } from './lib/supabase';
-import { getApiClerkToken, setApiClerkToken, setApiClerkTokenGetter } from './lib/api';
+import { freshAuthHeaders, getApiClerkToken, setApiClerkToken, setApiClerkTokenGetter } from './lib/api';
 import { clearPersistedClientState, rehydratePersistedClientState } from './lib/clientState';
 import { setPersistedClientUserId } from './lib/clientStateScope';
 import { setSentryUser } from './lib/sentry';
@@ -616,21 +616,17 @@ function AuthenticatedApp() {
       });
     }, 30_000);
 
-    // Expose a raw Clerk token globally so non-hook components (e.g. Automations tab)
-    // can authenticate API calls without prop-drilling, AND stash it inside src/lib/api.ts
-    // so post() and the brain-dump helpers can attach Authorization headers automatically.
+    // Stash the raw Clerk token inside src/lib/api.ts so post() and the
+    // brain-dump helpers can attach Authorization headers automatically. The
+    // module-level cache is read by `freshAuthHeaders()` as a fallback when
+    // the live session getter is unavailable. NEVER write to window — any
+    // same-origin script could lift the JWT and impersonate the user.
     void session.getToken().then((t) => {
-      if (t) {
-        (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = t;
-        setApiClerkToken(t);
-      }
+      if (t) setApiClerkToken(t);
     });
     const rawInterval = setInterval(() => {
       void session.getToken().then((t) => {
-        if (t) {
-          (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = t;
-          setApiClerkToken(t);
-        }
+        if (t) setApiClerkToken(t);
       });
     }, 30_000);
 
@@ -652,17 +648,14 @@ function AuthenticatedApp() {
     url.searchParams.delete('invite_token');
     window.history.replaceState({}, '', url.toString());
 
-    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
-    const authHeaders = new Headers({ 'Content-Type': 'application/json' });
-    if (clerkToken) {
-      authHeaders.set('Authorization', `Bearer ${clerkToken}`);
-    }
-
-    fetch('/api/meetings/accept-invite', {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({ token: inviteToken }),
-    })
+    void (async () => {
+      const authHeaders = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+      return fetch('/api/meetings/accept-invite', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ token: inviteToken }),
+      });
+    })()
       .then((r) => r.json())
       .then((data: unknown) => {
         const result = data as { meetingTitle?: string; meetingId?: string };
@@ -692,17 +685,14 @@ function AuthenticatedApp() {
     url.searchParams.delete('workspace_invite_token');
     window.history.replaceState({}, '', url.toString());
 
-    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
-    const authHeaders = new Headers({ 'Content-Type': 'application/json' });
-    if (clerkToken) {
-      authHeaders.set('Authorization', `Bearer ${clerkToken}`);
-    }
-
-    fetch('/api/workspace/accept-invite', {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({ token: wsToken }),
-    })
+    void (async () => {
+      const authHeaders = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+      return fetch('/api/workspace/accept-invite', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ token: wsToken }),
+      });
+    })()
       .then((r) => r.json())
       .then((data: unknown) => {
         const result = data as {

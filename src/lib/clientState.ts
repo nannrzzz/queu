@@ -68,7 +68,6 @@ export function clearPersistedClientState(userId?: string) {
     }
   }
 
-  delete (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token;
   setPersistedClientUserId('');
 }
 
