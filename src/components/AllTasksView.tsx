@@ -11,6 +11,7 @@ import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import { RequestedTasksWidget } from './RequestedTasksWidget';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { EmptyState } from './ui/EmptyState';
+import { DataState } from './ui/DataState';
 import { ConfirmDialog } from './ui/confirm-dialog';
 import { CheckSquare, Plus } from 'lucide-react';
 import { KanbanBoard } from './kanban/KanbanBoard';
@@ -29,7 +30,7 @@ interface AllTasksViewProps {
 }
 
 export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }: AllTasksViewProps) {
-  const { tasks, updateTask, toggleTaskStatus, deleteTask } = useTaskStore();
+  const { tasks, isLoaded: isTasksLoaded, updateTask, toggleTaskStatus, deleteTask } = useTaskStore();
   const { getMeeting } = useMeetingStore();
   const { user } = useUserStore();
   const selectedProjectId = useUIStore((state) => state.selectedProjectId);
@@ -269,7 +270,19 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
 
       {viewMode === 'kanban' && (
         <div className="px-2 py-4 md:px-6 md:py-5">
-          {hasTasks ? (
+          <DataState
+            isLoaded={isTasksLoaded}
+            isEmpty={!hasTasks}
+            empty={(
+              <EmptyState
+                icon={CheckSquare}
+                title="No tasks yet"
+                description={isPersonal ? 'Keep your personal backlog moving. Try the / command palette and type "new task" to create one fast.' : 'Keep the team moving. Try the / command palette and type "new task" to create one fast.'}
+                primaryAction={{ label: 'New Task', onClick: () => setShowAddTask(true), icon: Plus }}
+                className="py-10"
+              />
+            )}
+          >
             <KanbanBoard
               tasks={nonRequestedTasks.filter((t) => !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase()))}
               projects={projects}
@@ -277,15 +290,7 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
               onTaskClick={(task) => setDetailTask({ ...task })}
               onMeetingSelect={onMeetingSelect}
             />
-          ) : (
-            <EmptyState
-              icon={CheckSquare}
-              title="No tasks yet"
-              description={isPersonal ? 'Keep your personal backlog moving. Try the / command palette and type "new task" to create one fast.' : 'Keep the team moving. Try the / command palette and type "new task" to create one fast.'}
-              primaryAction={{ label: 'New Task', onClick: () => setShowAddTask(true), icon: Plus }}
-              className="py-10"
-            />
-          )}
+          </DataState>
         </div>
       )}
 
@@ -308,6 +313,7 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
           <TasksList
             allTasks={nonRequestedTasks}
             filteredTasks={sortedFilteredTasks}
+            isLoaded={isTasksLoaded}
             isPersonal={isPersonal}
             workspaceId={wsId}
             bulkMode={bulkMode}

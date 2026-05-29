@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import { EmptyState } from '../ui/EmptyState';
+import { DataState } from '../ui/DataState';
 import { getTaskStatusStripe, getTaskPriorityBorder } from '@/lib/cardClassNames';
 import { horizonToIsoDate, isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { TaskProgressCard } from '../TaskProgressCard';
@@ -34,6 +35,7 @@ function emptyCollapsedState(): Record<SectionKey, boolean> {
 export function TasksList({
   allTasks,
   filteredTasks,
+  isLoaded = true,
   isPersonal,
   workspaceId,
   bulkMode,
@@ -54,6 +56,7 @@ export function TasksList({
 }: {
   allTasks: Task[];
   filteredTasks: Task[];
+  isLoaded?: boolean;
   isPersonal: boolean;
   workspaceId: string;
   bulkMode: boolean;
@@ -100,22 +103,6 @@ export function TasksList({
       // ignore storage failures
     }
   }, [workspaceId, collapsedSections]);
-
-  if (allTasks.length === 0) {
-    return (
-      <div className="px-4 py-4 space-y-3">
-        <EmptyState
-          icon={CheckSquare}
-          title="No tasks yet"
-          description={isPersonal
-            ? 'Keep your personal backlog moving. Try the / command palette and type "new task" to create one fast.'
-            : 'Keep the team moving. Try the / command palette and type "new task" to create one fast.'}
-          primaryAction={{ label: 'New Task', onClick: onNewTask, icon: Plus }}
-          className="py-10"
-        />
-      </div>
-    );
-  }
 
   const todayIso = horizonToIsoDate('today');
   const weekEndIso = horizonToIsoDate('this-week');
@@ -303,14 +290,32 @@ export function TasksList({
   };
 
   return (
-    <div className="px-4 py-4 space-y-3">
-      {visibleSections.length === 0 ? (
-        <p className="text-muted-foreground/60 text-sm text-center py-10">
-          No tasks match your filters.
-        </p>
-      ) : (
-        <>{visibleSections.map((section) => renderSection(section.key, section.label, section.tasks))}</>
+    <DataState
+      isLoaded={isLoaded}
+      isEmpty={allTasks.length === 0}
+      empty={(
+        <div className="px-4 py-4 space-y-3">
+          <EmptyState
+            icon={CheckSquare}
+            title="No tasks yet"
+            description={isPersonal
+              ? 'Keep your personal backlog moving. Try the / command palette and type "new task" to create one fast.'
+              : 'Keep the team moving. Try the / command palette and type "new task" to create one fast.'}
+            primaryAction={{ label: 'New Task', onClick: onNewTask, icon: Plus }}
+            className="py-10"
+          />
+        </div>
       )}
-    </div>
+    >
+      <div className="px-4 py-4 space-y-3">
+        {visibleSections.length === 0 ? (
+          <p className="text-muted-foreground/60 text-sm text-center py-10">
+            No tasks match your filters.
+          </p>
+        ) : (
+          <>{visibleSections.map((section) => renderSection(section.key, section.label, section.tasks))}</>
+        )}
+      </div>
+    </DataState>
   );
 }
