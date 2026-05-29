@@ -51,6 +51,7 @@ import { setSupabaseToken } from './lib/supabase';
 import { getApiClerkToken, setApiClerkToken, setApiClerkTokenGetter } from './lib/api';
 import { clearPersistedClientState, rehydratePersistedClientState } from './lib/clientState';
 import { setPersistedClientUserId } from './lib/clientStateScope';
+import * as Sentry from '@sentry/react';
 import { setSentryUser } from './lib/sentry';
 import { identify } from './lib/posthog';
 
@@ -672,6 +673,10 @@ function AuthenticatedApp() {
       })
       .catch((err: unknown) => {
         console.error('[AcceptInvite] Failed to accept meeting invite:', err);
+        Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
+          tags: { op: 'accept-meeting-invite' },
+        });
+        toast.error('Couldn’t accept meeting invite. Try opening the link again.');
       });
   }, [user]);
 
@@ -748,6 +753,10 @@ function AuthenticatedApp() {
       })
       .catch((err: unknown) => {
         console.error('[WorkspaceInvite] Failed to accept invite:', err);
+        Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
+          tags: { op: 'accept-workspace-invite' },
+        });
+        toast.error('Couldn’t accept workspace invite. Try opening the link again.');
       });
   }, [user]);
 
