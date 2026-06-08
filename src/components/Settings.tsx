@@ -31,6 +31,7 @@ import { usePreferencesStore, type DigestSchedule } from '@/store/usePreferences
 import { useTaskStore } from '@/store/useTaskStore';
 import { emailApi } from '@/lib/api';
 import { defaultLayoutFor, mergeLayout, WIDGET_REGISTRY, type HomeWidgetConfig, type HomeWidgetId } from '@/lib/homeWidgets';
+import { BillingTab } from '@/components/settings/BillingTab';
 
 const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
 
@@ -1476,13 +1477,14 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       <Tabs defaultValue="profile" className="space-y-4 md:space-y-6">
         {/* Scrollable tab strip on mobile */}
         <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <TabsList className="grid w-max md:w-full grid-cols-6 max-w-4xl min-w-full">
+        <TabsList className="grid w-max md:w-full grid-cols-7 max-w-5xl min-w-full">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="workspace">Workspace</TabsTrigger>
           <TabsTrigger value="connections">Connections</TabsTrigger>
           <TabsTrigger value="personalize">Personalize</TabsTrigger>
           <TabsTrigger value="automations">Automations</TabsTrigger>
           <TabsTrigger value="api">API</TabsTrigger>
+          <TabsTrigger value="billing">Billing</TabsTrigger>
         </TabsList>
         </div>
 
@@ -1714,6 +1716,11 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
         {/* ─── API Tab ───────────────────────────────────────────────────── */}
         <TabsContent value="api" className="space-y-6">
           <ApiTab />
+        </TabsContent>
+
+        {/* ─── Billing Tab ──────────────────────────────────────────────── */}
+        <TabsContent value="billing" className="space-y-6">
+          <BillingTab />
         </TabsContent>
       </Tabs>
 
