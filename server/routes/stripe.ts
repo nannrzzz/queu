@@ -31,7 +31,15 @@ function getStripeClient(): Stripe | null {
 }
 
 function getAppUrl(): string {
-  return (process.env.APP_URL || process.env.ALLOWED_ORIGIN || 'http://localhost:3000').replace(/\/$/, '');
+  const raw = (process.env.APP_URL || process.env.ALLOWED_ORIGIN || 'http://localhost:3000').trim();
+  // Strip trailing slash + force a scheme. Stripe rejects URLs without an
+  // explicit https:// prefix with `url_invalid: Invalid URL: An explicit
+  // scheme (such as https) must be provided.` (Pass S1 prod 2026-06-08).
+  const stripped = raw.replace(/\/$/, '');
+  if (/^https?:\/\//i.test(stripped)) return stripped;
+  // Localhost without scheme → http. Everything else → https.
+  if (/^(localhost|127\.0\.0\.1)(:|$)/i.test(stripped)) return `http://${stripped}`;
+  return `https://${stripped}`;
 }
 
 function unixSecondsToIso(ts: number | null | undefined): string | null {
