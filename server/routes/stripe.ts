@@ -208,8 +208,14 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
 
     res.json({ url: session.url });
   } catch (err) {
-    console.error('[stripe] checkout error:', err);
-    res.status(500).json({ error: 'Failed to create checkout session' });
+    const message = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack : '';
+    const rawType = err instanceof Error ? err.constructor.name : typeof err;
+    console.error('[stripe] checkout error:', { message, type: rawType, stack });
+    // Surface the underlying message so Sentry + the client toast both get
+    // something actionable. We're not leaking secrets here — Stripe + Supabase
+    // error messages are safe to show to authenticated workspace owners.
+    res.status(500).json({ error: `Failed to create checkout session: ${message}` });
   }
 });
 
@@ -251,8 +257,11 @@ stripeRouter.post('/portal', async (req: Request, res: Response) => {
 
     res.json({ url: portal.url });
   } catch (err) {
-    console.error('[stripe] portal error:', err);
-    res.status(500).json({ error: 'Failed to create customer portal session' });
+    const message = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack : '';
+    const rawType = err instanceof Error ? err.constructor.name : typeof err;
+    console.error('[stripe] portal error:', { message, type: rawType, stack });
+    res.status(500).json({ error: `Failed to create customer portal session: ${message}` });
   }
 });
 

@@ -196,25 +196,46 @@ async function upsertMeetingsToSupabase(meetings: Meeting[], userId: string) {
     return;
   }
 
-  const rows = meetings.map((m) => ({
-    id: m.id,
-    user_id: userId,
-    title: m.title,
-    date_label: m.date,
-    time_label: m.time,
-    raw_start: m.rawStart ?? null,
-    project: m.project,
-    project_color: m.projectColor,
-    is_past: m.isPast,
-    attendees: m.attendees as unknown as Json[],
-    additional_attendees: m.additionalAttendees ?? null,
-    project_id: m.projectId ?? null,
-    workspace_id: m.workspaceId ?? null,
-    zoom_meeting_id: m.zoomMeetingId ?? null,
-    zoom_join_url: m.zoomJoinUrl ?? null,
-    // brief_data and brief_generated_at are managed by MeetingBriefPanel directly
-    updated_at: new Date().toISOString(),
-  }));
+  // Pass 73c (2026-06-08) made meetings.workspace_id NOT NULL. If a meeting
+  // somehow lost its workspaceId (legacy state from before Pass 62, an
+  // ad-hoc create without a workspace, etc.) we must drop it from the
+  // upsert instead of sending workspace_id: null which now triggers a 400
+  // constraint violation and silently nukes calendar sync.
+  const orphans = meetings.filter((m) => !m.workspaceId);
+  if (orphans.length > 0) {
+    console.warn(
+      `[useMeetingStore] Skipping ${orphans.length} meeting upsert(s) — missing workspaceId. ` +
+      `Pass 73c requires every meeting row to be anchored to a workspace. ` +
+      `Sample IDs:`,
+      orphans.slice(0, 5).map((m) => m.id),
+    );
+  }
+
+  const rows = meetings
+    .filter((m) => !!m.workspaceId)
+    .map((m) => ({
+      id: m.id,
+      user_id: userId,
+      title: m.title,
+      date_label: m.date,
+      time_label: m.time,
+      raw_start: m.rawStart ?? null,
+      project: m.project,
+      project_color: m.projectColor,
+      is_past: m.isPast,
+      attendees: m.attendees as unknown as Json[],
+      additional_attendees: m.additionalAttendees ?? null,
+      project_id: m.projectId ?? null,
+      workspace_id: m.workspaceId as string,
+      zoom_meeting_id: m.zoomMeetingId ?? null,
+      zoom_join_url: m.zoomJoinUrl ?? null,
+      // brief_data and brief_generated_at are managed by MeetingBriefPanel directly
+      updated_at: new Date().toISOString(),
+    }));
+
+  if (rows.length === 0) {
+    return;
+  }
 
   const ids = meetings.map((m) => m.id);
   const { data: existingRows, error: selectErr } = await supabase
