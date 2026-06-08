@@ -85,7 +85,14 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
 
       const wsId = currentWorkspace()?.id;
       const { events } = await calendar.getEvents(token, 14, 7, calendarIds, wsId);
-      const mapped = events.map(calendarEventToMeeting);
+      const mapped = events.map(calendarEventToMeeting).map((m) => ({
+        // Pass 73c (2026-06-08) requires every meeting to have a workspace_id.
+        // The server stamps workspaceId only when a meeting_rules match fires.
+        // For everything else, anchor to the currently-viewed workspace so the
+        // upsert doesn't violate the NOT NULL constraint.
+        ...m,
+        workspaceId: m.workspaceId ?? wsId,
+      }));
       await setMeetings(mapped, user.id);
       setLastSynced(new Date());
 
