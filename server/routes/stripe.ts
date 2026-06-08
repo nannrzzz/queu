@@ -195,6 +195,14 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     }
 
     const appUrl = getAppUrl();
+    // Debug 2026-06-08: surface what we actually pass to Stripe so we can
+    // diagnose 'Not a valid URL' in prod without Railway shell access.
+    console.log('[stripe] checkout appUrl resolved:', {
+      appUrl,
+      rawAppUrlEnv: process.env.APP_URL,
+      rawAllowedOriginEnv: process.env.ALLOWED_ORIGIN,
+      successUrl: `${appUrl}/settings?tab=billing&checkout=success`,
+    });
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
@@ -220,10 +228,13 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     const stack = err instanceof Error ? err.stack : '';
     const rawType = err instanceof Error ? err.constructor.name : typeof err;
     console.error('[stripe] checkout error:', { message, type: rawType, stack });
-    // Surface the underlying message so Sentry + the client toast both get
-    // something actionable. We're not leaking secrets here — Stripe + Supabase
-    // error messages are safe to show to authenticated workspace owners.
-    res.status(500).json({ error: `Failed to create checkout session: ${message}` });
+    // Debug 2026-06-08: include resolved appUrl in the surfaced error so we
+    // can diagnose without Railway shell access. Safe — owner-only endpoint.
+    const debugAppUrl = getAppUrl();
+    res.status(500).json({
+      error: `Failed to create checkout session: ${message}`,
+      debug: { appUrl: debugAppUrl, hasAppUrlEnv: !!process.env.APP_URL, hasAllowedOriginEnv: !!process.env.ALLOWED_ORIGIN },
+    });
   }
 });
 
