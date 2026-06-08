@@ -28,6 +28,8 @@ export interface MeetingRule {
   name_pattern: string;
   project_id: string;
   project_name?: string;
+  target_workspace_id?: string;
+  target_workspace_name?: string;
 }
 
 export { formatMeetingWhen } from '@/lib/meetingFormat';
