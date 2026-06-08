@@ -21,6 +21,7 @@ import { taskRulesRouter } from './routes/taskRules.ts';
 import { tasksRouter } from './routes/tasks.ts';
 import { tokensRouter } from './routes/tokens.ts';
 import { oauthRouter } from './routes/oauth.ts';
+import { stripeRouter, stripeWebhookHandler } from './routes/stripe.ts';
 import { mcpHandler } from './lib/mcp.ts';
 import { createRateLimit } from './lib/rateLimit.ts';
 import { initServerSentry } from './lib/sentry.ts';
@@ -76,6 +77,8 @@ const allowedOrigins = [
 ].filter(Boolean) as string[];
 
 app.use(cors({ origin: allowedOrigins }));
+// Stripe webhook needs raw body for signature verification — mount BEFORE express.json()
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
@@ -99,6 +102,7 @@ app.use('/api/beta-invite', betaInviteRouter);
 app.use('/api/task-rules', taskRulesRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/tokens', tokensRouter);
+app.use('/api/stripe', stripeRouter);
 app.use('/', oauthRouter);
 app.post('/api/mcp', mcpHandler);
 

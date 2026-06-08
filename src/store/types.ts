@@ -96,6 +96,12 @@ export interface Workspace {
   eventLabel?: string;
   brainDumpDefaultDue?: 'none' | 'today' | 'tomorrow' | 'this_week' | 'next_week';
   homeWidgetLayout?: HomeWidgetConfig[] | null;
+  plan?: 'free' | 'pro';
+  planStatus?: 'active' | 'past_due' | 'canceled' | 'trialing' | 'incomplete' | 'incomplete_expired' | 'unpaid';
+  planRenewsAt?: string | null;
+  planRenewedAt?: string | null;
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
   /** If true, this workspace is selected automatically on login */
   isDefault?: boolean;
 }

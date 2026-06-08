@@ -24,6 +24,23 @@ interface WorkspaceStore {
   deleteWorkspace: (id: string, userId: string) => Promise<void>;
 }
 
+type WorkspaceLoadRow = {
+  id: string;
+  name: string;
+  type: string;
+  color: string;
+  member_count: number;
+  event_label: string | null;
+  brain_dump_default_due: string | null;
+  home_widget_layout: HomeWidgetConfig[] | null;
+  plan: Workspace['plan'] | null;
+  plan_status: Workspace['planStatus'] | null;
+  plan_renews_at: string | null;
+  plan_renewed_at: string | null;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+};
+
 const PLACEHOLDER: Workspace = {
   id: '',
   name: 'No workspace',
@@ -51,7 +68,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         // Fetch workspaces the user owns
         const { data: ownedData, error: ownedError } = await supabase
           .from('workspaces')
-          .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout')
+          .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id')
           .eq('owner_id', userId)
           .order('created_at', { ascending: true });
 
@@ -77,18 +94,18 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           .map((r) => (r as { workspace_id: string }).workspace_id)
           .filter(Boolean);
 
-        let memberWorkspaces: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null; brain_dump_default_due: string | null; home_widget_layout: HomeWidgetConfig[] | null }> = [];
+        let memberWorkspaces: WorkspaceLoadRow[] = [];
         if (memberWorkspaceIds.length > 0) {
           const { data: mwData } = await supabase
             .from('workspaces')
-            .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout')
+            .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id')
             .in('id', memberWorkspaceIds);
           memberWorkspaces = (mwData ?? []) as typeof memberWorkspaces;
         }
 
         // Merge: owned first, then joined (deduplicate by id)
         const seen = new Set<string>();
-        const allRows: Array<{ id: string; name: string; type: string; color: string; member_count: number; event_label: string | null; brain_dump_default_due: string | null; home_widget_layout: HomeWidgetConfig[] | null }> = [];
+        const allRows: WorkspaceLoadRow[] = [];
 
         for (const row of ownedData ?? []) {
           if (!seen.has(row.id as string)) {
@@ -113,6 +130,12 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           eventLabel: (row.event_label as string | null) ?? undefined,
           brainDumpDefaultDue: (row.brain_dump_default_due as Workspace['brainDumpDefaultDue']) ?? 'this_week',
           homeWidgetLayout: (row.home_widget_layout as unknown as HomeWidgetConfig[] | null) ?? null,
+          plan: row.plan ?? undefined,
+          planStatus: row.plan_status ?? undefined,
+          planRenewsAt: row.plan_renews_at ?? null,
+          planRenewedAt: row.plan_renewed_at ?? null,
+          stripeCustomerId: row.stripe_customer_id ?? null,
+          stripeSubscriptionId: row.stripe_subscription_id ?? null,
         }));
 
         set((state) => ({
