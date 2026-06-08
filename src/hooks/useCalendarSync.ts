@@ -12,7 +12,9 @@ const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
 interface MeetingRule {
   id: string;
   name_pattern: string;
-  project_id: string;
+  project_id: string | null;
+  target_workspace_id: string | null;
+  workspace_id: string;
 }
 
 interface CalendarSyncOptions {
@@ -38,7 +40,7 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
 
     const { data, error: rulesError } = await supabase
       .from('meeting_rules')
-      .select('id, name_pattern, project_id')
+      .select('id, name_pattern, project_id, target_workspace_id, workspace_id')
       .eq('user_id', user.id)
       .eq('workspace_id', wsId);
 
@@ -49,10 +51,15 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
     for (const meeting of mapped) {
       if (meeting.projectId) continue; // already assigned, skip
       const match = rules.find(
-        (r) => r.name_pattern.toLowerCase() === meeting.title.toLowerCase()
+        (r) => r.name_pattern.trim().toLowerCase() === meeting.title.trim().toLowerCase()
       );
       if (match) {
-        await assignProject(meeting.id, match.project_id, user.id);
+        await assignProject(
+          meeting.id,
+          match.project_id,
+          user.id,
+          match.target_workspace_id ?? match.workspace_id
+        );
       }
     }
   }, [user.id, currentWorkspace, assignProject]);
@@ -122,6 +129,8 @@ function calendarEventToMeeting(event: CalendarEvent): Meeting {
     rawStart: event.rawStart,
     // Preserve server-resolved projectId from meeting_rules
     ...(('projectId' in event && event.projectId) ? { projectId: event.projectId as string } : {}),
+    // Preserve server-resolved workspaceId from meeting_rules
+    ...(('workspaceId' in event && event.workspaceId) ? { workspaceId: event.workspaceId as string } : {}),
   };
 
   // Use server-extracted Zoom info (from location, description, or conferenceData)

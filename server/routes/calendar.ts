@@ -243,16 +243,20 @@ calendarRouter.post('/events', async (
         const supabase = getSupabase();
         const { data: rules } = await supabase
           .from('meeting_rules')
-          .select('name_pattern, project_id')
+          .select('name_pattern, project_id, target_workspace_id, workspace_id')
           .eq('user_id', result.userId)
           .eq('workspace_id', workspaceId);
 
         if (rules && rules.length > 0) {
           events = rawMapped.map((ev) => {
-            const match = (rules as Array<{ name_pattern: string; project_id: string }>)
+            const match = (rules as Array<{ name_pattern: string; project_id: string | null; target_workspace_id: string | null; workspace_id: string }>)
               .find((r) => ev.title.trim().toLowerCase() === r.name_pattern.trim().toLowerCase());
             if (match) {
-              return { ...ev, projectId: match.project_id };
+              return {
+                ...ev,
+                projectId: match.project_id ?? undefined,
+                workspaceId: match.target_workspace_id ?? match.workspace_id,
+              };
             }
             return ev;
           });

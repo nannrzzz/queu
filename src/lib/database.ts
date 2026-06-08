@@ -206,6 +206,7 @@ interface MeetingRuleRow {
   id: string;
   user_id: string;
   workspace_id: string;
+  target_workspace_id: string | null;
   name_pattern: string;
   project_id: string | null;
   created_at: string;

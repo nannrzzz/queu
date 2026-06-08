@@ -119,16 +119,19 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
   };
 
   const handleCreateRule = async () => {
-    if (!ruleProjectId) return;
+    if (!ruleProjectId || !selectedWorkspaceId) return;
     const project = activeProjects.find((p) => p.id === ruleProjectId);
     if (!project) return;
+    const ruleScopeWorkspaceId = workspaceId || currentWorkspaceId || selectedWorkspaceId;
+    if (!ruleScopeWorkspaceId) return;
     const { data, error } = await supabase
       .from('meeting_rules')
       .upsert({
         user_id: user.id,
-        workspace_id: project.workspace_id,
+        workspace_id: ruleScopeWorkspaceId,
         name_pattern: current.title,
         project_id: ruleProjectId,
+        target_workspace_id: selectedWorkspaceId,
       }, { onConflict: 'user_id,workspace_id,name_pattern' })
       .select()
       .single();
@@ -138,7 +141,7 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
       return;
     }
 
-    await assignProject(current.id, ruleProjectId, user.id, project.workspace_id);
+    await assignProject(current.id, ruleProjectId, user.id, selectedWorkspaceId);
     toast.success(`Rule created — "${current.title}" will auto-assign from now on`);
     setShowRuleDialog(false);
     setRuleProjectId('');
@@ -246,7 +249,12 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
 
             <div className="flex items-center gap-2 flex-wrap">
               <button
-                onClick={() => { setShowRuleDialog(true); setRuleProjectId(activeProjects[0]?.id ?? ''); }}
+                onClick={() => {
+                  setShowRuleDialog(true);
+                  if (!ruleProjectId || !activeProjects.some((p) => p.id === ruleProjectId)) {
+                    setRuleProjectId(activeProjects[0]?.id ?? '');
+                  }
+                }}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm text-purple-400 hover:bg-purple-400/10 border-2 border-transparent hover:border-purple-400/30 transition-colors"
                 title="Create an auto-assign rule for this meeting title"
               >
@@ -286,6 +294,24 @@ export function QuickAssignWidget({ projects, workspaceId, onRuleCreated }: Quic
               <p className="font-medium text-foreground">"{current.title}"</p>
             </div>
             <p className="text-sm text-muted-foreground">will be automatically assigned to:</p>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Target workspace</label>
+              <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Pick a workspace" />
+                </SelectTrigger>
+                <SelectContent>
+                  {workspaces.map((ws) => (
+                    <SelectItem key={ws.id} value={ws.id}>
+                      <div className="flex items-center gap-2">
+                        <div className={`w-2.5 h-2.5 ${ws.color} rounded-full`} />
+                        {ws.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="space-y-2">
               {activeProjects.map((p) => (
                 <label
