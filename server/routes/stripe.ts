@@ -31,7 +31,17 @@ function getStripeClient(): Stripe | null {
 }
 
 function getAppUrl(): string {
-  const raw = (process.env.APP_URL || process.env.ALLOWED_ORIGIN || 'http://localhost:3000').trim();
+  // ALLOWED_ORIGIN is a CORS allow-list and is frequently comma-separated
+  // (`https://queu-gamma.vercel.app,https://www.queu.app,https://queu.app`).
+  // We can't pass that whole string to Stripe — it's not a URL. So:
+  //  1. Prefer APP_URL (single canonical origin).
+  //  2. Otherwise take the FIRST entry from ALLOWED_ORIGIN.
+  //  3. Otherwise fall back to localhost dev.
+  const rawAppUrl = (process.env.APP_URL ?? '').trim();
+  const rawAllowed = (process.env.ALLOWED_ORIGIN ?? '').trim();
+  const allowedFirst = rawAllowed.split(',')[0]?.trim() ?? '';
+  const raw = rawAppUrl || allowedFirst || 'http://localhost:3000';
+
   // Strip trailing slash + force a scheme. Stripe rejects URLs without an
   // explicit https:// prefix with `url_invalid: Invalid URL: An explicit
   // scheme (such as https) must be provided.` (Pass S1 prod 2026-06-08).
@@ -195,14 +205,6 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     }
 
     const appUrl = getAppUrl();
-    // Debug 2026-06-08: surface what we actually pass to Stripe so we can
-    // diagnose 'Not a valid URL' in prod without Railway shell access.
-    console.log('[stripe] checkout appUrl resolved:', {
-      appUrl,
-      rawAppUrlEnv: process.env.APP_URL,
-      rawAllowedOriginEnv: process.env.ALLOWED_ORIGIN,
-      successUrl: `${appUrl}/settings?tab=billing&checkout=success`,
-    });
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
@@ -228,13 +230,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     const stack = err instanceof Error ? err.stack : '';
     const rawType = err instanceof Error ? err.constructor.name : typeof err;
     console.error('[stripe] checkout error:', { message, type: rawType, stack });
-    // Debug 2026-06-08: include resolved appUrl in the surfaced error so we
-    // can diagnose without Railway shell access. Safe — owner-only endpoint.
-    const debugAppUrl = getAppUrl();
-    res.status(500).json({
-      error: `Failed to create checkout session: ${message}`,
-      debug: { appUrl: debugAppUrl, hasAppUrlEnv: !!process.env.APP_URL, hasAllowedOriginEnv: !!process.env.ALLOWED_ORIGIN },
-    });
+    res.status(500).json({ error: `Failed to create checkout session: ${message}` });
   }
 });
 
