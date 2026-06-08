@@ -19,6 +19,8 @@ import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
 import type { Workspace } from '@/store/types';
+import { canCreateAnotherWorkspace } from '@/lib/plan';
+import { UpgradePrompt } from '@/components/billing/UpgradePrompt';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
 import { Button } from './ui/button';
 import { ColorWheelPicker } from './ui/color-wheel-picker';
@@ -102,9 +104,18 @@ function SortableWorkspaceTab({
   );
 }
 
-function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function CreateWorkspaceDialog({
+  open,
+  onOpenChange,
+  ownedWorkspaces,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  ownedWorkspaces: Workspace[];
+}) {
   const { addWorkspace, setCurrentWorkspace } = useWorkspaceStore();
   const { user } = useUserStore();
+  const canCreate = canCreateAnotherWorkspace(ownedWorkspaces);
 
   const [name, setName] = useState('');
   const [type, setType] = useState<Workspace['type']>('work');
@@ -117,7 +128,7 @@ function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   };
 
   const handleCreate = async () => {
-    if (!name.trim() || !user.id) return;
+    if (!name.trim() || !user.id || !canCreate) return;
     const ws = await addWorkspace(
       {
         name: name.trim(),
@@ -139,46 +150,54 @@ function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <DialogTitle>Create New Workspace</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div>
-            <label className="mb-2 block text-sm font-medium">Name</label>
-            <Input
-              placeholder="e.g., Work, Personal"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleCreate();
-              }}
-            />
-          </div>
+        {!canCreate ? (
+          <UpgradePrompt
+            feature="Multiple workspaces"
+            description="Free plan is limited to 1 workspace. Pro gets unlimited workspaces, perfect for separating work, personal, and client projects."
+            workspaceId={ownedWorkspaces[0]?.id ?? ''}
+          />
+        ) : (
+          <div className="space-y-4">
+            <div>
+              <label className="mb-2 block text-sm font-medium">Name</label>
+              <Input
+                placeholder="e.g., Work, Personal"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleCreate();
+                }}
+              />
+            </div>
 
-          <div>
-            <label className="mb-2 block text-sm font-medium">Type</label>
-            <Select value={type} onValueChange={(value: Workspace['type']) => setType(value)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="work">Work</SelectItem>
-                <SelectItem value="personal">Personal</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+            <div>
+              <label className="mb-2 block text-sm font-medium">Type</label>
+              <Select value={type} onValueChange={(value: Workspace['type']) => setType(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="work">Work</SelectItem>
+                  <SelectItem value="personal">Personal</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-          <div>
-            <label className="mb-2 block text-sm font-medium">Color</label>
-            <ColorWheelPicker value={color} onChange={setColor} />
-          </div>
+            <div>
+              <label className="mb-2 block text-sm font-medium">Color</label>
+              <ColorWheelPicker value={color} onChange={setColor} />
+            </div>
 
-          <div className="flex gap-2 pt-2">
-            <Button className="flex-1" onClick={() => void handleCreate()} disabled={!name.trim()}>
-              Create Workspace
-            </Button>
-            <Button variant="outline" onClick={() => { reset(); onOpenChange(false); }}>
-              Cancel
-            </Button>
+            <div className="flex gap-2 pt-2">
+              <Button className="flex-1" onClick={() => void handleCreate()} disabled={!name.trim()}>
+                Create Workspace
+              </Button>
+              <Button variant="outline" onClick={() => { reset(); onOpenChange(false); }}>
+                Cancel
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -210,6 +229,18 @@ export function WorkspaceTabs() {
     () => orderedIds.map((id) => workspaceById.get(id)).filter((w): w is Workspace => Boolean(w)),
     [orderedIds, workspaceById]
   );
+  const ownedWorkspaces = useMemo(() => {
+    if (!user.id) return [];
+
+    const hasOwnershipMetadata = workspaces.some((workspace) =>
+      workspaceMetaRef.current.has(workspace.id)
+    );
+    if (!hasOwnershipMetadata) return workspaces;
+
+    return workspaces.filter(
+      (workspace) => workspaceMetaRef.current.get(workspace.id)?.owner_id === user.id
+    );
+  }, [orderedIds, user.id, workspaces]);
 
   useEffect(() => {
     setOrderedIds((prev) => {
@@ -460,7 +491,11 @@ export function WorkspaceTabs() {
         </Button>
       </div>
 
-      <CreateWorkspaceDialog open={showCreate} onOpenChange={setShowCreate} />
+      <CreateWorkspaceDialog
+        open={showCreate}
+        onOpenChange={setShowCreate}
+        ownedWorkspaces={ownedWorkspaces}
+      />
     </>
   );
 }

@@ -8,6 +8,11 @@ import type { Database } from '../../src/lib/database';
 export const workspaceRouter = Router();
 type TaskStatus = Database['public']['Tables']['tasks']['Row']['status'];
 
+// Pass S2 note:
+// Workspace creation currently happens client-side via src/store/useWorkspaceStore.addWorkspace
+// (direct Supabase insert), so this router has no server-side create endpoint to gate yet.
+// Pass S3 should add a server-owned create route and enforce the Free-plan workspace cap here.
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function getSupabase() {

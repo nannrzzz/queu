@@ -1,4 +1,4 @@
-import { Workspace } from '@/store/types';
+import type { Workspace } from '@/store/types';
 
 export function isPro(workspace: Workspace | undefined): boolean {
   if (!workspace) return false;
@@ -20,4 +20,9 @@ export function planLabel(workspace: Workspace | undefined): string {
     return 'Pro';
   }
   return 'Free';
+}
+
+export function canCreateAnotherWorkspace(ownedWorkspaces: Workspace[]): boolean {
+  if (ownedWorkspaces.length === 0) return true;
+  return ownedWorkspaces.some((workspace) => isPro(workspace));
 }

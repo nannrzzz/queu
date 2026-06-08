@@ -2,6 +2,8 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import OpenAI from 'openai';
 import { withQueuVoice, withQueuVoiceJson } from '../lib/queuVoice.ts';
 import { verifyClerkJwt } from '../lib/auth.ts';
+import { supabaseAdmin } from '../lib/supabase.ts';
+import { isPro, type PlanRow } from '../lib/plan.ts';
 
 export const aiRouter = Router();
 
@@ -35,6 +37,7 @@ function getOpenAI() {
 interface ChatRequestBody {
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
   context?: {
+    workspaceId?: string;
     meetingTitle?: string;
     project?: string;
     workspaceDescription?: string;
@@ -164,6 +167,33 @@ function sanitizeDailyBrief(raw: unknown): DailyBriefResult['brief'] {
 
 aiRouter.post('/chat', async (req: Request<Record<string, string>, object, ChatRequestBody>, res: Response) => {
   const { messages, context } = req.body;
+  const workspaceId = req.body?.context?.workspaceId;
+
+  if (!workspaceId) {
+    res.status(400).json({ error: 'workspaceId is required in context' });
+    return;
+  }
+
+  const { data: ws, error } = await supabaseAdmin
+    .from('workspaces')
+    .select('plan, plan_status')
+    .eq('id', workspaceId)
+    .maybeSingle();
+
+  if (error || !ws) {
+    res.status(404).json({ error: 'Workspace not found' });
+    return;
+  }
+
+  if (!isPro(ws as PlanRow)) {
+    res.status(402).json({
+      error: 'AI Assistant requires Pro. Upgrade or start your 14-day free trial.',
+      code: 'feature_locked_pro',
+      feature: 'ai_assistant',
+    });
+    return;
+  }
+
   if (!messages?.length) { res.status(400).json({ error: 'messages array required' }); return; }
 
   try {

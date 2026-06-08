@@ -70,6 +70,7 @@ async function fetchAuthJson<T>(path: string, authToken: string, init: RequestIn
 // ─── AI endpoints ────────────────────────────────────────────────────────────
 
 export interface ChatContext {
+  workspaceId: string;
   meetingTitle?: string;
   project?: string;
   workspaceDescription?: string;

@@ -6,6 +6,8 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
 import { ai, type ChatMessage, type ChatContext } from '@/lib/api';
+import { UpgradePrompt } from '@/components/billing/UpgradePrompt';
+import { isPro } from '@/lib/plan';
 import { useUserStore } from '@/store/useUserStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -34,8 +36,9 @@ function getQuickActions(projectName?: string) {
 export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const { user } = useUserStore();
   const { tasks } = useTaskStore();
-  const { currentWorkspace } = useWorkspaceStore();
-  const activeWorkspace = currentWorkspace();
+  const currentWorkspace = useWorkspaceStore((state) => state.currentWorkspace());
+  const activeWorkspace = currentWorkspace;
+  const isAiLocked = Boolean(activeWorkspace?.id) && !isPro(activeWorkspace);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -53,6 +56,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
 
   const buildContext = (): ChatContext => ({
     ...context,
+    workspaceId: activeWorkspace?.id ?? context?.workspaceId ?? '',
     // Pass workspace name + description as project context so AI knows the user's goals
     project: context?.project ?? activeWorkspace?.name,
     meetingTitle: context?.meetingTitle,
@@ -80,9 +84,10 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
     setIsLoading(true);
 
     try {
+      const chatContext = buildContext();
       const { reply } = await ai.chat(
         updatedMessages.filter((m) => m.role !== 'system'),
-        buildContext()
+        chatContext
       );
       setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
     } catch (err) {
@@ -111,42 +116,73 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
     taskCount: tasks.filter((t) => t.status !== 'completed').length,
   };
 
-  return (
-    <div className="min-h-screen bg-muted/30 flex flex-col">
-      {/* Header */}
-      <div className="bg-card shadow-sm">
-        <div className="px-4 py-4">
-          <div className="flex items-center gap-3 mb-4">
-            <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-            <div className="flex-1">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
-                  <Bot className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h1 className="font-bold text-foreground">Queu AI Assistant</h1>
-                  <p className="text-sm text-muted-foreground">Powered by GPT-4o mini</p>
-                </div>
+  const header = (
+    <div className="bg-card shadow-sm">
+      <div className="px-4 py-4">
+        <div className="flex items-center gap-3 mb-4">
+          <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+          <div className="flex-1">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                <Bot className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <h1 className="font-bold text-foreground">Queu AI Assistant</h1>
+                <p className="text-sm text-muted-foreground">Powered by GPT-4o mini</p>
               </div>
             </div>
           </div>
+        </div>
 
-          <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-0 p-4">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-medium text-foreground">{projectInfo.name}</h3>
-              <Badge variant="secondary" className="bg-blue-500 text-white">{projectInfo.category}</Badge>
+        <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-0 p-4">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="font-medium text-foreground">{projectInfo.name}</h3>
+            <Badge variant="secondary" className="bg-blue-500 text-white">{projectInfo.category}</Badge>
+          </div>
+          <div className="flex items-center gap-4 text-sm text-muted-foreground">
+            <div className="flex items-center gap-1">
+              <FileText className="w-4 h-4" />
+              <span>{projectInfo.taskCount} open tasks</span>
             </div>
-            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-              <div className="flex items-center gap-1">
-                <FileText className="w-4 h-4" />
-                <span>{projectInfo.taskCount} open tasks</span>
-              </div>
-            </div>
-          </Card>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+
+  if (isAiLocked && activeWorkspace) {
+    return (
+      <div className="min-h-screen bg-muted/30 flex flex-col">
+        {header}
+
+        <div className="flex-1 px-4 py-6">
+          <div className="space-y-4 max-w-3xl mx-auto">
+            <Card className="border-dashed border-muted-foreground/30 bg-muted/30 p-3">
+              <p className="text-sm text-muted-foreground">
+                AI chat input is disabled on Free. Upgrade this workspace to unlock the AI Assistant.
+              </p>
+            </Card>
+
+            <UpgradePrompt
+              feature="AI Assistant"
+              description="Get unlimited AI help with meeting prep, debriefs, task triage, and more."
+              workspaceId={activeWorkspace.id}
+            />
+          </div>
+        </div>
+
+        <div className="hidden" aria-hidden>
+          <Input disabled value="" onChange={() => undefined} />
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-muted/30 flex flex-col">
+      {header}
 
       {/* Messages */}
       <div className="flex-1 px-4 py-6 overflow-y-auto">
