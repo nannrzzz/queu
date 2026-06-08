@@ -16,9 +16,11 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Building, Home, Plus, ChevronsRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { canCreateAnotherWorkspace } from '@/lib/plan';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
 import type { Workspace } from '@/store/types';
+import { UpgradePrompt } from '@/components/billing/UpgradePrompt';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
 import { Button } from './ui/button';
 import { ColorWheelPicker } from './ui/color-wheel-picker';
@@ -103,33 +105,58 @@ function SortableWorkspaceTab({
 }
 
 function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { addWorkspace, setCurrentWorkspace } = useWorkspaceStore();
-  const { user } = useUserStore();
+  const { addWorkspaceWithGate, setCurrentWorkspace, workspaces, currentWorkspaceId } = useWorkspaceStore();
+  const { user, accountBilling } = useUserStore();
 
   const [name, setName] = useState('');
   const [type, setType] = useState<Workspace['type']>('work');
   const [color, setColor] = useState(colorOptions[1]?.value ?? 'bg-blue-500');
+  const [serverQuota, setServerQuota] = useState<{ owned?: number; quota?: number } | null>(null);
+
+  const ownedCount = useMemo(
+    () => workspaces.filter((workspace) => workspace.ownerId === user.id).length,
+    [workspaces, user.id]
+  );
+  const canCreate = canCreateAnotherWorkspace(ownedCount, accountBilling);
+  const quotaNote = accountBilling?.tier === 'pro'
+    ? 'Need more? Pro = 5 workspaces. Upgrade to Professional for 10.'
+    : 'Free includes 1 workspace. Pro includes 5 workspaces, AI on 1.';
+  const showUpgradePrompt = !canCreate || serverQuota !== null;
+  const quotaStatus = serverQuota?.quota && Number.isFinite(serverQuota.quota)
+    ? `Current: ${serverQuota.owned ?? ownedCount}/${serverQuota.quota}`
+    : `Current: ${ownedCount}/${accountBilling?.workspaceQuota ?? 1}`;
+  const checkoutWorkspaceId = currentWorkspaceId || workspaces.find((workspace) => workspace.ownerId === user.id)?.id;
 
   const reset = () => {
     setName('');
     setType('work');
     setColor(colorOptions[1]?.value ?? 'bg-blue-500');
+    setServerQuota(null);
   };
 
   const handleCreate = async () => {
-    if (!name.trim() || !user.id) return;
-    const ws = await addWorkspace(
-      {
-        name: name.trim(),
-        type,
-        color,
-        memberCount: 1,
-      },
-      user.id
-    );
-    setCurrentWorkspace(ws.id);
-    reset();
-    onOpenChange(false);
+    if (!name.trim() || !user.id || showUpgradePrompt) return;
+    try {
+      const ws = await addWorkspaceWithGate(
+        {
+          name: name.trim(),
+          type,
+          color,
+          memberCount: 1,
+        },
+        user.id
+      );
+      setCurrentWorkspace(ws.id);
+      reset();
+      onOpenChange(false);
+    } catch (err) {
+      const quotaError = err as Error & { code?: string; owned?: number; quota?: number };
+      if (quotaError.code === 'feature_locked_workspace_quota') {
+        setServerQuota({ owned: quotaError.owned, quota: quotaError.quota });
+        return;
+      }
+      console.error('[WorkspaceTabs] create workspace failed:', err);
+    }
   };
 
   return (
@@ -139,46 +166,59 @@ function CreateWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <DialogTitle>Create New Workspace</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div>
-            <label className="mb-2 block text-sm font-medium">Name</label>
-            <Input
-              placeholder="e.g., Work, Personal"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleCreate();
-              }}
+        {showUpgradePrompt ? (
+          <div className="space-y-3">
+            <UpgradePrompt
+              workspaceId={checkoutWorkspaceId}
+              title="Workspace Limit Reached"
+              note={`${quotaStatus}. ${quotaNote}`}
             />
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium">Type</label>
-            <Select value={type} onValueChange={(value: Workspace['type']) => setType(value)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="work">Work</SelectItem>
-                <SelectItem value="personal">Personal</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium">Color</label>
-            <ColorWheelPicker value={color} onChange={setColor} />
-          </div>
-
-          <div className="flex gap-2 pt-2">
-            <Button className="flex-1" onClick={() => void handleCreate()} disabled={!name.trim()}>
-              Create Workspace
-            </Button>
             <Button variant="outline" onClick={() => { reset(); onOpenChange(false); }}>
-              Cancel
+              Close
             </Button>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-4">
+            <div>
+              <label className="mb-2 block text-sm font-medium">Name</label>
+              <Input
+                placeholder="e.g., Work, Personal"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleCreate();
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-medium">Type</label>
+              <Select value={type} onValueChange={(value: Workspace['type']) => setType(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="work">Work</SelectItem>
+                  <SelectItem value="personal">Personal</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-medium">Color</label>
+              <ColorWheelPicker value={color} onChange={setColor} />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <Button className="flex-1" onClick={() => void handleCreate()} disabled={!name.trim()}>
+                Create Workspace
+              </Button>
+              <Button variant="outline" onClick={() => { reset(); onOpenChange(false); }}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

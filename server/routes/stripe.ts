@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import Stripe from 'stripe';
 import { getClerkUser, verifyClerkJwt } from '../lib/auth.ts';
+import { getAiEnabledWorkspaceIds } from '../lib/accountBilling.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 
 export const stripeRouter = Router();
@@ -16,11 +17,32 @@ type PlanStatus =
   | 'incomplete_expired'
   | 'unpaid';
 
+type BillingTier = 'free' | 'pro' | 'professional';
+
 interface WorkspaceBillingRow {
   id: string;
   owner_id: string;
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
+}
+
+interface AccountBillingRow {
+  user_id: string;
+  tier: BillingTier;
+  plan_status: PlanStatus;
+  workspace_quota: number;
+  ai_workspace_quota: number;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  plan_renewed_at: string | null;
+  plan_renews_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface OwnerAccountContext {
+  workspace: WorkspaceBillingRow;
+  accountBilling: AccountBillingRow | null;
 }
 
 function getStripeClient(): Stripe | null {
@@ -119,20 +141,188 @@ function getInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
   return asStringId(legacySubscription);
 }
 
-async function getOwnedWorkspace(workspaceId: string, ownerId: string): Promise<WorkspaceBillingRow | null> {
+function defaultAccountBilling(userId: string): AccountBillingRow {
+  const now = new Date().toISOString();
+  return {
+    user_id: userId,
+    tier: 'free',
+    plan_status: 'active',
+    workspace_quota: 1,
+    ai_workspace_quota: 0,
+    stripe_customer_id: null,
+    stripe_subscription_id: null,
+    plan_renewed_at: null,
+    plan_renews_at: null,
+    created_at: now,
+    updated_at: now,
+  };
+}
+
+function mergeDefined<T extends object>(base: T, patch: Partial<T>): T {
+  const next = { ...base } as T;
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== undefined) {
+      (next as Record<string, unknown>)[key] = value;
+    }
+  }
+  return next;
+}
+
+async function getAccountBillingByUserId(userId: string): Promise<AccountBillingRow | null> {
   const { data, error } = await (supabaseAdmin as any)
+    .from('account_billing')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return (data ?? null) as AccountBillingRow | null;
+}
+
+async function getAccountBillingBySubscriptionId(subscriptionId: string): Promise<AccountBillingRow | null> {
+  const { data, error } = await (supabaseAdmin as any)
+    .from('account_billing')
+    .select('*')
+    .eq('stripe_subscription_id', subscriptionId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return (data ?? null) as AccountBillingRow | null;
+}
+
+async function getAccountBillingByCustomerId(customerId: string): Promise<AccountBillingRow | null> {
+  const { data, error } = await (supabaseAdmin as any)
+    .from('account_billing')
+    .select('*')
+    .eq('stripe_customer_id', customerId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return (data ?? null) as AccountBillingRow | null;
+}
+
+async function upsertAccountBilling(userId: string, patch: Partial<AccountBillingRow>): Promise<AccountBillingRow> {
+  const existing = await getAccountBillingByUserId(userId);
+  const base = existing ?? defaultAccountBilling(userId);
+  const merged = mergeDefined(base, patch);
+  merged.user_id = userId;
+  merged.updated_at = new Date().toISOString();
+  if (!existing) {
+    merged.created_at = merged.updated_at;
+  }
+
+  const { error } = await (supabaseAdmin as any)
+    .from('account_billing')
+    .upsert(merged, { onConflict: 'user_id' });
+
+  if (error) throw new Error(error.message);
+  return merged;
+}
+
+async function getLegacyOwnerBySubscriptionId(subscriptionId: string): Promise<string | null> {
+  const { data, error } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .select('owner_id')
+    .eq('stripe_subscription_id', subscriptionId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return ((data as { owner_id?: string } | null)?.owner_id ?? null);
+}
+
+async function getLegacyOwnerByCustomerId(customerId: string): Promise<string | null> {
+  const { data, error } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .select('owner_id')
+    .eq('stripe_customer_id', customerId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return ((data as { owner_id?: string } | null)?.owner_id ?? null);
+}
+
+async function resolveBillingUserId(subscriptionId: string | null, customerId: string | null): Promise<string | null> {
+  if (subscriptionId) {
+    const bySub = await getAccountBillingBySubscriptionId(subscriptionId);
+    if (bySub?.user_id) return bySub.user_id;
+  }
+
+  if (customerId) {
+    const byCustomer = await getAccountBillingByCustomerId(customerId);
+    if (byCustomer?.user_id) return byCustomer.user_id;
+  }
+
+  if (subscriptionId) {
+    const ownerId = await getLegacyOwnerBySubscriptionId(subscriptionId);
+    if (ownerId) return ownerId;
+  }
+
+  if (customerId) {
+    const ownerId = await getLegacyOwnerByCustomerId(customerId);
+    if (ownerId) return ownerId;
+  }
+
+  return null;
+}
+
+async function updateLegacyWorkspacesByOwner(ownerId: string, patch: Record<string, unknown>): Promise<void> {
+  const { error } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .update(patch)
+    .eq('owner_id', ownerId);
+
+  if (error) throw new Error(error.message);
+}
+
+async function updateLegacyWorkspacesBySubscription(subscriptionId: string, patch: Record<string, unknown>): Promise<void> {
+  const { error } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .update(patch)
+    .eq('stripe_subscription_id', subscriptionId);
+
+  if (error) throw new Error(error.message);
+}
+
+async function disableAiForOwner(ownerId: string): Promise<void> {
+  const { error } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .update({ ai_enabled: false })
+    .eq('owner_id', ownerId);
+
+  if (error) throw new Error(error.message);
+}
+
+async function maybeEnableAiOnOriginWorkspace(ownerId: string, workspaceId: string | null): Promise<void> {
+  if (!workspaceId) return;
+
+  const enabled = await getAiEnabledWorkspaceIds(ownerId);
+  if (enabled.size > 0) return;
+
+  const { error } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .update({ ai_enabled: true })
+    .eq('id', workspaceId)
+    .eq('owner_id', ownerId);
+
+  if (error) throw new Error(error.message);
+}
+
+async function getOwnerAccount(workspaceId: string, ownerId: string): Promise<OwnerAccountContext | null> {
+  const { data: workspaceData, error: workspaceError } = await (supabaseAdmin as any)
     .from('workspaces')
     .select('id, owner_id, stripe_customer_id, stripe_subscription_id')
     .eq('id', workspaceId)
     .maybeSingle();
 
-  if (error) {
-    throw new Error(error.message);
+  if (workspaceError) {
+    throw new Error(workspaceError.message);
   }
 
-  const workspace = (data ?? null) as WorkspaceBillingRow | null;
+  const workspace = (workspaceData ?? null) as WorkspaceBillingRow | null;
   if (!workspace || workspace.owner_id !== ownerId) return null;
-  return workspace;
+
+  const accountBilling = await getAccountBillingByUserId(ownerId);
+  return { workspace, accountBilling };
 }
 
 async function getCustomerIdentity(userId: string): Promise<{ email?: string; name?: string }> {
@@ -179,28 +369,32 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
   }
 
   try {
-    const workspace = await getOwnedWorkspace(workspaceId, auth.userId);
-    if (!workspace) {
+    const ownerAccount = await getOwnerAccount(workspaceId, auth.userId);
+    if (!ownerAccount) {
       res.status(403).json({ error: 'Only the workspace owner can manage billing' });
       return;
     }
 
-    let customerId = workspace.stripe_customer_id;
+    let customerId = ownerAccount.accountBilling?.stripe_customer_id ?? ownerAccount.workspace.stripe_customer_id;
     if (!customerId) {
       const identity = await getCustomerIdentity(auth.userId);
       const customer = await stripe.customers.create({
         email: identity.email,
         name: identity.name,
-        metadata: { workspace_id: workspaceId },
+        metadata: { workspace_id: workspaceId, user_id: auth.userId },
       });
       customerId = customer.id;
+    }
 
-      const { error: updateError } = await (supabaseAdmin as any)
+    if (customerId) {
+      await upsertAccountBilling(auth.userId, { stripe_customer_id: customerId });
+
+      const { error: updateWorkspaceCustomerError } = await (supabaseAdmin as any)
         .from('workspaces')
         .update({ stripe_customer_id: customerId })
         .eq('id', workspaceId);
-      if (updateError) {
-        throw new Error(updateError.message);
+      if (updateWorkspaceCustomerError) {
+        throw new Error(updateWorkspaceCustomerError.message);
       }
     }
 
@@ -208,13 +402,14 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
-      customer: customerId,
+      customer: customerId ?? undefined,
       client_reference_id: workspaceId,
       success_url: `${appUrl}/settings?tab=billing&checkout=success`,
       cancel_url: `${appUrl}/settings?tab=billing`,
       subscription_data: {
         metadata: {
           workspace_id: workspaceId,
+          user_id: auth.userId,
         },
       },
     });
@@ -254,19 +449,20 @@ stripeRouter.post('/portal', async (req: Request, res: Response) => {
   }
 
   try {
-    const workspace = await getOwnedWorkspace(workspaceId, auth.userId);
-    if (!workspace) {
+    const ownerAccount = await getOwnerAccount(workspaceId, auth.userId);
+    if (!ownerAccount) {
       res.status(403).json({ error: 'Only the workspace owner can manage billing' });
       return;
     }
 
-    if (!workspace.stripe_customer_id) {
-      res.status(400).json({ error: 'No billing profile found for this workspace' });
+    const customerId = ownerAccount.accountBilling?.stripe_customer_id ?? ownerAccount.workspace.stripe_customer_id;
+    if (!customerId) {
+      res.status(400).json({ error: 'No billing profile found for this account' });
       return;
     }
 
     const portal = await stripe.billingPortal.sessions.create({
-      customer: workspace.stripe_customer_id,
+      customer: customerId,
       return_url: `${getAppUrl()}/settings?tab=billing`,
     });
 
@@ -332,71 +528,143 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
     return;
   }
 
+  const { data: workspaceData, error: workspaceError } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .select('id, owner_id')
+    .eq('id', workspaceId)
+    .maybeSingle();
+
+  if (workspaceError || !workspaceData) {
+    console.warn('[stripe] checkout.session.completed workspace not found', {
+      eventId: event.id,
+      workspaceId,
+      error: workspaceError?.message,
+    });
+    return;
+  }
+
+  const ownerId = (workspaceData as { owner_id?: string }).owner_id;
+  if (!ownerId) {
+    console.warn('[stripe] checkout.session.completed workspace missing owner', { eventId: event.id, workspaceId });
+    return;
+  }
+
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
   const period = getSubscriptionPeriodBounds(subscription);
   const nextStatus: PlanStatus = subscription.status === 'trialing' ? 'trialing' : 'active';
 
-  const patch: Record<string, unknown> = {
-    plan: 'pro',
+  await upsertAccountBilling(ownerId, {
+    tier: 'pro',
     plan_status: nextStatus,
+    workspace_quota: 5,
+    ai_workspace_quota: 1,
+    stripe_customer_id: customerId,
     stripe_subscription_id: subscription.id,
     plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
     plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
-  };
-  if (customerId) patch.stripe_customer_id = customerId;
+  });
 
-  const { error } = await (supabaseAdmin as any)
-    .from('workspaces')
-    .update(patch)
-    .eq('id', workspaceId);
+  await updateLegacyWorkspacesByOwner(ownerId, {
+    plan: 'pro',
+    plan_status: nextStatus,
+    stripe_customer_id: customerId,
+    stripe_subscription_id: subscription.id,
+    plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
+    plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
+  });
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  await maybeEnableAiOnOriginWorkspace(ownerId, workspaceId);
 }
 
 async function handleSubscriptionUpdated(event: Stripe.Event): Promise<void> {
   const subscription = event.data.object as Stripe.Subscription;
   const subscriptionId = subscription.id;
+  const customerId = asStringId(subscription.customer);
   if (!subscriptionId) return;
-  const period = getSubscriptionPeriodBounds(subscription);
 
-  const { error } = await (supabaseAdmin as any)
-    .from('workspaces')
-    .update({
-      plan: 'pro',
-      plan_status: normalizePlanStatus(subscription.status),
+  const planStatus = normalizePlanStatus(subscription.status);
+  const period = getSubscriptionPeriodBounds(subscription);
+  const ownerId = await resolveBillingUserId(subscriptionId, customerId);
+
+  if (ownerId) {
+    const accountPatch: Partial<AccountBillingRow> = {
+      plan_status: planStatus,
+      stripe_customer_id: customerId,
+      stripe_subscription_id: subscriptionId,
       plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
       plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
-    })
-    .eq('stripe_subscription_id', subscriptionId);
+    };
 
-  if (error) {
-    throw new Error(error.message);
+    if (planStatus === 'active' || planStatus === 'trialing') {
+      accountPatch.tier = 'pro';
+      accountPatch.workspace_quota = 5;
+      accountPatch.ai_workspace_quota = 1;
+    }
+
+    await upsertAccountBilling(ownerId, accountPatch);
+
+    await updateLegacyWorkspacesByOwner(ownerId, {
+      plan: 'pro',
+      plan_status: planStatus,
+      stripe_customer_id: customerId,
+      stripe_subscription_id: subscriptionId,
+      plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
+      plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
+    });
+    return;
   }
+
+  await updateLegacyWorkspacesBySubscription(subscriptionId, {
+    plan: 'pro',
+    plan_status: planStatus,
+    stripe_customer_id: customerId,
+    stripe_subscription_id: subscriptionId,
+    plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
+    plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
+  });
 }
 
 async function handleSubscriptionDeleted(event: Stripe.Event): Promise<void> {
   const subscription = event.data.object as Stripe.Subscription;
   const subscriptionId = subscription.id;
+  const customerId = asStringId(subscription.customer);
   if (!subscriptionId) return;
 
-  const update: Record<string, unknown> = {
+  const ownerId = await resolveBillingUserId(subscriptionId, customerId);
+
+  if (ownerId) {
+    await upsertAccountBilling(ownerId, {
+      tier: 'free',
+      plan_status: 'canceled',
+      workspace_quota: 1,
+      ai_workspace_quota: 0,
+      stripe_customer_id: customerId,
+      stripe_subscription_id: null,
+      plan_renewed_at: null,
+      plan_renews_at: null,
+    });
+
+    await disableAiForOwner(ownerId);
+
+    await updateLegacyWorkspacesByOwner(ownerId, {
+      plan: 'free',
+      plan_status: 'canceled',
+      stripe_customer_id: customerId,
+      stripe_subscription_id: null,
+      plan_renewed_at: null,
+      plan_renews_at: null,
+    });
+    return;
+  }
+
+  await updateLegacyWorkspacesBySubscription(subscriptionId, {
     plan: 'free',
     plan_status: 'canceled',
+    stripe_customer_id: customerId,
     stripe_subscription_id: null,
-  };
-  const customerId = asStringId(subscription.customer);
-  if (customerId) update.stripe_customer_id = customerId;
-
-  const { error } = await (supabaseAdmin as any)
-    .from('workspaces')
-    .update(update)
-    .eq('stripe_subscription_id', subscriptionId);
-
-  if (error) {
-    throw new Error(error.message);
-  }
+    plan_renewed_at: null,
+    plan_renews_at: null,
+  });
 }
 
 async function handleInvoicePaymentStatus(event: Stripe.Event, status: PlanStatus): Promise<void> {
@@ -407,14 +675,16 @@ async function handleInvoicePaymentStatus(event: Stripe.Event, status: PlanStatu
     return;
   }
 
-  const { error } = await (supabaseAdmin as any)
-    .from('workspaces')
-    .update({ plan_status: status })
-    .eq('stripe_subscription_id', subscriptionId);
+  const customerId = asStringId(invoice.customer);
+  const ownerId = await resolveBillingUserId(subscriptionId, customerId);
 
-  if (error) {
-    throw new Error(error.message);
+  if (ownerId) {
+    await upsertAccountBilling(ownerId, { plan_status: status, stripe_customer_id: customerId });
+    await updateLegacyWorkspacesByOwner(ownerId, { plan_status: status, stripe_customer_id: customerId });
+    return;
   }
+
+  await updateLegacyWorkspacesBySubscription(subscriptionId, { plan_status: status, stripe_customer_id: customerId });
 }
 
 export async function stripeWebhookHandler(req: Request, res: Response) {

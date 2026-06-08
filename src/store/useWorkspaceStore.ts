@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { freshAuthHeaders } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
-import type { Workspace } from './types';
 import type { HomeWidgetConfig } from '@/lib/homeWidgets';
 import type { Json } from '@/lib/database';
 import { createScopedStorage } from '@/lib/clientStateScope';
+import type { Workspace } from './types';
 
 // Version bump clears stale localStorage (old mock workspaces)
 const STORE_VERSION = 5;
@@ -18,6 +19,7 @@ interface WorkspaceStore {
   // Supabase-backed operations — all require userId
   loadFromSupabase: (userId: string) => Promise<void>;
   addWorkspace: (workspace: Omit<Workspace, 'id'>, userId: string) => Promise<Workspace>;
+  addWorkspaceWithGate: (workspace: Omit<Workspace, 'id'>, userId: string) => Promise<Workspace>;
   updateWorkspace: (id: string, updates: Partial<Omit<Workspace, 'id'>>, userId: string) => Promise<void>;
   setBrainDumpDefaultDue: (workspaceId: string, value: NonNullable<Workspace['brainDumpDefaultDue']>) => Promise<void>;
   updateHomeLayout: (workspaceId: string, layout: HomeWidgetConfig[]) => Promise<void>;
@@ -26,6 +28,7 @@ interface WorkspaceStore {
 
 type WorkspaceLoadRow = {
   id: string;
+  owner_id: string;
   name: string;
   type: string;
   color: string;
@@ -39,6 +42,8 @@ type WorkspaceLoadRow = {
   plan_renewed_at: string | null;
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
+  ai_enabled: boolean | null;
+  ai_messages_this_period: number | null;
 };
 
 const PLACEHOLDER: Workspace = {
@@ -48,6 +53,36 @@ const PLACEHOLDER: Workspace = {
   color: 'bg-gray-400',
   memberCount: 0,
 };
+
+function mapWorkspaceRow(row: WorkspaceLoadRow): Workspace {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    name: row.name,
+    type: (row.type as Workspace['type']) ?? 'work',
+    color: row.color ?? 'bg-blue-500',
+    memberCount: row.member_count ?? 1,
+    eventLabel: row.event_label ?? undefined,
+    brainDumpDefaultDue: (row.brain_dump_default_due as Workspace['brainDumpDefaultDue']) ?? 'this_week',
+    homeWidgetLayout: (row.home_widget_layout as unknown as HomeWidgetConfig[] | null) ?? null,
+    plan: row.plan ?? undefined,
+    planStatus: row.plan_status ?? undefined,
+    planRenewsAt: row.plan_renews_at ?? null,
+    planRenewedAt: row.plan_renewed_at ?? null,
+    stripeCustomerId: row.stripe_customer_id ?? null,
+    stripeSubscriptionId: row.stripe_subscription_id ?? null,
+    aiEnabled: row.ai_enabled ?? false,
+    aiMessagesThisPeriod: row.ai_messages_this_period ?? 0,
+  };
+}
+
+function upsertWorkspace(workspaces: Workspace[], next: Workspace): Workspace[] {
+  const idx = workspaces.findIndex((w) => w.id === next.id);
+  if (idx < 0) return [...workspaces, next];
+  const copy = [...workspaces];
+  copy[idx] = { ...copy[idx], ...next };
+  return copy;
+}
 
 export const useWorkspaceStore = create<WorkspaceStore>()(
   persist(
@@ -68,7 +103,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         // Fetch workspaces the user owns
         const { data: ownedData, error: ownedError } = await supabase
           .from('workspaces')
-          .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id')
+          .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id, ai_enabled, ai_messages_this_period')
           .eq('owner_id', userId)
           .order('created_at', { ascending: true });
 
@@ -98,7 +133,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         if (memberWorkspaceIds.length > 0) {
           const { data: mwData } = await supabase
             .from('workspaces')
-            .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id')
+            .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id, ai_enabled, ai_messages_this_period')
             .in('id', memberWorkspaceIds);
           memberWorkspaces = (mwData ?? []) as typeof memberWorkspaces;
         }
@@ -110,7 +145,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         for (const row of ownedData ?? []) {
           if (!seen.has(row.id as string)) {
             seen.add(row.id as string);
-            allRows.push(row as typeof allRows[number]);
+            allRows.push(row as WorkspaceLoadRow);
           }
         }
 
@@ -121,22 +156,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           }
         }
 
-        const workspaces: Workspace[] = allRows.map((row) => ({
-          id: row.id as string,
-          name: row.name as string,
-          type: (row.type as Workspace['type']) ?? 'work',
-          color: (row.color as string) ?? 'bg-blue-500',
-          memberCount: (row.member_count as number) ?? 1,
-          eventLabel: (row.event_label as string | null) ?? undefined,
-          brainDumpDefaultDue: (row.brain_dump_default_due as Workspace['brainDumpDefaultDue']) ?? 'this_week',
-          homeWidgetLayout: (row.home_widget_layout as unknown as HomeWidgetConfig[] | null) ?? null,
-          plan: row.plan ?? undefined,
-          planStatus: row.plan_status ?? undefined,
-          planRenewsAt: row.plan_renews_at ?? null,
-          planRenewedAt: row.plan_renewed_at ?? null,
-          stripeCustomerId: row.stripe_customer_id ?? null,
-          stripeSubscriptionId: row.stripe_subscription_id ?? null,
-        }));
+        const workspaces: Workspace[] = allRows.map(mapWorkspaceRow);
 
         set((state) => ({
           workspaces,
@@ -160,7 +180,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             member_count: workspace.memberCount ?? 1,
             event_label: workspace.eventLabel ?? null,
           })
-          .select('id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout')
+          .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id, ai_enabled, ai_messages_this_period')
           .single();
 
         if (error || !data) {
@@ -168,16 +188,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           throw new Error(error?.message ?? 'Failed to create workspace');
         }
 
-        const newWorkspace: Workspace = {
-          id: data.id as string,
-          name: data.name as string,
-          type: (data.type as Workspace['type']) ?? 'work',
-          color: (data.color as string) ?? 'bg-blue-500',
-          memberCount: (data.member_count as number) ?? 1,
-          eventLabel: (data.event_label as string | null) ?? undefined,
-          brainDumpDefaultDue: (data.brain_dump_default_due as Workspace['brainDumpDefaultDue']) ?? 'this_week',
-          homeWidgetLayout: (data.home_widget_layout as unknown as HomeWidgetConfig[] | null) ?? null,
-        };
+        const newWorkspace = mapWorkspaceRow(data as WorkspaceLoadRow);
 
         const { error: memberErr } = await supabase
           .from('workspace_members')
@@ -198,7 +209,53 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         // TODO: Pass G — profile refresh for legacy owner placeholders on session start.
 
         set((state) => ({
-          workspaces: [...state.workspaces, newWorkspace],
+          workspaces: upsertWorkspace(state.workspaces, newWorkspace),
+          currentWorkspaceId: state.workspaces.length === 0 ? newWorkspace.id : state.currentWorkspaceId,
+        }));
+
+        return newWorkspace;
+      },
+
+      addWorkspaceWithGate: async (workspace, userId) => {
+        const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+        const response = await fetch('/api/workspace/create', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            name: workspace.name,
+            type: workspace.type,
+            color: workspace.color,
+            memberCount: workspace.memberCount ?? 1,
+          }),
+        });
+
+        const payload = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          code?: string;
+          feature?: string;
+          owned?: number;
+          quota?: number;
+          workspace?: WorkspaceLoadRow;
+        };
+
+        if (!response.ok || !payload.workspace) {
+          const error = new Error(payload.error ?? `Failed to create workspace (${response.status})`) as Error & {
+            code?: string;
+            feature?: string;
+            owned?: number;
+            quota?: number;
+          };
+          error.code = payload.code;
+          error.feature = payload.feature;
+          error.owned = payload.owned;
+          error.quota = payload.quota;
+          throw error;
+        }
+
+        const newWorkspace = mapWorkspaceRow(payload.workspace);
+
+        set((state) => ({
+          workspaces: upsertWorkspace(state.workspaces, newWorkspace),
           currentWorkspaceId: state.workspaces.length === 0 ? newWorkspace.id : state.currentWorkspaceId,
         }));
 

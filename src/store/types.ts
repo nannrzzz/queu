@@ -86,6 +86,7 @@ export interface Task {
 
 export interface Workspace {
   id: string;
+  ownerId?: string;
   name: string;
   type: 'work' | 'personal';
   color: string;
@@ -102,8 +103,22 @@ export interface Workspace {
   planRenewedAt?: string | null;
   stripeCustomerId?: string | null;
   stripeSubscriptionId?: string | null;
+  aiEnabled?: boolean;
+  aiMessagesThisPeriod?: number;
   /** If true, this workspace is selected automatically on login */
   isDefault?: boolean;
+}
+
+export interface AccountBilling {
+  userId: string;
+  tier: 'free' | 'pro' | 'professional';
+  planStatus: 'active' | 'past_due' | 'canceled' | 'trialing' | 'incomplete' | 'incomplete_expired' | 'unpaid';
+  workspaceQuota: number;
+  aiWorkspaceQuota: number;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  planRenewedAt: string | null;
+  planRenewsAt: string | null;
 }
 
 export interface User {
