@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useUser } from '@clerk/clerk-react';
 import { supabase } from '@/lib/supabase';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 
@@ -12,6 +13,7 @@ type GateState = 'checking' | 'allowed' | 'waitlist' | 'waitlist-submitted';
 
 export function BetaGate({ children }: BetaGateProps) {
   const { user } = useUser();
+  const getFreshToken = useGetFreshClerkToken();
   const [state, setState] = useState<GateState>('checking');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -31,7 +33,7 @@ export function BetaGate({ children }: BetaGateProps) {
 
     const run = async () => {
       if (cancelled) return;
-      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      const clerkToken = (await getFreshToken()) ?? '';
       if (!clerkToken) {
         retryTimer = window.setTimeout(() => {
           void run();
@@ -66,6 +68,7 @@ export function BetaGate({ children }: BetaGateProps) {
       cancelled = true;
       if (retryTimer) window.clearTimeout(retryTimer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   const handleWaitlistSubmit = async (e: React.FormEvent) => {

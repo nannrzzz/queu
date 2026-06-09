@@ -1,29 +1,29 @@
 /**
- * Get a fresh Clerk session token, NOT the cached window var.
- * Falls back to the window var if Clerk isn't available (very rare).
- * Always prefer this over `window.__queu_clerk_token` in interactive callbacks.
+ * Get a fresh Clerk session token via the live Clerk session.
+ * Hook-only — components calling APIs should use this directly, never read
+ * tokens from `window` (security: any same-origin script could lift the JWT).
+ *
+ * Non-hook helpers in `src/lib/api.ts` (`freshAuthHeaders`) read from the
+ * module-level getter set in `AuthenticatedApp` instead.
  */
 import { useSession } from '@clerk/clerk-react';
 import { useCallback } from 'react';
+import { getApiClerkToken } from './api';
 
 export function useGetFreshClerkToken(): () => Promise<string | null> {
   const { session } = useSession();
 
   return useCallback(async () => {
-    if (!session) {
-      // Last-resort fallback — should not normally happen for signed-in users
-      return (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? null;
-    }
-    try {
-      const token = await session.getToken();
-      if (token) {
-        // Also refresh the global cache for non-hook call sites
-        (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token = token;
-        return token;
+    if (session) {
+      try {
+        const token = await session.getToken();
+        if (token) return token;
+      } catch (err) {
+        console.warn('[getFreshClerkToken] session.getToken failed:', err);
       }
-    } catch (err) {
-      console.warn('[getFreshClerkToken] session.getToken failed:', err);
     }
-    return (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? null;
+    // Last-resort fallback: the module-level cached token in api.ts.
+    // Not on `window` — that's the whole point of this rewrite.
+    return getApiClerkToken();
   }, [session]);
 }

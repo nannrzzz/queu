@@ -16,6 +16,7 @@ import { Switch } from './ui/switch';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { calendar, zoom, tokens, type CalendarListItem, type CalendarEvent } from '@/lib/api';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -2637,6 +2638,7 @@ const emptyRule = (): RuleForm => ({
 
 function AutomationsTab({ workspaceId }: { workspaceId: string }) {
   const { user } = useUserStore();
+  const getFreshToken = useGetFreshClerkToken();
   const [rules, setRules] = useState<RuleForm[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingRule, setEditingRule] = useState<RuleForm | null>(null);
@@ -2650,7 +2652,7 @@ function AutomationsTab({ workspaceId }: { workspaceId: string }) {
     if (!workspaceId) return;
     setLoading(true);
     try {
-      const token = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      const token = (await getFreshToken()) ?? '';
       // Pass 64: send Clerk JWT via Authorization header instead of ?clerkToken=
       // query string (tokens in URLs leak through access logs / Referer).
       const [rulesRes, membersRes, catsRes] = await Promise.all([
@@ -2700,7 +2702,7 @@ function AutomationsTab({ workspaceId }: { workspaceId: string }) {
     if (!editingRule || !editingRule.name_pattern.trim()) return;
     setSaving(true);
     try {
-      const token = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      const token = (await getFreshToken()) ?? '';
       const body = {
         workspaceId, clerkToken: token,
         name_pattern: editingRule.name_pattern.trim(),
@@ -2729,7 +2731,7 @@ function AutomationsTab({ workspaceId }: { workspaceId: string }) {
   const deleteRule = async (idx: number) => {
     const rule = rules[idx];
     if (!rule?.id) return;
-    const token = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+    const token = (await getFreshToken()) ?? '';
     const res = await fetch(`/api/task-rules/${rule.id}`, { method: 'DELETE', headers: { 'x-clerk-token': token } });
     if (res.ok) { toast.success('Rule deleted'); void load(); }
     else toast.error('Failed to delete rule');

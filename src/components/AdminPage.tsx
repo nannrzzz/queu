@@ -7,6 +7,7 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { supabase } from '@/lib/supabase';
+import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { toast } from 'sonner';
 
 interface Feedback {
@@ -93,6 +94,7 @@ export function AdminPage() {
   const [manualInviteName, setManualInviteName] = useState('');
   const [sendingInvite, setSendingInvite] = useState<string | null>(null);
   const { user: currentUser } = useUserStore();
+  const getFreshToken = useGetFreshClerkToken();
 
   useEffect(() => {
     if (!currentUser.id) return; // wait for store to hydrate
@@ -108,7 +110,7 @@ export function AdminPage() {
   const loadInviteData = async (_userId: string) => {
     // Pass 64 hardened the beta-invite routes to require a verified Clerk JWT
     // instead of an unauthenticated x-user-id header. Send Bearer token.
-    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token;
+    const clerkToken = await getFreshToken();
     if (!clerkToken) { console.warn('[AdminPage] loadInviteData: no Clerk token yet'); return; }
     const authHeaders = { 'Authorization': `Bearer ${clerkToken}` };
     const [waitlistRes, invitesRes] = await Promise.all([
@@ -128,7 +130,7 @@ export function AdminPage() {
   const sendInvite = async (email: string, name: string, key: string) => {
     setSendingInvite(key);
     try {
-      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token;
+      const clerkToken = await getFreshToken();
       if (!clerkToken) throw new Error('No Clerk token available');
       const res = await fetch('/api/beta-invite/send', {
         method: 'POST',
@@ -156,7 +158,7 @@ export function AdminPage() {
 
   const loadClerkUsers = async (_userId: string) => {
     try {
-      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token;
+      const clerkToken = await getFreshToken();
       if (!clerkToken) { console.warn('[AdminPage] No Clerk token available'); return; }
       const res = await fetch('/api/admin/users', {
         headers: { 'Authorization': `Bearer ${clerkToken}` },

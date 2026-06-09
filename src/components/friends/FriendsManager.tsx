@@ -214,7 +214,7 @@ export function FriendsManager() {
     let success = 0;
     let fail = 0;
     const failedEmails: string[] = [];
-    const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+    const clerkToken = (await getFreshToken()) ?? '';
 
     for (const email of validEmails) {
       try {
@@ -356,7 +356,7 @@ export function FriendsManager() {
   async function resendInvite(invite: PendingInvite) {
     setResendingId(invite.id);
     try {
-      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      const clerkToken = (await getFreshToken()) ?? '';
       const res = await fetch('/api/workspace/invite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(clerkToken ? { 'x-clerk-token': clerkToken } : {}) },
@@ -382,7 +382,7 @@ export function FriendsManager() {
   async function resendInviteForMember(member: Member) {
     setResendingId(member.id);
     try {
-      const clerkToken = (window as unknown as { __queu_clerk_token?: string }).__queu_clerk_token ?? '';
+      const clerkToken = (await getFreshToken()) ?? '';
       const res = await fetch('/api/workspace/invite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(clerkToken ? { 'x-clerk-token': clerkToken } : {}) },
