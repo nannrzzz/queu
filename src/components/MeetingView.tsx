@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import * as Sentry from '@sentry/react';
 import {
   ArrowLeft, Clock, Calendar, ExternalLink,
   CheckSquare, Plus, FileText, HelpCircle, Paperclip,
@@ -473,7 +474,15 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
       .select('*, meeting_activity_reactions(emoji, user_id)')
       .eq('meeting_id', meetingId)
       .order('created_at', { ascending: true });
-    if (error) return;
+    if (error) {
+      // Don't toast — this is a background poll. Log + Sentry only so it shows
+      // up in dashboards but doesn't bug the user every refresh interval.
+      console.error('[MeetingView] loadActivity error:', error);
+      Sentry.captureException(new Error(`MeetingView.loadActivity: ${error.message}`), {
+        tags: { op: 'meeting-activity-load' },
+      });
+      return;
+    }
     setActivity((data as DbActivity[]).map((row) => ({
       id: row.id, type: row.type,
       user: { name: row.user_name, avatar: row.user_avatar ?? '' },

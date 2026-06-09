@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { brainDump, type BrainDumpSession, type BrainDumpItem } from '@/lib/api';
 import { useTaskStore } from './useTaskStore';
+import { reportStoreLoadError, reportStoreWriteError } from './storeErrors';
 
 interface BrainDumpStore {
   sessions: BrainDumpSession[];
@@ -29,7 +30,7 @@ export const useBrainDumpStore = create<BrainDumpStore>((set, get) => ({
       );
       set({ sessions, pendingCount });
     } catch (err) {
-      console.error('[useBrainDumpStore] loadPending:', err);
+      reportStoreLoadError({ store: 'useBrainDumpStore', op: 'loadPending', error: err as Error });
     } finally {
       set({ isLoading: false });
     }
@@ -63,7 +64,12 @@ export const useBrainDumpStore = create<BrainDumpStore>((set, get) => ({
     } catch (err) {
       // Roll back on failure
       set({ sessions: snapshot });
-      console.error('[useBrainDumpStore] updateItem failed, rolled back:', err);
+      reportStoreWriteError({
+        store: 'useBrainDumpStore',
+        op: 'updateItem',
+        error: err as Error,
+        userMessage: 'Couldn’t save change. Reverted.',
+      });
       throw err;
     }
   },

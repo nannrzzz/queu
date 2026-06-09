@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import type { Json } from '@/lib/database';
 import type { Meeting } from './types';
 import { createScopedStorage } from '@/lib/clientStateScope';
+import { reportStoreLoadError, reportStoreWriteError } from './storeErrors';
 
 declare module './types' {
   interface Meeting {
@@ -40,6 +41,8 @@ interface DbMeeting {
 interface MeetingStore {
   meetings: Meeting[];
   isLoaded: boolean;
+  loadError: string | null;
+  clearLoadError: () => void;
   addMeeting: (meeting: Omit<Meeting, 'id'>) => void;
   getMeeting: (id: string) => Meeting | undefined;
   getUpcoming: () => Meeting[];
@@ -57,6 +60,8 @@ export const useMeetingStore = create<MeetingStore>()(
     (set, get) => ({
       meetings: [],
       isLoaded: false,
+      loadError: null,
+      clearLoadError: () => set({ loadError: null }),
 
       addMeeting: (meeting) =>
         set((state) => ({
@@ -146,7 +151,8 @@ export const useMeetingStore = create<MeetingStore>()(
           .order('raw_start', { ascending: true });
 
         if (error) {
-          console.error('[useMeetingStore] loadFromSupabase error:', error);
+          const message = reportStoreLoadError({ store: 'useMeetingStore', op: 'loadFromSupabase', error });
+          set({ isLoaded: true, loadError: message });
           return;
         }
 
@@ -175,7 +181,7 @@ export const useMeetingStore = create<MeetingStore>()(
           briefGeneratedAt: row.brief_generated_at ?? null,
         }));
 
-        set({ meetings, isLoaded: true });
+        set({ meetings, isLoaded: true, loadError: null });
       },
     }),
     {

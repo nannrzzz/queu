@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
 import type { Task, TaskAssignee } from './types';
 import { createScopedStorage } from '@/lib/clientStateScope';
+import { reportStoreLoadError, reportStoreWriteError } from './storeErrors';
 
 // ─── DB ↔ store mapping ───────────────────────────────────────────────────────
 
@@ -152,6 +153,8 @@ function taskToDbRow(task: Task, userId: string, workspaceId: string) {
 interface TaskStore {
   tasks: Task[];
   isLoaded: boolean;
+  loadError: string | null;
+  clearLoadError: () => void;
   loadFromSupabase: () => Promise<void>;
   addTask: (task: Omit<Task, 'id'>, userId?: string, workspaceId?: string, taskId?: string) => Promise<void>;
   updateTask: (id: string, updates: Partial<Task>, _userId?: string) => Promise<void>;
@@ -166,6 +169,8 @@ export const useTaskStore = create<TaskStore>()(
     (set, get) => ({
       tasks: [],
       isLoaded: false,
+      loadError: null,
+      clearLoadError: () => set({ loadError: null }),
 
       loadFromSupabase: async () => {
         const { data, error } = await supabase
@@ -174,12 +179,13 @@ export const useTaskStore = create<TaskStore>()(
           .order('created_at', { ascending: false });
 
         if (error) {
-          console.error('[useTaskStore] loadFromSupabase error:', error);
+          const message = reportStoreLoadError({ store: 'useTaskStore', op: 'loadFromSupabase', error });
+          set({ isLoaded: true, loadError: message });
           return;
         }
 
         const allRows = (data ?? []) as DbTask[];
-        set({ tasks: allRows.map(dbRowToTask), isLoaded: true });
+        set({ tasks: allRows.map(dbRowToTask), isLoaded: true, loadError: null });
       },
 
       addTask: async (task, userId, workspaceId = 'default', taskId) => {
@@ -192,12 +198,20 @@ export const useTaskStore = create<TaskStore>()(
             .from('tasks')
             .insert(taskToDbRow(newTask, userId, workspaceId));
           if (error) {
-            console.error('[useTaskStore] addTask error:', error);
+            // Rollback: remove the optimistic insert.
+            set((state) => ({ tasks: state.tasks.filter((t) => t.id !== newTask.id) }));
+            reportStoreWriteError({
+              store: 'useTaskStore',
+              op: 'addTask',
+              error,
+              userMessage: 'Couldn’t save task. Try again?',
+            });
           }
         }
       },
 
       updateTask: async (id, updates, _userId) => {
+        const previous = get().tasks.find((t) => t.id === id);
         set((state) => ({
           tasks: state.tasks.map((t) => (t.id === id ? { ...t, ...updates } : t)),
           isLoaded: true,
@@ -208,12 +222,24 @@ export const useTaskStore = create<TaskStore>()(
           .update({ ...partialTaskToDbRow(updates), updated_at: new Date().toISOString() })
           .eq('id', id);
         if (error) {
-          console.error('[useTaskStore] updateTask error:', error);
+          // Rollback to the previous task shape.
+          if (previous) {
+            set((state) => ({
+              tasks: state.tasks.map((t) => (t.id === id ? previous : t)),
+            }));
+          }
+          reportStoreWriteError({
+            store: 'useTaskStore',
+            op: 'updateTask',
+            error,
+            userMessage: 'Couldn’t update task. Changes reverted.',
+          });
         }
       },
 
       toggleTaskStatus: async (id, userId) => {
         const currentTask = get().tasks.find((task) => task.id === id);
+        const previousStatus = currentTask?.status;
         const nextStatus: Task['status'] = currentTask?.status === 'completed' ? 'not-started' : 'completed';
         set((state) => ({
           tasks: state.tasks.map((t) => {
@@ -234,16 +260,37 @@ export const useTaskStore = create<TaskStore>()(
             .update({ status: nextStatus, updated_at: new Date().toISOString() })
             .eq('id', id);
           if (error) {
-            console.error('[useTaskStore] toggleTaskStatus error:', error);
+            // Rollback the status flip.
+            if (previousStatus) {
+              set((state) => ({
+                tasks: state.tasks.map((t) => (t.id === id ? { ...t, status: previousStatus } : t)),
+              }));
+            }
+            reportStoreWriteError({
+              store: 'useTaskStore',
+              op: 'toggleTaskStatus',
+              error,
+              userMessage: 'Couldn’t update task status. Try again?',
+            });
           }
         }
       },
 
       deleteTask: async (id, _userId?: string) => {
+        const previous = get().tasks.find((t) => t.id === id);
         set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id), isLoaded: true }));
         const { error } = await supabase.from('tasks').delete().eq('id', id);
         if (error) {
-          console.error('[useTaskStore] deleteTask error:', error);
+          // Rollback: restore the task.
+          if (previous) {
+            set((state) => ({ tasks: [previous, ...state.tasks] }));
+          }
+          reportStoreWriteError({
+            store: 'useTaskStore',
+            op: 'deleteTask',
+            error,
+            userMessage: 'Couldn’t delete task. Restored it.',
+          });
         }
       },
 
