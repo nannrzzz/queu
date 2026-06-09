@@ -6,6 +6,8 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
 import { ai, type ChatMessage, type ChatContext } from '@/lib/api';
+import { aiEnabledForWorkspace } from '@/lib/plan';
+import { UpgradePrompt } from '@/components/billing/UpgradePrompt';
 import { useUserStore } from '@/store/useUserStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -31,6 +33,8 @@ function getQuickActions(projectName?: string) {
   ];
 }
 
+type ChatContextWithWorkspace = ChatContext & { workspaceId?: string };
+
 export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const { user } = useUserStore();
   const { tasks } = useTaskStore();
@@ -51,8 +55,9 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const buildContext = (): ChatContext => ({
+  const buildContext = (): ChatContextWithWorkspace => ({
     ...context,
+    workspaceId: activeWorkspace?.id,
     // Pass workspace name + description as project context so AI knows the user's goals
     project: context?.project ?? activeWorkspace?.name,
     meetingTitle: context?.meetingTitle,
@@ -110,6 +115,34 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
     category: context?.project ?? 'General',
     taskCount: tasks.filter((t) => t.status !== 'completed').length,
   };
+
+  if (!aiEnabledForWorkspace(activeWorkspace)) {
+    return (
+      <div className="min-h-screen bg-muted/30 flex flex-col">
+        <div className="bg-card shadow-sm">
+          <div className="px-4 py-4 flex items-center gap-3">
+            <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+            <div>
+              <h1 className="font-bold text-foreground">Queu AI Assistant</h1>
+              <p className="text-sm text-muted-foreground">AI is currently locked for this workspace.</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-1 px-4 py-6">
+          <div className="max-w-2xl mx-auto">
+            <UpgradePrompt
+              workspaceId={activeWorkspace?.id}
+              title="Enable AI for This Workspace"
+              note="Pro includes AI on 1 workspace. Enable it from Settings → Billing after checkout."
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-muted/30 flex flex-col">

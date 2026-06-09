@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { assertWorkspaceMember, assertWorkspaceAdmin, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
 import { findClerkUserByEmail } from '../lib/clerk.ts';
+import { canCreateWorkspaceForOwner } from '../lib/accountBilling.ts';
 import type { Database } from '../../src/lib/database';
 
 export const workspaceRouter = Router();
@@ -73,6 +74,82 @@ async function getWorkspaceInvitePreview(supabase: ReturnType<typeof getSupabase
     inviterName,
   } as const;
 }
+
+interface CreateWorkspaceBody {
+  name?: string;
+  type?: 'work' | 'personal';
+  color?: string;
+  memberCount?: number;
+}
+
+workspaceRouter.post('/create', async (req: Request, res: Response) => {
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const { name, type, color, memberCount } = req.body as CreateWorkspaceBody;
+  const trimmedName = name?.trim() ?? '';
+  if (!trimmedName) {
+    res.status(400).json({ error: 'name is required' });
+    return;
+  }
+
+  const quota = await canCreateWorkspaceForOwner(auth.userId);
+  if (!quota.ok) {
+    res.status(402).json({
+      error: 'Workspace quota reached. Upgrade to Pro to create more workspaces.',
+      code: 'feature_locked_workspace_quota',
+      feature: 'workspace_quota',
+      owned: quota.owned,
+      quota: quota.quota,
+    });
+    return;
+  }
+
+  const supabase = getSupabase();
+  const safeType: 'work' | 'personal' = type === 'personal' ? 'personal' : 'work';
+  const safeColor = typeof color === 'string' && color.trim() ? color.trim() : 'bg-blue-500';
+  const safeMemberCount = Number.isFinite(memberCount) && (memberCount as number) > 0
+    ? Math.floor(memberCount as number)
+    : 1;
+
+  const { data: workspace, error: createError } = await supabase
+    .from('workspaces')
+    .insert({
+      owner_id: auth.userId,
+      name: trimmedName,
+      type: safeType,
+      color: safeColor,
+      member_count: safeMemberCount,
+    })
+    .select('*')
+    .single();
+
+  if (createError || !workspace) {
+    res.status(500).json({ error: createError?.message ?? 'Failed to create workspace' });
+    return;
+  }
+
+  const { error: memberErr } = await supabase
+    .from('workspace_members')
+    .insert({
+      workspace_id: (workspace as { id: string }).id,
+      user_id: auth.userId,
+      name: '',
+      email: '',
+      role: 'owner',
+      status: 'active',
+      joined_at: new Date().toISOString(),
+    });
+
+  if (memberErr && memberErr.code !== '23505' && !memberErr.message.toLowerCase().includes('duplicate')) {
+    console.warn('[workspace/create] owner member insert error (non-fatal):', memberErr.message);
+  }
+
+  res.status(201).json({ workspace });
+});
 
 workspaceRouter.get('/invite/:token', async (req: Request, res: Response) => {
   const supabase = getSupabase();

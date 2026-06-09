@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import OpenAI from 'openai';
 import { withQueuVoice, withQueuVoiceJson } from '../lib/queuVoice.ts';
 import { verifyClerkJwt } from '../lib/auth.ts';
+import { supabaseAdmin } from '../lib/supabase.ts';
 
 export const aiRouter = Router();
 
@@ -34,7 +35,9 @@ function getOpenAI() {
 
 interface ChatRequestBody {
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
+  workspaceId?: string;
   context?: {
+    workspaceId?: string;
     meetingTitle?: string;
     project?: string;
     workspaceDescription?: string;
@@ -164,7 +167,35 @@ function sanitizeDailyBrief(raw: unknown): DailyBriefResult['brief'] {
 
 aiRouter.post('/chat', async (req: Request<Record<string, string>, object, ChatRequestBody>, res: Response) => {
   const { messages, context } = req.body;
+  const workspaceId = req.body.workspaceId ?? context?.workspaceId;
   if (!messages?.length) { res.status(400).json({ error: 'messages array required' }); return; }
+  if (!workspaceId) { res.status(400).json({ error: 'workspaceId required' }); return; }
+
+  const { data: ws, error } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .select('ai_enabled, ai_messages_this_period')
+    .eq('id', workspaceId)
+    .maybeSingle();
+
+  if (error || !ws) {
+    res.status(404).json({ error: 'Workspace not found' });
+    return;
+  }
+
+  if (!ws.ai_enabled) {
+    res.status(402).json({
+      error: 'AI Assistant is not enabled on this workspace. Upgrade to Pro or enable AI on this workspace from Settings → Billing.',
+      code: 'feature_locked_ai',
+      feature: 'ai_assistant',
+    });
+    return;
+  }
+
+  // Best-effort counter for future monthly metering; do not block chat.
+  void (supabaseAdmin as any)
+    .from('workspaces')
+    .update({ ai_messages_this_period: (ws.ai_messages_this_period ?? 0) + 1 })
+    .eq('id', workspaceId);
 
   try {
     const completion = await getOpenAI().chat.completions.create({
