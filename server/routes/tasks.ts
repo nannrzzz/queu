@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 import { logActivity } from './workspace.ts';
-import { assertWorkspaceMember, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
+import { assertWorkspaceMember, verifyClerkJwt, resolveActorIdentity } from '../lib/auth.ts';
 import type { Database } from '../../src/lib/database';
 
 export const tasksRouter = Router();
@@ -16,44 +16,8 @@ function getSupabase() {
 
 // Pass 73 — Quinn Q-20260526-003 (carry-over Pattern C). Notification
 // actor_name / actor_avatar were trusted from request body, allowing in-app
-// phishing (any member could craft a notification appearing to come from
-// anyone, including the workspace owner). This helper resolves actor identity
-// server-side from the verified Clerk userId + workspace, falling back to
-// Clerk when there's no workspace_member row yet (e.g. owner without an
-// explicit row).
-async function resolveActorIdentity(
-  supabase: SupabaseClient<Database>,
-  userId: string,
-  workspaceId: string
-): Promise<{ name: string; avatar: string | null }> {
-  const { data: member } = await supabase
-    .from('workspace_members')
-    .select('name, avatar')
-    .eq('workspace_id', workspaceId)
-    .eq('user_id', userId)
-    .eq('status', 'active')
-    .maybeSingle();
-
-  const memberRow = member as { name?: string | null; avatar?: string | null } | null;
-  if (memberRow?.name && memberRow.name.trim()) {
-    return { name: memberRow.name.trim(), avatar: memberRow.avatar ?? null };
-  }
-
-  const clerkUser = await getClerkUser(userId);
-  if (clerkUser) {
-    const first = clerkUser.firstName?.trim() ?? '';
-    const last = clerkUser.lastName?.trim() ?? '';
-    const full = `${first} ${last}`.trim();
-    const fallback =
-      full ||
-      clerkUser.username ||
-      clerkUser.emailAddresses?.[0]?.emailAddress ||
-      'Unknown user';
-    return { name: fallback, avatar: clerkUser.imageUrl ?? null };
-  }
-
-  return { name: 'Unknown user', avatar: null };
-}
+// phishing. The implementation lives in server/lib/auth.ts now (Pass Q4 —
+// Q-20260528-005) so workspace invite flows can share it.
 
 // =============================================================================
 // POST /api/tasks/assign

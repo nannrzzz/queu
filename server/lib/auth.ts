@@ -120,4 +120,53 @@ export async function getClerkUser(userId: string) {
   }
 }
 
+// =============================================================================
+// resolveActorIdentity
+// =============================================================================
+// Returns { name, avatar } for a verified Clerk userId acting in a workspace.
+// Resolution order (NEVER trusts request body — Pattern A anti-pattern):
+//   1. workspace_members row matching this user (active)
+//   2. Clerk user profile (firstName + lastName | username | email)
+//   3. Fallback string
+//
+// Originally lived in server/routes/tasks.ts (Pass 73 — Q-20260526-003).
+// Promoted to a shared module in Pass Q4 (Q-20260528-005) so workspace/invite
+// and workspace/accept-invite can use the same trusted identity instead of
+// reading `inviterName` / `name` from the request body.
+export async function resolveActorIdentity(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  workspaceId: string | null
+): Promise<{ name: string; avatar: string | null }> {
+  if (workspaceId) {
+    const { data: member } = await supabase
+      .from('workspace_members')
+      .select('name, avatar')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .maybeSingle();
+
+    const memberRow = member as { name?: string | null; avatar?: string | null } | null;
+    if (memberRow?.name && memberRow.name.trim()) {
+      return { name: memberRow.name.trim(), avatar: memberRow.avatar ?? null };
+    }
+  }
+
+  const clerkUser = await getClerkUser(userId);
+  if (clerkUser) {
+    const first = clerkUser.firstName?.trim() ?? '';
+    const last = clerkUser.lastName?.trim() ?? '';
+    const full = `${first} ${last}`.trim();
+    const fallback =
+      full ||
+      clerkUser.username ||
+      clerkUser.emailAddresses?.[0]?.emailAddress ||
+      'Unknown user';
+    return { name: fallback, avatar: clerkUser.imageUrl ?? null };
+  }
+
+  return { name: 'Unknown user', avatar: null };
+}
+
 export { getSupabase };

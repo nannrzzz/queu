@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
-import { assertWorkspaceMember, assertWorkspaceAdmin, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
+import { assertWorkspaceMember, assertWorkspaceAdmin, verifyClerkJwt, getClerkUser, resolveActorIdentity } from '../lib/auth.ts';
 import { findClerkUserByEmail } from '../lib/clerk.ts';
 import { canCreateWorkspaceForOwner } from '../lib/accountBilling.ts';
 import type { Database } from '../../src/lib/database';
@@ -172,17 +172,22 @@ interface WorkspaceInviteBody {
   workspaceId: string;
   email: string;
   toName?: string;
-  inviterName: string;
+  /**
+   * @deprecated Pass Q4 — server now resolves the inviter's name from
+   * workspace_members → Clerk and ignores this body value. Clients may
+   * keep sending it for backward compat.
+   */
+  inviterName?: string;
   workspaceName: string;
   frontendUrl?: string;
 }
 
 workspaceRouter.post('/invite', async (req: Request, res: Response) => {
-  const { workspaceId, email, toName, inviterName, workspaceName, frontendUrl } =
+  const { workspaceId, email, toName, workspaceName, frontendUrl } =
     req.body as WorkspaceInviteBody;
 
-  if (!workspaceId || !email || !inviterName || !workspaceName) {
-    res.status(400).json({ error: 'workspaceId, email, inviterName, and workspaceName are required' });
+  if (!workspaceId || !email || !workspaceName) {
+    res.status(400).json({ error: 'workspaceId, email, and workspaceName are required' });
     return;
   }
 
@@ -197,6 +202,12 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
     res.status(403).json({ error: 'Only workspace admins can invite members.' });
     return;
   }
+
+  // Pass Q4 — Quinn Q-20260528-005. Never trust `inviterName` from the body.
+  // Resolve from workspace_members → Clerk so the value cannot be spoofed.
+  const actor = await resolveActorIdentity(supabase, auth.userId, workspaceId);
+  const inviterName = actor.name;
+  const inviterAvatar = actor.avatar;
 
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -261,7 +272,7 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
       const { error: notificationError } = await supabase.from('notifications').insert({
         user_id: clerkUser.id,
         actor_name: inviterName,
-        actor_avatar: null,
+        actor_avatar: inviterAvatar,
         type: 'workspace_invite',
         meeting_id: null,
         meeting_title: null,
@@ -365,11 +376,19 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
 
 interface AcceptInviteBody {
   token: string;
+  /**
+   * @deprecated Pass Q4 — ignored. Server now resolves the member display
+   * name from Clerk so it cannot be spoofed. Clients may keep sending it
+   * for backward compat; this server will not honour it.
+   */
   name?: string;
 }
 
 workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
-  const { token, name } = req.body as AcceptInviteBody;
+  // Pass Q4 — Quinn Q-20260528-005. Stop reading `name` from the request body.
+  // Server resolves it from Clerk so a bad actor accepting their own invite
+  // can't spoof another user's name (e.g. impersonate the workspace owner).
+  const { token } = req.body as AcceptInviteBody;
 
   if (!token) {
     res.status(400).json({ error: 'token is required' });
@@ -453,11 +472,22 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
     .maybeSingle();
 
   if (!existingMember) {
+    // Resolve display name from Clerk (verified identity), falling back to the
+    // invite's preset name (set by the inviter, also trusted), then the email
+    // localpart. Never reads `name` from the body of THIS request.
+    const first = clerkUser?.firstName?.trim() ?? '';
+    const last = clerkUser?.lastName?.trim() ?? '';
+    const clerkFull = `${first} ${last}`.trim();
+    const resolvedName =
+      clerkFull ||
+      clerkUser?.username ||
+      inv.name ||
+      email.split('@')[0];
     const { error: memberErr } = await supabase.from('workspace_members').insert({
       workspace_id: inv.workspace_id,
       user_id: auth.userId,
       email,
-      name: name ?? inv.name ?? email.split('@')[0],
+      name: resolvedName,
       status: 'active',
       role: 'member',
     });
