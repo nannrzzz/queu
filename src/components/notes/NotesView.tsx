@@ -46,6 +46,7 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isError, setIsError] = useState<string | null>(null);
   const [showDialog, setShowDialog] = useState(openCreateOnMount ?? false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [defaultType, setDefaultType] = useState<NoteType>('note');
@@ -157,47 +158,53 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
   });
 
   const load = async () => {
-    const { data, error } = await supabase
-      .from('notes')
-      .select('*')
-      .eq('workspace_id', workspaceId)
-      .is('meeting_id', null)
-      .order('updated_at', { ascending: false });
+    setIsLoading(true);
+    setIsError(null);
+    try {
+      const { data, error } = await supabase
+        .from('notes')
+        .select('*')
+        .eq('workspace_id', workspaceId)
+        .is('meeting_id', null)
+        .order('updated_at', { ascending: false });
 
-    if (error) {
-      console.error('[NotesView] load:', error);
-    }
-    const rawNotes = (data ?? []) as (Note & { visibility: NoteVisibility })[];
+      if (error) throw error;
+      const rawNotes = (data ?? []) as (Note & { visibility: NoteVisibility })[];
 
-    const sharedNoteIds = rawNotes
-      .filter((n) => n.visibility === 'shared')
-      .map((n) => n.id);
+      const sharedNoteIds = rawNotes
+        .filter((n) => n.visibility === 'shared')
+        .map((n) => n.id);
 
-    let sharesMap: Record<string, NoteShare[]> = {};
-    if (sharedNoteIds.length > 0) {
-      const { data: sharesData } = await supabase
-        .from('note_shares')
-        .select('id, note_id, shared_type, shared_with_id')
-        .in('note_id', sharedNoteIds);
-      for (const s of sharesData ?? []) {
-        const row = s as { id: string; note_id: string; shared_type: 'member' | 'group'; shared_with_id: string };
-        const name = row.shared_type === 'member'
-          ? (wsMembers.find((m) => m.id === row.shared_with_id)?.name ?? 'Unknown')
-          : (wsGroups.find((g) => g.id === row.shared_with_id)?.name ?? 'Unknown');
-        const color = row.shared_type === 'group'
-          ? (wsGroups.find((g) => g.id === row.shared_with_id)?.color)
-          : undefined;
-        if (!sharesMap[row.note_id]) sharesMap[row.note_id] = [];
-        sharesMap[row.note_id].push({ id: row.id, shared_type: row.shared_type, shared_with_id: row.shared_with_id, name, color });
+      const sharesMap: Record<string, NoteShare[]> = {};
+      if (sharedNoteIds.length > 0) {
+        const { data: sharesData, error: sharesError } = await supabase
+          .from('note_shares')
+          .select('id, note_id, shared_type, shared_with_id')
+          .in('note_id', sharedNoteIds);
+        if (sharesError) throw sharesError;
+        for (const s of sharesData ?? []) {
+          const row = s as { id: string; note_id: string; shared_type: 'member' | 'group'; shared_with_id: string };
+          const name = row.shared_type === 'member'
+            ? (wsMembers.find((m) => m.id === row.shared_with_id)?.name ?? 'Unknown')
+            : (wsGroups.find((g) => g.id === row.shared_with_id)?.name ?? 'Unknown');
+          const color = row.shared_type === 'group'
+            ? (wsGroups.find((g) => g.id === row.shared_with_id)?.color)
+            : undefined;
+          if (!sharesMap[row.note_id]) sharesMap[row.note_id] = [];
+          sharesMap[row.note_id].push({ id: row.id, shared_type: row.shared_type, shared_with_id: row.shared_with_id, name, color });
+        }
       }
-    }
 
-    setNotes(rawNotes.map((n) => ({ ...n, shares: sharesMap[n.id] ?? [] })));
-    setIsLoading(false);
+      setNotes(rawNotes.map((n) => ({ ...n, shares: sharesMap[n.id] ?? [] })));
+    } catch (error) {
+      console.error('[NotesView] load:', error);
+      setIsError(error instanceof Error ? error.message : 'Failed to load notes.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
-    setIsLoading(true);
     if (!isPersonal && !loaded) return;
     void load();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -337,6 +344,15 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
       {isLoading && (
         <div className="flex items-center justify-center py-16">
           <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
+
+      {!isLoading && isError && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
+          <p className="text-sm text-destructive">{isError}</p>
+          <button onClick={() => void load()} className="text-xs font-semibold text-primary hover:underline">
+            Retry
+          </button>
         </div>
       )}
 

@@ -5,6 +5,7 @@ import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Badge } from './ui/badge';
 import { EmptyState } from './ui/EmptyState';
+import { DataState } from './ui/DataState';
 import { Checkbox } from './ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
@@ -91,6 +92,7 @@ function getEndOfWeek(todayStr: string): string {
 interface TaskColumnProps {
   title: string;
   tasks: Task[];
+  isLoaded: boolean;
   bucket: 'today' | 'week';
   todayStr: string;
   pinnedTaskIds: string[];
@@ -112,7 +114,7 @@ interface TaskColumnProps {
 }
 
 function TaskColumn({
-  title, tasks, bucket, todayStr, pinnedTaskIds, completedPulse,
+  title, tasks, isLoaded, bucket, todayStr, pinnedTaskIds, completedPulse,
   expandedTaskId, inlineDateTaskId, inlineDateDraft,
   onToggle, onExpand, onInlineDate, onInlineSave, onInlineCancel, onInlineDateDraftChange,
   onPin, onMeetingSelect, getMeeting, onAddTask, onViewAll,
@@ -157,109 +159,115 @@ function TaskColumn({
       </div>
 
       {/* Task list */}
-      <div className="space-y-2 flex-1">
-        {shown.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-4 rounded-xl border border-dashed border-border/50 text-center gap-2">
-            <p className="text-xs text-muted-foreground/50">
-              {bucket === 'today' ? 'Nothing due today 🎉' : 'Nothing due this week'}
-            </p>
-            <button onClick={onAddTask} className="text-xs font-semibold text-primary hover:underline">+ Add task</button>
-          </div>
-        ) : (
-          shown.map((task) => {
-            const isPinned = pinnedTaskIds.includes(task.id);
-            return (
-              <Card
-                key={task.id}
-                className={`p-3 border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} hover:shadow-sm transition-all group ${
-                  isPinned ? 'ring-1 ring-primary/20' : ''
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  <div className="relative mt-0.5 flex-shrink-0">
-                    <Checkbox
-                      checked={task.status === 'completed'}
-                      onCheckedChange={() => onToggle(task.id)}
-                      className={completedPulse === task.id ? 'scale-125 transition-transform duration-150' : 'transition-transform duration-150'}
-                    />
-                    {completedPulse === task.id && (
-                      <span className="absolute inset-0 rounded-sm animate-ping bg-green-400/40 pointer-events-none" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start gap-1">
-                      <h4
-                        className="text-sm font-medium flex items-center gap-1 cursor-pointer flex-1 min-w-0 text-foreground"
-                        onClick={() => onExpand(task.id)}
-                      >
-                        {isPinned && <Star className="w-3 h-3 text-amber-400 flex-shrink-0 fill-amber-400" />}
-                        <span className="truncate">{task.title}</span>
-                        {task.description && (
-                          expandedTaskId === task.id
-                            ? <ChevronUp className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
-                            : <ChevronDown className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
-                        )}
-                      </h4>
-                      <button
-                        onClick={() => onPin(task.id)}
-                        className={`p-0.5 rounded flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ${
-                          isPinned ? 'text-amber-400' : 'text-muted-foreground/30 hover:text-amber-400'
-                        }`}
-                        title={isPinned ? 'Unpin' : 'Pin to top'}
-                      >
-                        <Star className={`w-3 h-3 ${isPinned ? 'fill-amber-400' : ''}`} />
-                      </button>
+      <div className="flex-1">
+        <DataState
+          isLoaded={isLoaded}
+          isEmpty={shown.length === 0}
+          empty={(
+            <div className="flex flex-col items-center justify-center py-4 rounded-xl border border-dashed border-border/50 text-center gap-2">
+              <p className="text-xs text-muted-foreground/50">
+                {bucket === 'today' ? 'Nothing due today 🎉' : 'Nothing due this week'}
+              </p>
+              <button onClick={onAddTask} className="text-xs font-semibold text-primary hover:underline">+ Add task</button>
+            </div>
+          )}
+        >
+          <div className="space-y-2">
+            {shown.map((task) => {
+              const isPinned = pinnedTaskIds.includes(task.id);
+              return (
+                <Card
+                  key={task.id}
+                  className={`p-3 border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} hover:shadow-sm transition-all group ${
+                    isPinned ? 'ring-1 ring-primary/20' : ''
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    <div className="relative mt-0.5 flex-shrink-0">
+                      <Checkbox
+                        checked={task.status === 'completed'}
+                        onCheckedChange={() => onToggle(task.id)}
+                        className={completedPulse === task.id ? 'scale-125 transition-transform duration-150' : 'transition-transform duration-150'}
+                      />
+                      {completedPulse === task.id && (
+                        <span className="absolute inset-0 rounded-sm animate-ping bg-green-400/40 pointer-events-none" />
+                      )}
                     </div>
-                    {expandedTaskId === task.id && task.description && (
-                      <p className="text-xs text-muted-foreground mt-1 mb-1.5 whitespace-pre-wrap">{task.description}</p>
-                    )}
-                    <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground flex-wrap">
-                      {inlineDateTaskId === task.id ? (
-                        <div className="w-full" onClick={(e) => e.stopPropagation()}>
-                          <HorizonPicker value={inlineDateDraft} onChange={onInlineDateDraftChange} />
-                          <div className="flex gap-2 mt-1">
-                            <button onClick={() => onInlineSave(task.id)} className="text-xs font-semibold text-primary hover:underline">Save</button>
-                            <button onClick={onInlineCancel} className="text-xs text-muted-foreground hover:underline">Cancel</button>
-                          </div>
-                        </div>
-                      ) : (
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start gap-1">
+                        <h4
+                          className="text-sm font-medium flex items-center gap-1 cursor-pointer flex-1 min-w-0 text-foreground"
+                          onClick={() => onExpand(task.id)}
+                        >
+                          {isPinned && <Star className="w-3 h-3 text-amber-400 flex-shrink-0 fill-amber-400" />}
+                          <span className="truncate">{task.title}</span>
+                          {task.description && (
+                            expandedTaskId === task.id
+                              ? <ChevronUp className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
+                              : <ChevronDown className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
+                          )}
+                        </h4>
                         <button
-                          className={`flex items-center gap-1 hover:text-primary transition-colors ${
-                            isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-red-500' : ''
+                          onClick={() => onPin(task.id)}
+                          className={`p-0.5 rounded flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ${
+                            isPinned ? 'text-amber-400' : 'text-muted-foreground/30 hover:text-amber-400'
                           }`}
-                          onClick={() => onInlineDate(task.id, task.dueDate)}
+                          title={isPinned ? 'Unpin' : 'Pin to top'}
                         >
-                          {isOverdue(task.dueDate) && task.status !== 'completed'
-                            ? <AlertCircle className="w-3 h-3" />
-                            : <Clock className="w-3 h-3" />}
-                          {isoToDisplayLabel(task.dueDate)}
+                          <Star className={`w-3 h-3 ${isPinned ? 'fill-amber-400' : ''}`} />
                         </button>
+                      </div>
+                      {expandedTaskId === task.id && task.description && (
+                        <p className="text-xs text-muted-foreground mt-1 mb-1.5 whitespace-pre-wrap">{task.description}</p>
                       )}
-                      {task.category && <Badge variant="outline" className="text-[10px] py-0">{task.category}</Badge>}
-                      {task.meetingId && getMeeting(task.meetingId) && (
-                        <button
-                          className="flex items-center gap-1 text-muted-foreground/50 hover:text-primary"
-                          onClick={() => onMeetingSelect(task.meetingId!)}
-                        >
-                          <Calendar className="w-3 h-3" />
-                          <span className="truncate max-w-[80px]">{getMeeting(task.meetingId!)?.title}</span>
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground flex-wrap">
+                        {inlineDateTaskId === task.id ? (
+                          <div className="w-full" onClick={(e) => e.stopPropagation()}>
+                            <HorizonPicker value={inlineDateDraft} onChange={onInlineDateDraftChange} />
+                            <div className="flex gap-2 mt-1">
+                              <button onClick={() => onInlineSave(task.id)} className="text-xs font-semibold text-primary hover:underline">Save</button>
+                              <button onClick={onInlineCancel} className="text-xs text-muted-foreground hover:underline">Cancel</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            className={`flex items-center gap-1 hover:text-primary transition-colors ${
+                              isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-red-500' : ''
+                            }`}
+                            onClick={() => onInlineDate(task.id, task.dueDate)}
+                          >
+                            {isOverdue(task.dueDate) && task.status !== 'completed'
+                              ? <AlertCircle className="w-3 h-3" />
+                              : <Clock className="w-3 h-3" />}
+                            {isoToDisplayLabel(task.dueDate)}
+                          </button>
+                        )}
+                        {task.category && <Badge variant="outline" className="text-[10px] py-0">{task.category}</Badge>}
+                        {task.meetingId && getMeeting(task.meetingId) && (
+                          <button
+                            className="flex items-center gap-1 text-muted-foreground/50 hover:text-primary"
+                            onClick={() => onMeetingSelect(task.meetingId!)}
+                          >
+                            <Calendar className="w-3 h-3" />
+                            <span className="truncate max-w-[80px]">{getMeeting(task.meetingId!)?.title}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </Card>
-            );
-          })
-        )}
-        {overflow > 0 && (
-          <button
-            onClick={onViewAll}
-            className="w-full text-xs text-muted-foreground/60 hover:text-primary py-1.5 flex items-center justify-center gap-1 transition-colors"
-          >
-            +{overflow} more <ArrowRight className="w-3 h-3" />
-          </button>
-        )}
+                </Card>
+              );
+            })}
+            {overflow > 0 && (
+              <button
+                onClick={onViewAll}
+                className="w-full text-xs text-muted-foreground/60 hover:text-primary py-1.5 flex items-center justify-center gap-1 transition-colors"
+              >
+                +{overflow} more <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </DataState>
       </div>
     </div>
   );
@@ -297,8 +305,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
-  const { meetings: allStoreMeetings, getUpcoming, getPast, getMeeting } = useMeetingStore();
-  const { tasks, addTask, toggleTaskStatus, updateTask } = useTaskStore();
+  const { meetings: allStoreMeetings, isLoaded: isMeetingsLoaded, getUpcoming, getPast, getMeeting } = useMeetingStore();
+  const { tasks, isLoaded: isTasksLoaded, addTask, toggleTaskStatus, updateTask } = useTaskStore();
   const { pendingCount, loadPending } = useBrainDumpStore();
   const { user } = useUserStore();
   const { currentWorkspace, currentWorkspaceId } = useWorkspaceStore();
@@ -756,8 +764,10 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         </div>
       </div>
 
-      <div className="space-y-3">
-        {meetings.length === 0 && (
+      <DataState
+        isLoaded={isMeetingsLoaded}
+        isEmpty={meetings.length === 0}
+        empty={(
           <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-muted/40 border border-border/50">
             <p className="text-sm text-muted-foreground">
               {filterMode === 'today' ? `No ${eventPlural.toLowerCase()} today` :
@@ -773,87 +783,90 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
             </button>
           </div>
         )}
-        {meetings.map((meeting) => (
-          <Card
-            key={meeting.id}
-            className={`p-3 md:p-4 cursor-pointer hover:shadow-md transition-shadow active:opacity-80 border-l-4 ${getMeetingStripe(meeting)}`}
-            onClick={() => onMeetingSelect(meeting.id)}
-          >
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-2 flex-wrap">
-                  <h3 className="font-medium text-foreground">{meeting.title}</h3>
-                  {meeting.isPast
-                    ? <Badge className="text-xs bg-purple-100 text-purple-700 border-0">Debrief</Badge>
-                    : <Badge className="text-xs bg-blue-100 text-blue-700 border-0">Prep</Badge>
-                  }
-                  {meeting.recurrence && meeting.recurrence !== 'none' && (
-                    <Badge className="text-xs bg-muted text-muted-foreground border-0 flex items-center gap-1">
-                      <Repeat className="w-3 h-3" />
-                      {meeting.recurrence.charAt(0).toUpperCase() + meeting.recurrence.slice(1)}
-                    </Badge>
-                  )}
-                </div>
-                <div className="flex items-center gap-4 text-sm text-muted-foreground mb-2">
-                  <div className="flex items-center gap-1">
-                    <Calendar className="w-4 h-4" />
-                    <span>{formatMeetingWhen(meeting.date, meeting.time)}</span>
-                    {getRelativeTime(meeting.rawStart) && (
-                      <span className="ml-1 text-xs font-semibold text-primary/70">({getRelativeTime(meeting.rawStart)})</span>
+      >
+        <div className="space-y-3">
+          {meetings.map((meeting) => (
+            <Card
+              key={meeting.id}
+              className={`p-3 md:p-4 cursor-pointer hover:shadow-md transition-shadow active:opacity-80 border-l-4 ${getMeetingStripe(meeting)}`}
+              onClick={() => onMeetingSelect(meeting.id)}
+            >
+              <div className="flex items-start justify-between">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-2 flex-wrap">
+                    <h3 className="font-medium text-foreground">{meeting.title}</h3>
+                    {meeting.isPast
+                      ? <Badge className="text-xs bg-purple-100 text-purple-700 border-0">Debrief</Badge>
+                      : <Badge className="text-xs bg-blue-100 text-blue-700 border-0">Prep</Badge>
+                    }
+                    {meeting.recurrence && meeting.recurrence !== 'none' && (
+                      <Badge className="text-xs bg-muted text-muted-foreground border-0 flex items-center gap-1">
+                        <Repeat className="w-3 h-3" />
+                        {meeting.recurrence.charAt(0).toUpperCase() + meeting.recurrence.slice(1)}
+                      </Badge>
                     )}
                   </div>
-                  <Badge
-                    variant="secondary"
-                    className={`${meeting.projectColor} text-white border-0`}
-                  >
-                    {meeting.project}
-                  </Badge>
-                  {meeting.durationMinutes && (
-                    <Badge variant="outline" className="text-xs text-muted-foreground border-muted-foreground/30">
-                      {meeting.durationMinutes < 60
-                        ? `${meeting.durationMinutes} min`
-                        : meeting.durationMinutes % 60 === 0
-                        ? `${meeting.durationMinutes / 60} hr`
-                        : `${Math.floor(meeting.durationMinutes / 60)}h ${meeting.durationMinutes % 60}m`}
+                  <div className="flex items-center gap-4 text-sm text-muted-foreground mb-2">
+                    <div className="flex items-center gap-1">
+                      <Calendar className="w-4 h-4" />
+                      <span>{formatMeetingWhen(meeting.date, meeting.time)}</span>
+                      {getRelativeTime(meeting.rawStart) && (
+                        <span className="ml-1 text-xs font-semibold text-primary/70">({getRelativeTime(meeting.rawStart)})</span>
+                      )}
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className={`${meeting.projectColor} text-white border-0`}
+                    >
+                      {meeting.project}
                     </Badge>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-muted-foreground" />
-                  <div className="flex -space-x-2">
-                    {meeting.attendees.map((a) => (
-                      <AttendeeAvatar
-                        key={a.id}
-                        attendee={a}
-                        allTasks={projectScopedTasks}
-                      />
-                    ))}
-                    {meeting.additionalAttendees && (
-                      <div className="w-6 h-6 bg-muted/70 border-2 border-card rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">
-                        +{meeting.additionalAttendees}
-                      </div>
+                    {meeting.durationMinutes && (
+                      <Badge variant="outline" className="text-xs text-muted-foreground border-muted-foreground/30">
+                        {meeting.durationMinutes < 60
+                          ? `${meeting.durationMinutes} min`
+                          : meeting.durationMinutes % 60 === 0
+                          ? `${meeting.durationMinutes / 60} hr`
+                          : `${Math.floor(meeting.durationMinutes / 60)}h ${meeting.durationMinutes % 60}m`}
+                      </Badge>
                     )}
                   </div>
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-muted-foreground" />
+                    <div className="flex -space-x-2">
+                      {meeting.attendees.map((a) => (
+                        <AttendeeAvatar
+                          key={a.id}
+                          attendee={a}
+                          allTasks={projectScopedTasks}
+                        />
+                      ))}
+                      {meeting.additionalAttendees && (
+                        <div className="w-6 h-6 bg-muted/70 border-2 border-card rounded-full flex items-center justify-center text-xs font-medium text-muted-foreground">
+                          +{meeting.additionalAttendees}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {meeting.zoomJoinUrl && !meeting.isPast && (
+                    <a
+                      href={meeting.zoomJoinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition-colors border border-blue-500/20"
+                    >
+                      Join
+                    </a>
+                  )}
+                  <ChevronRight className="w-5 h-5 text-muted-foreground/60" />
                 </div>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {meeting.zoomJoinUrl && !meeting.isPast && (
-                  <a
-                    href={meeting.zoomJoinUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition-colors border border-blue-500/20"
-                  >
-                    Join
-                  </a>
-                )}
-                <ChevronRight className="w-5 h-5 text-muted-foreground/60" />
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+            </Card>
+          ))}
+        </div>
+      </DataState>
     </div>
   );
 
@@ -863,6 +876,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       <TaskColumn
         title="Due Today"
         tasks={projectScopedTasks}
+        isLoaded={isTasksLoaded}
         bucket="today"
         todayStr={todayStr}
         pinnedTaskIds={pinnedTaskIds}
@@ -887,6 +901,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     <TaskColumn
       title="Due Today"
       tasks={projectScopedTasks}
+      isLoaded={isTasksLoaded}
       bucket="today"
       todayStr={todayStr}
       pinnedTaskIds={pinnedTaskIds}
@@ -914,6 +929,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       <TaskColumn
         title="Due This Week"
         tasks={projectScopedTasks}
+        isLoaded={isTasksLoaded}
         bucket="week"
         todayStr={todayStr}
         pinnedTaskIds={pinnedTaskIds}
@@ -938,6 +954,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     <TaskColumn
       title="Due This Week"
       tasks={projectScopedTasks}
+      isLoaded={isTasksLoaded}
       bucket="week"
       todayStr={todayStr}
       pinnedTaskIds={pinnedTaskIds}

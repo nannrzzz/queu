@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import * as Sentry from '@sentry/react';
+import { useUser } from '@clerk/clerk-react';
 import {
   ArrowLeft, Clock, Calendar, ExternalLink,
   CheckSquare, Plus, FileText, HelpCircle, Paperclip,
@@ -31,6 +32,7 @@ import { EditMeetingModal } from './EditMeetingModal';
 import { NoteDrawer } from './ui/NoteDrawer';
 import { PrepQuickAdd, type PrepQuickAddHandle } from './meeting/PrepQuickAdd';
 import { PrepStarter } from './meeting/PrepStarter';
+import Spinner from './ui/Spinner';
 import { toast } from 'sonner';
 
 interface MeetingViewProps {
@@ -836,8 +838,10 @@ function ActivityRow({ item, onReact }: { item: ActivityItem; onReact: (id: stri
 // ─── Main MeetingView ─────────────────────────────────────────────────────────
 
 export function MeetingView({ meetingId, onBack, onViewTasks }: MeetingViewProps) {
-  const { getMeeting } = useMeetingStore();
+  const { getMeeting, isLoaded, loadFromSupabase } = useMeetingStore();
+  const { user } = useUser();
   const meeting = getMeeting(meetingId);
+  const retriedMissingRef = useRef<string | null>(null);
 
   const defaultTab: Tab = meeting?.isPast ? 'debrief' : 'prep';
   const [activeTab, setActiveTab] = useState<Tab>(defaultTab);
@@ -846,6 +850,27 @@ export function MeetingView({ meetingId, onBack, onViewTasks }: MeetingViewProps
   useEffect(() => {
     setActiveTab(meeting?.isPast ? 'debrief' : 'prep');
   }, [meeting?.isPast]);
+
+  useEffect(() => {
+    if (!isLoaded || meeting || !meetingId || !user?.id) return;
+    const retryKey = `${user.id}:${meetingId}`;
+    if (retriedMissingRef.current === retryKey) return;
+    retriedMissingRef.current = retryKey;
+    void loadFromSupabase(user.id);
+  }, [isLoaded, meeting, meetingId, user?.id, loadFromSupabase]);
+
+  if (!isLoaded) {
+    return (
+      <div className="p-6">
+        <Button variant="ghost" onClick={onBack}>
+          <ArrowLeft className="w-4 h-4 mr-2" /> Back
+        </Button>
+        <div className="mt-4 py-8">
+          <Spinner label="Loading meeting" />
+        </div>
+      </div>
+    );
+  }
 
   if (!meeting) {
     return (
