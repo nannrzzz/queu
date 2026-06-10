@@ -628,6 +628,92 @@ function extractEventContext(event: Stripe.Event): {
   return { workspaceId, customerId, subscriptionId };
 }
 
+/**
+ * Quinn Q-20260610-011: scrub PII from Stripe events before persisting to
+ * stripe_events.payload. The raw Stripe event for checkout/subscription/
+ * invoice types includes customer email, name, address, phone, IP from the
+ * checkout, sometimes card last 4 + brand on payment_method chains, and the
+ * `request` field with the user-agent. We don't need any of that for
+ * idempotency or replay debugging — we just need the object id, status,
+ * metadata, period boundaries, and the ids we already extract.
+ *
+ * GDPR/CCPA: deletion requests no longer need to scrub stripe_events.
+ * SOC 2: payment-card-adjacent data ("last 4") isn't in a generic events log.
+ * Storage: payload row shrinks 10-50x.
+ */
+function scrubEventPayload(event: Stripe.Event): Record<string, unknown> {
+  const object = (event.data.object ?? {}) as unknown as Record<string, unknown>;
+
+  // Allowlist of object fields we actually consume in handlers. Anything not
+  // in this list is dropped.
+  const safeObject: Record<string, unknown> = {
+    id: typeof object.id === 'string' ? object.id : null,
+    status: typeof object.status === 'string' ? object.status : null,
+    customer: asStringId(object.customer), // id-only, no embedded customer object
+    subscription: asStringId(object.subscription),
+    client_reference_id:
+      typeof object.client_reference_id === 'string' ? object.client_reference_id : null,
+    metadata: object.metadata && typeof object.metadata === 'object' ? object.metadata : null,
+    current_period_start:
+      typeof object.current_period_start === 'number' ? object.current_period_start : null,
+    current_period_end:
+      typeof object.current_period_end === 'number' ? object.current_period_end : null,
+    cancel_at_period_end:
+      typeof object.cancel_at_period_end === 'boolean' ? object.cancel_at_period_end : null,
+    canceled_at: typeof object.canceled_at === 'number' ? object.canceled_at : null,
+    trial_end: typeof object.trial_end === 'number' ? object.trial_end : null,
+    mode: typeof object.mode === 'string' ? object.mode : null,
+    payment_status: typeof object.payment_status === 'string' ? object.payment_status : null,
+  };
+
+  // subscription.items[].price id + quantity (needed for downstream tier
+  // inference), nothing else.
+  if (object.items && typeof object.items === 'object') {
+    const items = (object.items as { data?: unknown }).data;
+    if (Array.isArray(items)) {
+      safeObject.items = {
+        data: items.map((item) => {
+          const i = (item ?? {}) as Record<string, unknown>;
+          const price = (i.price ?? {}) as Record<string, unknown>;
+          return {
+            id: typeof i.id === 'string' ? i.id : null,
+            quantity: typeof i.quantity === 'number' ? i.quantity : null,
+            price: {
+              id: typeof price.id === 'string' ? price.id : null,
+              recurring: price.recurring ?? null,
+              unit_amount: typeof price.unit_amount === 'number' ? price.unit_amount : null,
+              currency: typeof price.currency === 'string' ? price.currency : null,
+            },
+          };
+        }),
+      };
+    }
+  }
+
+  // invoice.parent.subscription_details.subscription (used by
+  // extractEventContext for invoice events).
+  if (object.parent && typeof object.parent === 'object') {
+    const parent = object.parent as { subscription_details?: { subscription?: unknown } };
+    if (parent.subscription_details?.subscription !== undefined) {
+      safeObject.parent = {
+        subscription_details: {
+          subscription: asStringId(parent.subscription_details.subscription),
+        },
+      };
+    }
+  }
+
+  return {
+    id: event.id,
+    type: event.type,
+    created: event.created,
+    livemode: event.livemode,
+    api_version: event.api_version,
+    data: { object: safeObject },
+    // Intentionally omit: event.request (has IP/idempotency key).
+  };
+}
+
 async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Stripe): Promise<void> {
   const session = event.data.object as Stripe.Checkout.Session;
   const workspaceId =
@@ -857,6 +943,10 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
   }
 
   const context = extractEventContext(event);
+  // Quinn Q-20260610-011: scrub PII before persisting. The handlers below
+  // still receive the FULL event object (they need name/email to set up
+  // billing) — only the persisted payload is scrubbed.
+  const scrubbedPayload = scrubEventPayload(event);
   const { error: insertError } = await (supabaseAdmin as any)
     .from('stripe_events')
     .insert({
@@ -865,7 +955,7 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
       workspace_id: context.workspaceId,
       customer_id: context.customerId,
       subscription_id: context.subscriptionId,
-      payload: event as unknown,
+      payload: scrubbedPayload,
     });
 
   if (insertError) {
