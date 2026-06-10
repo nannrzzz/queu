@@ -235,6 +235,15 @@ calendarRouter.post('/events', async (
       .map((e) => mapGoogleEvent(e, now, tz));
 
     // ── Apply meeting_rules: auto-assign project_id by title match ──────────
+    // Quinn Q-20260610-006: a rule's target_workspace_id is user-writable
+    // and (pre-U3) un-validated on read. Verify the caller is still a member
+    // of every target_workspace_id we'd stamp onto an event before applying
+    // it. The RLS `with check` policy added in 20260610_pass_u3 prevents
+    // new writes to a non-member target, but historical rows + race
+    // conditions (write rule → leave workspace) still need this server-side
+    // gate. If the caller is no longer a member of target_workspace_id,
+    // fall back to the source workspace_id (which we already verified by
+    // reading meeting_rules with .eq('workspace_id', workspaceId)).
     let events = rawMapped;
     const workspaceId = (req.body as CalendarRequestBody).workspaceId;
     if (result.userId && workspaceId) {
@@ -247,17 +256,60 @@ calendarRouter.post('/events', async (
           .eq('workspace_id', workspaceId);
 
         if (rules && rules.length > 0) {
-          events = rawMapped.map((ev) => {
-            const match = (rules as Array<{ name_pattern: string; project_id: string | null; target_workspace_id: string | null; workspace_id: string }>)
-              .find((r) => ev.title.trim().toLowerCase() === r.name_pattern.trim().toLowerCase());
-            if (match) {
-              return {
-                ...ev,
-                projectId: match.project_id ?? undefined,
-                workspaceId: match.target_workspace_id ?? match.workspace_id,
-              };
+          const typedRules = rules as Array<{
+            name_pattern: string;
+            project_id: string | null;
+            target_workspace_id: string | null;
+            workspace_id: string;
+          }>;
+          const allowedTargets = new Set<string>([workspaceId]);
+          const distinctTargets = Array.from(
+            new Set(
+              typedRules
+                .map((r) => r.target_workspace_id)
+                .filter(
+                  (t): t is string =>
+                    typeof t === 'string' && t.length > 0 && t !== workspaceId
+                )
+            )
+          );
+          if (distinctTargets.length > 0) {
+            const { data: memberRows } = await supabase
+              .from('workspace_members')
+              .select('workspace_id')
+              .eq('user_id', result.userId)
+              .eq('status', 'active')
+              .in('workspace_id', distinctTargets);
+            for (const row of (memberRows ?? []) as Array<{ workspace_id: string }>) {
+              allowedTargets.add(row.workspace_id);
             }
-            return ev;
+            const stillUnverified = distinctTargets.filter((t) => !allowedTargets.has(t));
+            if (stillUnverified.length > 0) {
+              // Owner check: older accounts may own a workspace without an
+              // explicit workspace_members row.
+              const { data: ownerRows } = await supabase
+                .from('workspaces')
+                .select('id')
+                .eq('owner_id', result.userId)
+                .in('id', stillUnverified);
+              for (const row of (ownerRows ?? []) as Array<{ id: string }>) {
+                allowedTargets.add(row.id);
+              }
+            }
+          }
+
+          events = rawMapped.map((ev) => {
+            const match = typedRules.find(
+              (r) => ev.title.trim().toLowerCase() === r.name_pattern.trim().toLowerCase()
+            );
+            if (!match) return ev;
+            const requested = match.target_workspace_id ?? match.workspace_id;
+            const safeTarget = allowedTargets.has(requested) ? requested : match.workspace_id;
+            return {
+              ...ev,
+              projectId: match.project_id ?? undefined,
+              workspaceId: safeTarget,
+            };
           });
         }
       } catch (ruleErr) {
