@@ -82,15 +82,17 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), strip
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
-const aiLimiter = createRateLimit({ windowMs: 60_000, max: 30, name: 'ai' });
-const brainDumpLimiter = createRateLimit({ windowMs: 60_000, max: 20, name: 'brainDump' });
-const calendarLimiter = createRateLimit({ windowMs: 60_000, max: 60, name: 'calendar' });
+// Quinn Q-20260610-007 hardening: the ai / calendar / brainDump limiters
+// moved INSIDE their routers so they run AFTER requireAuth and key off a
+// verified Clerk user id (req.authUserId) instead of an unverified JWT sub
+// claim. Email limiter stays here because send-debrief / send-digest live in
+// the meetings router and we don't want to gate every meetings endpoint.
 const emailLimiter = createRateLimit({ windowMs: 60_000, max: 5, name: 'email' });
 
-app.use('/api/ai', aiLimiter, aiRouter);
-app.use('/api/calendar', calendarLimiter, calendarRouter);
+app.use('/api/ai', aiRouter);
+app.use('/api/calendar', calendarRouter);
 app.use('/api/zoom', zoomRouter);
-app.use('/api/brain-dump', brainDumpLimiter, brainDumpRouter);
+app.use('/api/brain-dump', brainDumpRouter);
 app.use('/api/meetings/send-debrief', emailLimiter);
 app.use('/api/meetings/send-digest', emailLimiter);
 app.use('/api/meetings', meetingsRouter);

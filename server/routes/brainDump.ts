@@ -4,10 +4,16 @@ import OpenAI, { toFile } from 'openai';
 import { createClient } from '@supabase/supabase-js';
 import path from 'path';
 import { randomUUID } from 'crypto';
-import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
+import { assertWorkspaceMember, requireAuth, verifyClerkJwt } from '../lib/auth.ts';
+import { createRateLimit } from '../lib/rateLimit.ts';
 import type { Database } from '../../src/lib/database';
 
 export const brainDumpRouter = Router();
+
+// Quinn Q-20260610-007: auth runs BEFORE the limiter so the limiter keys off
+// a verified Clerk user id instead of an unverified JWT `sub` claim.
+brainDumpRouter.use(requireAuth);
+brainDumpRouter.use(createRateLimit({ windowMs: 60_000, max: 20, name: 'brainDump' }));
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 type TaskStatus = Database['public']['Tables']['tasks']['Row']['status'];

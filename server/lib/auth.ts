@@ -169,4 +169,26 @@ export async function resolveActorIdentity(
   return { name: 'Unknown user', avatar: null };
 }
 
+/**
+ * Express middleware: verifies the Clerk JWT and stashes the verified user id
+ * on `req.authUserId`. Use this at router level when you want auth gating to
+ * fire BEFORE rate limiting (Quinn Q-20260610-007). The limiter then keys off
+ * `req.authUserId` instead of an unverified JWT `sub` claim.
+ *
+ * Sends 401 and ends the response if auth fails.
+ */
+export async function requireAuth(
+  req: import('express').Request,
+  res: import('express').Response,
+  next: import('express').NextFunction
+): Promise<void> {
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  (req as import('express').Request & { authUserId?: string }).authUserId = auth.userId;
+  next();
+}
+
 export { getSupabase };
