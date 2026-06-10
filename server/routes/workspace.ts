@@ -132,10 +132,19 @@ workspaceRouter.post('/create', async (req: Request, res: Response) => {
     return;
   }
 
+  // Quinn Q-20260610-008: if the owner-member insert fails for any
+  // non-duplicate reason, the workspace exists with no owner row in
+  // workspace_members — a silent half-create. Downstream code that expects
+  // every workspace to have at least the owner's active member row will
+  // misbehave (invites use Clerk fallback for inviter name instead of the
+  // workspace alias). Today's behavior was a 201 with a `console.warn` that
+  // nothing actioned. Now: delete the workspace and return 500 so the user
+  // can retry cleanly.
+  const workspaceId = (workspace as { id: string }).id;
   const { error: memberErr } = await supabase
     .from('workspace_members')
     .insert({
-      workspace_id: (workspace as { id: string }).id,
+      workspace_id: workspaceId,
       user_id: auth.userId,
       name: '',
       email: '',
@@ -144,8 +153,32 @@ workspaceRouter.post('/create', async (req: Request, res: Response) => {
       joined_at: new Date().toISOString(),
     });
 
-  if (memberErr && memberErr.code !== '23505' && !memberErr.message.toLowerCase().includes('duplicate')) {
-    console.warn('[workspace/create] owner member insert error (non-fatal):', memberErr.message);
+  if (memberErr) {
+    const isDuplicate =
+      memberErr.code === '23505' || memberErr.message.toLowerCase().includes('duplicate');
+    if (!isDuplicate) {
+      console.error('[workspace/create] owner member insert failed, rolling back workspace', {
+        workspaceId,
+        userId: auth.userId,
+        error: memberErr.message,
+      });
+      const { error: rollbackErr } = await supabase
+        .from('workspaces')
+        .delete()
+        .eq('id', workspaceId)
+        .eq('owner_id', auth.userId);
+      if (rollbackErr) {
+        console.error('[workspace/create] rollback ALSO failed', {
+          workspaceId,
+          error: rollbackErr.message,
+        });
+      }
+      res.status(500).json({
+        error: 'Failed to provision workspace ownership. Please try again.',
+        code: 'workspace_member_provisioning_failed',
+      });
+      return;
+    }
   }
 
   res.status(201).json({ workspace });
