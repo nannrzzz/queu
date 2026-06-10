@@ -51,26 +51,59 @@ function getStripeClient(): Stripe | null {
   return stripeClient;
 }
 
+/**
+ * Thrown when getAppUrl() would return localhost in production. Caught at the
+ * Checkout entrypoint and surfaced as a 503 so a misconfigured prod deploy
+ * doesn't silently send paying customers to a connection-refused page.
+ *
+ * Quinn Q-20260610-014.
+ */
+class AppUrlConfigError extends Error {
+  code = 'app_url_misconfigured' as const;
+}
+
 function getAppUrl(): string {
   // ALLOWED_ORIGIN is a CORS allow-list and is frequently comma-separated
   // (`https://queu-gamma.vercel.app,https://www.queu.app,https://queu.app`).
   // We can't pass that whole string to Stripe — it's not a URL. So:
   //  1. Prefer APP_URL (single canonical origin).
   //  2. Otherwise take the FIRST entry from ALLOWED_ORIGIN.
-  //  3. Otherwise fall back to localhost dev.
+  //  3. Otherwise fall back to localhost dev (DEV ONLY — see Quinn Q-014).
   const rawAppUrl = (process.env.APP_URL ?? '').trim();
   const rawAllowed = (process.env.ALLOWED_ORIGIN ?? '').trim();
   const allowedFirst = rawAllowed.split(',')[0]?.trim() ?? '';
+  const haveExplicit = Boolean(rawAppUrl || allowedFirst);
   const raw = rawAppUrl || allowedFirst || 'http://localhost:3000';
 
   // Strip trailing slash + force a scheme. Stripe rejects URLs without an
   // explicit https:// prefix with `url_invalid: Invalid URL: An explicit
   // scheme (such as https) must be provided.` (Pass S1 prod 2026-06-08).
   const stripped = raw.replace(/\/$/, '');
-  if (/^https?:\/\//i.test(stripped)) return stripped;
-  // Localhost without scheme → http. Everything else → https.
-  if (/^(localhost|127\.0\.0\.1)(:|$)/i.test(stripped)) return `http://${stripped}`;
-  return `https://${stripped}`;
+  let withScheme: string;
+  if (/^https?:\/\//i.test(stripped)) {
+    withScheme = stripped;
+  } else if (/^(localhost|127\.0\.0\.1)(:|$)/i.test(stripped)) {
+    // Localhost without scheme → http.
+    withScheme = `http://${stripped}`;
+  } else {
+    // Everything else → https.
+    withScheme = `https://${stripped}`;
+  }
+
+  // Quinn Q-20260610-014: never silently hand Stripe a localhost URL in
+  // production. The fail mode Pass S1 already saw was a comma-separated
+  // ALLOWED_ORIGIN producing a broken Checkout return URL; the worse fail
+  // mode is a deploy with NEITHER env var set, which today would redirect
+  // paying customers to localhost. Hard-fail instead.
+  const isProd = process.env.NODE_ENV === 'production';
+  const targetsLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(withScheme);
+  if (isProd && (!haveExplicit || targetsLocalhost)) {
+    throw new AppUrlConfigError(
+      `Server misconfigured: APP_URL (or first ALLOWED_ORIGIN) must be a non-localhost https URL in production. Got: "${withScheme}".`
+    );
+  }
+
+  return withScheme;
 }
 
 function unixSecondsToIso(ts: number | null | undefined): string | null {
@@ -491,6 +524,15 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
 
     res.json({ url: session.url });
   } catch (err) {
+    // Quinn Q-20260610-014: APP_URL misconfig in prod is a 503 (server fault
+    // the operator can fix), not a 500 (generic crash). Surface a clear
+    // message so paying customers don't get "failed to create checkout
+    // session: localhost" in the UI.
+    if (err instanceof AppUrlConfigError) {
+      console.error('[stripe] checkout aborted: APP_URL misconfigured', { message: err.message });
+      res.status(503).json({ error: 'Server is missing APP_URL — contact support.', code: err.code });
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
     const stack = err instanceof Error ? err.stack : '';
     const rawType = err instanceof Error ? err.constructor.name : typeof err;
@@ -538,6 +580,11 @@ stripeRouter.post('/portal', async (req: Request, res: Response) => {
 
     res.json({ url: portal.url });
   } catch (err) {
+    if (err instanceof AppUrlConfigError) {
+      console.error('[stripe] portal aborted: APP_URL misconfigured', { message: err.message });
+      res.status(503).json({ error: 'Server is missing APP_URL — contact support.', code: err.code });
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
     const stack = err instanceof Error ? err.stack : '';
     const rawType = err instanceof Error ? err.constructor.name : typeof err;
