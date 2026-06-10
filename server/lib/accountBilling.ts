@@ -44,14 +44,27 @@ export async function getAccountBilling(userId: string): Promise<AccountBilling>
   return data as AccountBilling;
 }
 
+/**
+ * @deprecated Pass S2.5 moved ai_enabled off the workspaces table into the
+ * service-role-only workspace_ai_state table. This helper now joins through
+ * that table. No current caller, kept for parity in case a follow-up pass
+ * needs the lookup.
+ */
 export async function getAiEnabledWorkspaceIds(userId: string): Promise<Set<string>> {
-  const { data } = await (supabaseAdmin as any)
+  const { data: owned } = await (supabaseAdmin as any)
     .from('workspaces')
     .select('id')
-    .eq('owner_id', userId)
-    .eq('ai_enabled', true);
+    .eq('owner_id', userId);
+  const ownedIds = (owned ?? []).map((row: { id: string }) => row.id);
+  if (ownedIds.length === 0) return new Set();
 
-  return new Set((data ?? []).map((row: { id: string }) => row.id));
+  const { data: state } = await (supabaseAdmin as any)
+    .from('workspace_ai_state')
+    .select('workspace_id')
+    .eq('ai_enabled', true)
+    .in('workspace_id', ownedIds);
+
+  return new Set((state ?? []).map((row: { workspace_id: string }) => row.workspace_id));
 }
 
 export async function countOwnedWorkspaces(userId: string): Promise<number> {
