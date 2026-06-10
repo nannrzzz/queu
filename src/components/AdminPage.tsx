@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3, Mail, Send, UserPlus, List } from 'lucide-react';
+import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3, Mail } from 'lucide-react';
 import { useUserStore } from '@/store/useUserStore';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
@@ -60,26 +60,8 @@ const STATUS_COLORS: Record<string, string> = {
   'wont-fix': 'bg-muted text-muted-foreground border-border',
 };
 
-interface WaitlistEntry {
-  id: string;
-  name: string;
-  email: string;
-  invited: boolean;
-  invited_at: string | null;
-  created_at: string;
-}
-
-interface BetaInvite {
-  id: string;
-  email: string;
-  invited_by: string;
-  accepted: boolean;
-  accepted_at: string | null;
-  created_at: string;
-}
-
 export function AdminPage() {
-  const [tab, setTab] = useState<'feedback' | 'users' | 'invites' | 'flags' | 'stats'>('feedback');
+  const [tab, setTab] = useState<'feedback' | 'users' | 'flags' | 'stats'>('feedback');
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [clerkUsers, setClerkUsers] = useState<ClerkUser[]>([]);
@@ -88,11 +70,6 @@ export function AdminPage() {
   const [stats, setStats] = useState({ users: 0, tasks: 0, notes: 0, brainDumps: 0 });
   const [newFlagName, setNewFlagName] = useState('');
   const [loading, setLoading] = useState(true);
-  const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([]);
-  const [betaInvites, setBetaInvites] = useState<BetaInvite[]>([]);
-  const [manualInviteEmail, setManualInviteEmail] = useState('');
-  const [manualInviteName, setManualInviteName] = useState('');
-  const [sendingInvite, setSendingInvite] = useState<string | null>(null);
   const { user: currentUser } = useUserStore();
   const getFreshToken = useGetFreshClerkToken();
 
@@ -103,57 +80,8 @@ export function AdminPage() {
 
   const loadAll = async (userId: string) => {
     setLoading(true);
-    await Promise.all([loadFeedback(), loadUsers(), loadClerkUsers(userId), loadFlags(), loadStats(), loadInviteData(userId)]);
+    await Promise.all([loadFeedback(), loadUsers(), loadClerkUsers(userId), loadFlags(), loadStats()]);
     setLoading(false);
-  };
-
-  const loadInviteData = async (_userId: string) => {
-    // Pass 64 hardened the beta-invite routes to require a verified Clerk JWT
-    // instead of an unauthenticated x-user-id header. Send Bearer token.
-    const clerkToken = await getFreshToken();
-    if (!clerkToken) { console.warn('[AdminPage] loadInviteData: no Clerk token yet'); return; }
-    const authHeaders = { 'Authorization': `Bearer ${clerkToken}` };
-    const [waitlistRes, invitesRes] = await Promise.all([
-      fetch('/api/beta-invite/waitlist', { headers: authHeaders }),
-      fetch('/api/beta-invite/list', { headers: authHeaders }),
-    ]);
-    if (waitlistRes.ok) {
-      const d = await waitlistRes.json() as { waitlist: WaitlistEntry[] };
-      setWaitlist(d.waitlist ?? []);
-    }
-    if (invitesRes.ok) {
-      const d = await invitesRes.json() as { invites: BetaInvite[] };
-      setBetaInvites(d.invites ?? []);
-    }
-  };
-
-  const sendInvite = async (email: string, name: string, key: string) => {
-    setSendingInvite(key);
-    try {
-      const clerkToken = await getFreshToken();
-      if (!clerkToken) throw new Error('No Clerk token available');
-      const res = await fetch('/api/beta-invite/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${clerkToken}`,
-        },
-        body: JSON.stringify({
-          email,
-          name,
-          inviterName: currentUser.name || 'The Queu Team',
-        }),
-      });
-      if (!res.ok) throw new Error('Failed');
-      toast.success(`Invite sent to ${email}`);
-      await loadInviteData(currentUser.id);
-      setManualInviteEmail('');
-      setManualInviteName('');
-    } catch {
-      toast.error('Failed to send invite');
-    } finally {
-      setSendingInvite(null);
-    }
   };
 
   const loadClerkUsers = async (_userId: string) => {
@@ -296,7 +224,6 @@ export function AdminPage() {
   const tabs = [
     { id: 'feedback', label: 'Feedback', icon: Bug },
     { id: 'users', label: 'Users', icon: Users },
-    { id: 'invites', label: 'Invites', icon: UserPlus },
     { id: 'flags', label: 'Feature Flags', icon: ToggleRight },
     { id: 'stats', label: 'Stats', icon: BarChart3 },
   ] as const;
@@ -447,120 +374,6 @@ export function AdminPage() {
               </div>
             );
           })()}
-
-          {/* ── Invites ── */}
-          {tab === 'invites' && (
-            <div className="space-y-8">
-
-              {/* Manual invite */}
-              <div>
-                <h3 className="text-sm font-semibold text-foreground mb-3">Send an Invite</h3>
-                <Card className="p-4 space-y-3">
-                  <Input
-                    placeholder="Email address"
-                    type="email"
-                    value={manualInviteEmail}
-                    onChange={(e) => setManualInviteEmail(e.target.value)}
-                    className="text-sm"
-                  />
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="Name (optional)"
-                      value={manualInviteName}
-                      onChange={(e) => setManualInviteName(e.target.value)}
-                      className="text-sm flex-1"
-                    />
-                    <Button
-                      onClick={() => void sendInvite(manualInviteEmail, manualInviteName, 'manual')}
-                      disabled={!manualInviteEmail.trim() || sendingInvite === 'manual'}
-                      className="flex items-center gap-1.5 flex-shrink-0"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      {sendingInvite === 'manual' ? 'Sending...' : 'Invite'}
-                    </Button>
-                  </div>
-                </Card>
-              </div>
-
-              {/* Waitlist */}
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <List className="w-4 h-4 text-muted-foreground" />
-                  <h3 className="text-sm font-semibold text-foreground">Waitlist</h3>
-                  <span className="text-xs text-muted-foreground">({waitlist.length})</span>
-                </div>
-                {waitlist.length === 0 ? (
-                  <p className="text-muted-foreground text-sm text-center py-8">No waitlist signups yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {waitlist.map((w) => (
-                      <Card key={w.id} className="p-4">
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="min-w-0 flex-1">
-                            <p className="font-medium text-foreground text-sm">{w.name}</p>
-                            <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                              <Mail className="w-3 h-3" />{w.email}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground/50 mt-0.5">
-                              Signed up {new Date(w.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                            </p>
-                          </div>
-                          {w.invited ? (
-                            <span className="text-xs text-green-500 font-medium flex-shrink-0">Invited ✓</span>
-                          ) : (
-                            <Button
-                              size="sm"
-                              onClick={() => void sendInvite(w.email, w.name, w.id)}
-                              disabled={sendingInvite === w.id}
-                              className="flex items-center gap-1.5 flex-shrink-0"
-                            >
-                              <Send className="w-3 h-3" />
-                              {sendingInvite === w.id ? 'Sending...' : 'Invite'}
-                            </Button>
-                          )}
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Sent invites */}
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <Send className="w-4 h-4 text-muted-foreground" />
-                  <h3 className="text-sm font-semibold text-foreground">Sent Invites</h3>
-                  <span className="text-xs text-muted-foreground">({betaInvites.length})</span>
-                </div>
-                {betaInvites.length === 0 ? (
-                  <p className="text-muted-foreground text-sm text-center py-8">No invites sent yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {betaInvites.map((inv) => (
-                      <Card key={inv.id} className="p-4">
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm text-foreground font-medium flex items-center gap-1.5">
-                              <Mail className="w-3.5 h-3.5 text-muted-foreground" />{inv.email}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground/60 mt-0.5">
-                              Invited by {inv.invited_by} · {new Date(inv.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                            </p>
-                          </div>
-                          <span className={`text-xs font-medium flex-shrink-0 ${
-                            inv.accepted ? 'text-green-500' : 'text-muted-foreground'
-                          }`}>
-                            {inv.accepted ? 'Accepted ✓' : 'Pending'}
-                          </span>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-            </div>
-          )}
 
           {/* ── Feature Flags ── */}
           {tab === 'flags' && (
