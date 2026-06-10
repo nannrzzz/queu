@@ -2,7 +2,8 @@ import { Router, type Request, type Response } from 'express';
 import { createClerkClient } from '@clerk/backend';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '../../src/lib/database';
-import { verifyClerkJwt } from '../lib/auth.ts';
+import { requireAuth, verifyClerkJwt } from '../lib/auth.ts';
+import { createRateLimit } from '../lib/rateLimit.ts';
 
 function getSupabase() {
   return createClient<Database>(
@@ -12,6 +13,11 @@ function getSupabase() {
 }
 
 export const calendarRouter = Router();
+
+// Quinn Q-20260610-007: auth runs BEFORE the limiter so the limiter keys off
+// a verified Clerk user id instead of an unverified JWT `sub` claim.
+calendarRouter.use(requireAuth);
+calendarRouter.use(createRateLimit({ windowMs: 60_000, max: 60, name: 'calendar' }));
 
 // Lazy init Clerk backend client
 function getClerk() {

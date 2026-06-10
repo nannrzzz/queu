@@ -1,34 +1,37 @@
 import type { Request } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
+/**
+ * Quinn Q-20260610-007 hardening:
+ *
+ * The previous version of this module decoded the JWT payload without
+ * verifying its signature, and used the decoded `sub` claim as the rate-limit
+ * key. An attacker could craft a junk JWT with `sub = "<victim_user_id>"`,
+ * fire it at /api/ai/chat, get a 401 from the auth middleware that runs AFTER
+ * the limiter — but in the meantime they've polluted the victim's rate-limit
+ * bucket. 30 requests/minute is enough to keep the victim locked out
+ * indefinitely.
+ *
+ * Fix: never key off an unverified JWT. Instead, require that callers mount
+ * `requireAuth` middleware BEFORE the limiter (so `req.authUserId` is
+ * populated with the verified Clerk user id). If `authUserId` is not present
+ * we fall back to the IP-based key, which matches express-rate-limit's
+ * default and is acceptable for public/anonymous routes.
+ *
+ * Result: an attacker can no longer fingerprint a victim's bucket without
+ * passing real Clerk auth. The fall-back IP key still protects against
+ * unauthenticated floods.
+ */
+
 type CreateRateLimitOptions = {
   windowMs: number;
   max: number;
   name: string;
 };
 
-function decodeBase64Url(value: string): string {
-  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-  return Buffer.from(padded, 'base64').toString('utf8');
-}
-
-function getJwtSub(req: Request): string | null {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer ')) return null;
-
-  const token = authHeader.slice(7).trim();
-  if (!token) return null;
-
-  const segments = token.split('.');
-  if (segments.length < 2) return null;
-
-  try {
-    const payload = JSON.parse(decodeBase64Url(segments[1])) as { sub?: unknown };
-    return typeof payload.sub === 'string' && payload.sub.length > 0 ? payload.sub : null;
-  } catch {
-    return null;
-  }
+function getVerifiedUserId(req: Request): string | null {
+  const userId = (req as Request & { authUserId?: string }).authUserId;
+  return typeof userId === 'string' && userId.length > 0 ? userId : null;
 }
 
 export function createRateLimit({ windowMs, max, name }: CreateRateLimitOptions) {
@@ -38,8 +41,8 @@ export function createRateLimit({ windowMs, max, name }: CreateRateLimitOptions)
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     keyGenerator: (req) => {
-      const sub = getJwtSub(req);
-      if (sub) return `${name}:${sub}`;
+      const userId = getVerifiedUserId(req);
+      if (userId) return `${name}:user:${userId}`;
       return `${name}:ip:${ipKeyGenerator(req.ip ?? '')}`;
     },
     handler: (_req, res) => {
