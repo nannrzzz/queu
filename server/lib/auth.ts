@@ -191,4 +191,46 @@ export async function requireAuth(
   next();
 }
 
+/**
+ * Express middleware factory: verifies the caller is a member of the workspace
+ * named in req.body.workspaceId (or req.body.context.workspaceId for the
+ * legacy AI /chat shape). Calls assertWorkspaceMember under the hood.
+ *
+ * - 401 if Clerk auth fails
+ * - 400 if no workspaceId in the request body
+ * - 403 if the verified user is not a member of the workspace
+ *
+ * Stashes req.authUserId and req.workspaceId for downstream handlers.
+ *
+ * Use on every /api/ai/* endpoint to close Quinn Q-20260610-002 (no workspace
+ * gate → any authed user can burn another tenant's AI quota).
+ */
+export function requireMember() {
+  return async (
+    req: import('express').Request,
+    res: import('express').Response,
+    next: import('express').NextFunction
+  ): Promise<void> => {
+    const auth = await verifyClerkJwt(req);
+    if (!auth) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const body = (req.body ?? {}) as { workspaceId?: unknown; context?: { workspaceId?: unknown } };
+    const candidate = body.workspaceId ?? body.context?.workspaceId;
+    if (typeof candidate !== 'string' || !candidate) {
+      res.status(400).json({ error: 'workspaceId required' });
+      return;
+    }
+    const ok = await assertWorkspaceMember(getSupabase(), auth.userId, candidate);
+    if (!ok) {
+      res.status(403).json({ error: 'Not a member of this workspace' });
+      return;
+    }
+    (req as import('express').Request & { authUserId?: string; workspaceId?: string }).authUserId = auth.userId;
+    (req as import('express').Request & { authUserId?: string; workspaceId?: string }).workspaceId = candidate;
+    next();
+  };
+}
+
 export { getSupabase };

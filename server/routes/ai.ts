@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import OpenAI from 'openai';
 import { withQueuVoice, withQueuVoiceJson } from '../lib/queuVoice.ts';
-import { requireAuth } from '../lib/auth.ts';
+import { requireAuth, requireMember } from '../lib/auth.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import { createRateLimit } from '../lib/rateLimit.ts';
 
@@ -24,6 +24,34 @@ function getOpenAI() {
   return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 }
 
+async function gateAi(workspaceId: string, res: Response): Promise<boolean> {
+  // workspace_ai_state and increment_ai_messages are defined in the
+  // 20260610_pass_s2.5_ai_state_lockdown.sql migration. Until the Database
+  // types are regenerated post-merge, we cast through any so this file
+  // compiles without a stale type-gen blocking the build.
+  const { data: state, error } = await (supabaseAdmin as any)
+    .from('workspace_ai_state')
+    .select('ai_enabled')
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+
+  if (error) {
+    console.error('[AI gate] workspace_ai_state lookup failed', { workspaceId, error: error.message });
+  }
+
+  if (!state?.ai_enabled) {
+    res.status(402).json({
+      error: 'AI Assistant is not enabled on this workspace. Upgrade to Pro or enable AI on this workspace from Settings → Billing.',
+      code: 'feature_locked_ai',
+      feature: 'ai_assistant',
+    });
+    return false;
+  }
+
+  void (supabaseAdmin as any).rpc('increment_ai_messages', { p_workspace_id: workspaceId });
+  return true;
+}
+
 interface ChatRequestBody {
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
   workspaceId?: string;
@@ -44,6 +72,7 @@ interface ChatRequestBody {
 }
 
 interface BriefRequestBody {
+  workspaceId: string;
   meetingTitle: string;
   meetingDate: string;
   attendees: Array<{ name: string; email?: string }>;
@@ -71,6 +100,7 @@ interface BriefResult {
 }
 
 interface DailyBriefRequestBody {
+  workspaceId: string;
   userName: string;
   todayDate: string;
   meetingsToday: Array<{
@@ -143,9 +173,10 @@ function emptyDailyBrief(): DailyBriefResult['brief'] {
 
 function sanitizeDailyBrief(raw: unknown): DailyBriefResult['brief'] {
   if (!raw || typeof raw !== 'object') return emptyDailyBrief();
-  const source = (raw as { brief?: unknown }).brief && typeof (raw as { brief?: unknown }).brief === 'object'
-    ? (raw as { brief: unknown }).brief
-    : raw;
+  const source =
+    (raw as { brief?: unknown }).brief && typeof (raw as { brief?: unknown }).brief === 'object'
+      ? (raw as { brief: unknown }).brief
+      : raw;
   if (!source || typeof source !== 'object') return emptyDailyBrief();
   const obj = source as { headline?: unknown; spokenBrief?: unknown; focusBlock?: unknown; bullets?: unknown };
   return {
@@ -156,37 +187,18 @@ function sanitizeDailyBrief(raw: unknown): DailyBriefResult['brief'] {
   };
 }
 
-aiRouter.post('/chat', async (req: Request<Record<string, string>, object, ChatRequestBody>, res: Response) => {
+aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, string>, object, ChatRequestBody>, res: Response) => {
   const { messages, context } = req.body;
-  const workspaceId = req.body.workspaceId ?? context?.workspaceId;
-  if (!messages?.length) { res.status(400).json({ error: 'messages array required' }); return; }
-  if (!workspaceId) { res.status(400).json({ error: 'workspaceId required' }); return; }
-
-  const { data: ws, error } = await (supabaseAdmin as any)
-    .from('workspaces')
-    .select('ai_enabled, ai_messages_this_period')
-    .eq('id', workspaceId)
-    .maybeSingle();
-
-  if (error || !ws) {
-    res.status(404).json({ error: 'Workspace not found' });
+  const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId ?? context?.workspaceId;
+  if (!messages?.length) {
+    res.status(400).json({ error: 'messages array required' });
     return;
   }
-
-  if (!ws.ai_enabled) {
-    res.status(402).json({
-      error: 'AI Assistant is not enabled on this workspace. Upgrade to Pro or enable AI on this workspace from Settings → Billing.',
-      code: 'feature_locked_ai',
-      feature: 'ai_assistant',
-    });
+  if (!workspaceId) {
+    res.status(400).json({ error: 'workspaceId required' });
     return;
   }
-
-  // Best-effort counter for future monthly metering; do not block chat.
-  void (supabaseAdmin as any)
-    .from('workspaces')
-    .update({ ai_messages_this_period: (ws.ai_messages_this_period ?? 0) + 1 })
-    .eq('id', workspaceId);
+  if (!(await gateAi(workspaceId, res))) return;
 
   try {
     const completion = await getOpenAI().chat.completions.create({
@@ -202,11 +214,23 @@ aiRouter.post('/chat', async (req: Request<Record<string, string>, object, ChatR
   }
 });
 
-aiRouter.post('/summarize', async (req: Request<Record<string, string>, object, { meetingTitle: string; activities: string[] }>, res: Response) => {
-  const { meetingTitle, activities } = req.body;
-  if (!meetingTitle || !activities?.length) { res.status(400).json({ error: 'meetingTitle and activities required' }); return; }
+aiRouter.post(
+  '/summarize',
+  requireMember(),
+  async (req: Request<Record<string, string>, object, { workspaceId: string; meetingTitle: string; activities: string[] }>, res: Response) => {
+    const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId;
+    const { meetingTitle, activities } = req.body;
+    if (!meetingTitle || !activities?.length) {
+      res.status(400).json({ error: 'meetingTitle and activities required' });
+      return;
+    }
+    if (!workspaceId) {
+      res.status(400).json({ error: 'workspaceId required' });
+      return;
+    }
+    if (!(await gateAi(workspaceId, res))) return;
 
-  const prompt = `Summarize the following pre-meeting activity for "${meetingTitle}" into three short sections in plain text:
+    const prompt = `Summarize the following pre-meeting activity for "${meetingTitle}" into three short sections in plain text:
 Key discussion points (1-3 lines)
 Outstanding questions (1-3 lines)
 Suggested action items (1-3 lines)
@@ -216,49 +240,69 @@ Use section labels like "Key discussion points:" on their own line, then content
 Activity:
 ${activities.map((a, i) => `${i + 1}. ${a}`).join('\n')}`;
 
-  try {
-    const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: withQueuVoice("You summarize pre-meeting activity into a tight brief someone can scan in 10 seconds before walking into the meeting.") },
-        { role: 'user', content: prompt },
-      ],
-      temperature: 0.5,
-      max_tokens: 512,
-    });
-    res.json({ summary: completion.choices[0]?.message?.content ?? '' });
-  } catch (err) {
-    console.error('[AI /summarize]', err);
-    res.status(500).json({ error: 'Summarization failed' });
+    try {
+      const completion = await getOpenAI().chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          {
+            role: 'system',
+            content: withQueuVoice(
+              "You summarize pre-meeting activity into a tight brief someone can scan in 10 seconds before walking into the meeting."
+            ),
+          },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.5,
+        max_tokens: 512,
+      });
+      res.json({ summary: completion.choices[0]?.message?.content ?? '' });
+    } catch (err) {
+      console.error('[AI /summarize]', err);
+      res.status(500).json({ error: 'Summarization failed' });
+    }
   }
-});
+);
 
-aiRouter.post('/extract-actions', async (req: Request<Record<string, string>, object, { text: string }>, res: Response) => {
-  const { text } = req.body;
-  if (!text) { res.status(400).json({ error: 'text required' }); return; }
+aiRouter.post(
+  '/extract-actions',
+  requireMember(),
+  async (req: Request<Record<string, string>, object, { workspaceId: string; text: string }>, res: Response) => {
+    const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId;
+    const { text } = req.body;
+    if (!text) {
+      res.status(400).json({ error: 'text required' });
+      return;
+    }
+    if (!workspaceId) {
+      res.status(400).json({ error: 'workspaceId required' });
+      return;
+    }
+    if (!(await gateAi(workspaceId, res))) return;
 
-  const prompt = `Extract action items from these meeting notes. Return JSON with field "actions" as array of {title, assignee, dueDate}. Titles are short, action-oriented, plain text (no markdown).\n\nNotes:\n${text}`;
+    const prompt = `Extract action items from these meeting notes. Return JSON with field "actions" as array of {title, assignee, dueDate}. Titles are short, action-oriented, plain text (no markdown).\n\nNotes:\n${text}`;
 
-  try {
-    const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: withQueuVoiceJson("You extract concrete action items from meeting notes. Title each one in 80 chars or less, verb-first.") },
-        { role: 'user', content: prompt },
-      ],
-      temperature: 0.2,
-      max_tokens: 512,
-      response_format: { type: 'json_object' },
-    });
-    const parsed = JSON.parse(completion.choices[0]?.message?.content ?? '{"actions":[]}');
-    res.json({ actions: parsed.actions ?? [] });
-  } catch (err) {
-    console.error('[AI /extract-actions]', err);
-    res.status(500).json({ error: 'Action extraction failed' });
+    try {
+      const completion = await getOpenAI().chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: withQueuVoiceJson('You extract concrete action items from meeting notes. Title each one in 80 chars or less, verb-first.') },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.2,
+        max_tokens: 512,
+        response_format: { type: 'json_object' },
+      });
+      const parsed = JSON.parse(completion.choices[0]?.message?.content ?? '{"actions":[]}');
+      res.json({ actions: parsed.actions ?? [] });
+    } catch (err) {
+      console.error('[AI /extract-actions]', err);
+      res.status(500).json({ error: 'Action extraction failed' });
+    }
   }
-});
+);
 
-aiRouter.post('/brief', async (req: Request<Record<string, string>, object, BriefRequestBody>, res: Response) => {
+aiRouter.post('/brief', requireMember(), async (req: Request<Record<string, string>, object, BriefRequestBody>, res: Response) => {
+  const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId;
   const {
     meetingTitle,
     meetingDate,
@@ -272,6 +316,11 @@ aiRouter.post('/brief', async (req: Request<Record<string, string>, object, Brie
     res.status(400).json({ error: 'meetingTitle and meetingDate required' });
     return;
   }
+  if (!workspaceId) {
+    res.status(400).json({ error: 'workspaceId required' });
+    return;
+  }
+  if (!(await gateAi(workspaceId, res))) return;
 
   const prompt = [
     'You are Queu\'s Smart Brief generator.',
@@ -315,7 +364,8 @@ aiRouter.post('/brief', async (req: Request<Record<string, string>, object, Brie
   }
 });
 
-aiRouter.post('/daily-brief', async (req: Request<Record<string, string>, object, DailyBriefRequestBody>, res: Response) => {
+aiRouter.post('/daily-brief', requireMember(), async (req: Request<Record<string, string>, object, DailyBriefRequestBody>, res: Response) => {
+  const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId;
   const {
     userName,
     todayDate,
@@ -329,6 +379,11 @@ aiRouter.post('/daily-brief', async (req: Request<Record<string, string>, object
     res.status(400).json({ error: 'userName and todayDate required' });
     return;
   }
+  if (!workspaceId) {
+    res.status(400).json({ error: 'workspaceId required' });
+    return;
+  }
+  if (!(await gateAi(workspaceId, res))) return;
 
   const briefInput = {
     userName,
@@ -341,7 +396,7 @@ aiRouter.post('/daily-brief', async (req: Request<Record<string, string>, object
 
   const prompt = [
     `Date: ${todayDate}`,
-    'Orientation: Create a concise morning brief for this user. Prioritize overdue work first, then today\'s meetings, then due-today tasks, then in-progress work.',
+    "Orientation: Create a concise morning brief for this user. Prioritize overdue work first, then today's meetings, then due-today tasks, then in-progress work.",
     JSON.stringify(briefInput),
   ].join('\n');
 
@@ -391,22 +446,31 @@ Style:
 });
 
 // POST /api/ai/debrief — processes meeting notes/transcript into structured debrief
-aiRouter.post('/debrief', async (req: Request<Record<string, string>, object, { meetingTitle: string; meetingDate: string; input: string }>, res: Response) => {
-  const { meetingTitle, meetingDate, input } = req.body;
+aiRouter.post(
+  '/debrief',
+  requireMember(),
+  async (req: Request<Record<string, string>, object, { workspaceId: string; meetingTitle: string; meetingDate: string; input: string }>, res: Response) => {
+    const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId;
+    const { meetingTitle, meetingDate, input } = req.body;
 
-  if (!input?.trim()) {
-    res.status(400).json({ error: 'input is required' });
-    return;
-  }
+    if (!input?.trim()) {
+      res.status(400).json({ error: 'input is required' });
+      return;
+    }
+    if (!workspaceId) {
+      res.status(400).json({ error: 'workspaceId required' });
+      return;
+    }
+    if (!(await gateAi(workspaceId, res))) return;
 
-  try {
-    const openai = getOpenAI();
-    const completion = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        {
-          role: 'system',
-          content: withQueuVoiceJson(`You are Queu's meeting debrief assistant. Given meeting notes or a transcript, extract structured information.
+    try {
+      const openai = getOpenAI();
+      const completion = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          {
+            role: 'system',
+            content: withQueuVoiceJson(`You are Queu's meeting debrief assistant. Given meeting notes or a transcript, extract structured information.
 
 Return ONLY valid JSON with this exact structure:
 {
@@ -425,26 +489,29 @@ Guidelines:
 - dueDateHint: extract the date phrase if mentioned in natural language ("by Friday", "tomorrow", "next week", "in 3 days"). Pass through the raw phrase — do NOT convert to ISO. null if no date mentioned.
 - Use short readable UUIDs like "t1", "t2", "l1", "l2", "a1", "a2" for ids
 - No commentary, no markdown, only the JSON object`),
-        },
-        {
-          role: 'user',
-          content: `Meeting: ${meetingTitle}\nDate: ${meetingDate}\n\nNotes/Transcript:\n${input}`,
-        },
-      ],
-      temperature: 0.3,
-    });
+          },
+          {
+            role: 'user',
+            content: `Meeting: ${meetingTitle}\nDate: ${meetingDate}\n\nNotes/Transcript:\n${input}`,
+          },
+        ],
+        temperature: 0.3,
+        max_tokens: 2048,
+      });
 
-    const raw = completion.choices[0]?.message?.content ?? '{}';
-    const parsed = JSON.parse(raw) as unknown;
-    res.json(parsed);
-  } catch (err) {
-    console.error('[ai/debrief]', err);
-    res.status(500).json({ error: 'AI debrief failed' });
+      const raw = completion.choices[0]?.message?.content ?? '{}';
+      const parsed = JSON.parse(raw) as unknown;
+      res.json(parsed);
+    } catch (err) {
+      console.error('[ai/debrief]', err);
+      res.status(500).json({ error: 'AI debrief failed' });
+    }
   }
-});
+);
 
 // ─── POST /api/ai/agenda ─────────────────────────────────────────────────────
 interface AgendaRequestBody {
+  workspaceId: string;
   meetingTitle: string;
   attendees: string[];
   tasks: string[];
@@ -452,20 +519,31 @@ interface AgendaRequestBody {
   durationMinutes?: number;
 }
 
-aiRouter.post('/agenda', async (req: Request<Record<string, string>, object, AgendaRequestBody>, res: Response) => {
+aiRouter.post('/agenda', requireMember(), async (req: Request<Record<string, string>, object, AgendaRequestBody>, res: Response) => {
+  const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId;
   const { meetingTitle, attendees, tasks, notes, durationMinutes } = req.body;
-  if (!meetingTitle) { res.status(400).json({ error: 'meetingTitle required' }); return; }
+  if (!meetingTitle) {
+    res.status(400).json({ error: 'meetingTitle required' });
+    return;
+  }
+  if (!workspaceId) {
+    res.status(400).json({ error: 'workspaceId required' });
+    return;
+  }
+  if (!(await gateAi(workspaceId, res))) return;
 
   const duration = durationMinutes ?? 60;
   const attendeeList = attendees.length > 0 ? attendees.join(', ') : 'the team';
 
   const prompt = [
     `Create a concise meeting agenda for "${meetingTitle}" (${duration} min) with ${attendeeList}.`,
-    tasks.length > 0 ? `Open tasks: ${tasks.map(t => `• ${t}`).join('; ')}` : '',
-    notes.length > 0 ? `Pre-meeting notes: ${notes.map(n => `• ${n}`).join('; ')}` : '',
+    tasks.length > 0 ? `Open tasks: ${tasks.map((t) => `• ${t}`).join('; ')}` : '',
+    notes.length > 0 ? `Pre-meeting notes: ${notes.map((n) => `• ${n}`).join('; ')}` : '',
     '',
     'Return a structured agenda as plain text with numbered sections (e.g. "1. Topic— 5 min— 1-line goal"). No markdown bold or italic. No header lines like "AGENDA:" or "Here\'s your agenda:". Just the numbered items.',
-  ].filter(Boolean).join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   try {
     const completion = await getOpenAI().chat.completions.create({
@@ -497,7 +575,7 @@ function buildSystemPrompt(context?: ChatRequestBody['context']): string {
   if (context?.project) p += `\n\nWorkspace: ${context.project}`;
   if (context?.workspaceDescription) p += `\nWorkspace context: ${context.workspaceDescription}`;
   if (context?.meetingTitle) p += `\n\nCurrent meeting: ${context.meetingTitle}`;
-  if (context?.tasks?.length) p += `\n\nOpen tasks in this workspace:\n${context.tasks.map(t => `- ${t}`).join('\n')}`;
-  if (context?.activityFeed?.length) p += `\n\nPre-meeting activity:\n${context.activityFeed.map(a => `- ${a}`).join('\n')}`;
+  if (context?.tasks?.length) p += `\n\nOpen tasks in this workspace:\n${context.tasks.map((t) => `- ${t}`).join('\n')}`;
+  if (context?.activityFeed?.length) p += `\n\nPre-meeting activity:\n${context.activityFeed.map((a) => `- ${a}`).join('\n')}`;
   return p;
 }
