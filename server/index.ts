@@ -15,8 +15,6 @@ import { meetingsRouter } from './routes/meetings.ts';
 import { workspaceRouter } from './routes/workspace.ts';
 import { adminRouter } from './routes/admin.ts';
 import { usersRouter } from './routes/users.ts';
-import { betaGateRouter } from './routes/betaGate.ts';
-import { betaInviteRouter } from './routes/betaInvite.ts';
 import { taskRulesRouter } from './routes/taskRules.ts';
 import { tasksRouter } from './routes/tasks.ts';
 import { tokensRouter } from './routes/tokens.ts';
@@ -99,8 +97,10 @@ app.use('/api/meetings', meetingsRouter);
 app.use('/api/workspace', workspaceRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/users', usersRouter);
-app.use('/api/beta-gate', betaGateRouter);
-app.use('/api/beta-invite', betaInviteRouter);
+// Pass U6: /api/beta-gate and /api/beta-invite routers removed alongside
+// the BetaGate UI component. The waitlist + beta_invites flow only made
+// sense pre-Stripe-live; now anyone can sign up directly on the Free tier.
+// The DB tables remain in place for historical records.
 app.use('/api/task-rules', taskRulesRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/tokens', tokensRouter);

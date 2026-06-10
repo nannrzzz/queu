@@ -21,7 +21,6 @@ import { NotificationBell } from './components/NotificationBell';
 import { Onboarding } from './components/Onboarding';
 import { InvitedOnboarding } from './components/InvitedOnboarding';
 import { AuthGate } from './components/AuthGate';
-import { BetaGate } from './components/BetaGate';
 import { ADMIN_USER_IDS } from './lib/admins';
 import { BrainDumpCapture } from './components/BrainDumpCapture';
 import { BrainDumpPage } from './components/BrainDumpPage';
@@ -760,11 +759,10 @@ function AuthenticatedApp() {
 
   if (!isSignedIn) return <AuthGate />;
 
-  return (
-    <BetaGate>
-      <AppShell getGoogleToken={getGoogleToken} />
-    </BetaGate>
-  );
+  // Pass U6 (2026-06-10): BetaGate removed — signups go straight to the app.
+  // The waitlist + beta_invites flow only made sense pre-Stripe-live; now
+  // anyone can sign up and start on the Free tier.
+  return <AppShell getGoogleToken={getGoogleToken} />;
 }
 
 export default function App() {
