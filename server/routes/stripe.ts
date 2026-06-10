@@ -1,7 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import Stripe from 'stripe';
 import { getClerkUser, verifyClerkJwt } from '../lib/auth.ts';
-import { getAiEnabledWorkspaceIds } from '../lib/accountBilling.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 
 export const stripeRouter = Router();
@@ -265,6 +264,33 @@ async function resolveBillingUserId(subscriptionId: string | null, customerId: s
   return null;
 }
 
+async function getPrimaryOwnedWorkspaceId(ownerId: string): Promise<string | null> {
+  const { data, error } = await (supabaseAdmin as any)
+    .from('workspaces')
+    .select('id')
+    .eq('owner_id', ownerId)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return (data as { id?: string } | null)?.id ?? null;
+}
+
+async function setPrimaryWorkspaceAiEnabled(ownerId: string, enabled: boolean): Promise<void> {
+  const workspaceId = await getPrimaryOwnedWorkspaceId(ownerId);
+  if (!workspaceId) return;
+
+  // set_workspace_ai_enabled is defined in the 20260610 migration; Supabase
+  // type-gen runs post-merge so cast to any for now.
+  const { error } = await (supabaseAdmin as any).rpc('set_workspace_ai_enabled', {
+    p_workspace_id: workspaceId,
+    p_enabled: enabled,
+  });
+
+  if (error) throw new Error(error.message);
+}
+
 async function updateLegacyWorkspacesByOwner(ownerId: string, patch: Record<string, unknown>): Promise<void> {
   const { error } = await (supabaseAdmin as any)
     .from('workspaces')
@@ -279,30 +305,6 @@ async function updateLegacyWorkspacesBySubscription(subscriptionId: string, patc
     .from('workspaces')
     .update(patch)
     .eq('stripe_subscription_id', subscriptionId);
-
-  if (error) throw new Error(error.message);
-}
-
-async function disableAiForOwner(ownerId: string): Promise<void> {
-  const { error } = await (supabaseAdmin as any)
-    .from('workspaces')
-    .update({ ai_enabled: false })
-    .eq('owner_id', ownerId);
-
-  if (error) throw new Error(error.message);
-}
-
-async function maybeEnableAiOnOriginWorkspace(ownerId: string, workspaceId: string | null): Promise<void> {
-  if (!workspaceId) return;
-
-  const enabled = await getAiEnabledWorkspaceIds(ownerId);
-  if (enabled.size > 0) return;
-
-  const { error } = await (supabaseAdmin as any)
-    .from('workspaces')
-    .update({ ai_enabled: true })
-    .eq('id', workspaceId)
-    .eq('owner_id', ownerId);
 
   if (error) throw new Error(error.message);
 }
@@ -350,9 +352,32 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     return;
   }
 
-  const { workspaceId } = req.body as { workspaceId?: string };
+  type CheckoutRequest = {
+    workspaceId?: string;
+    tier?: 'pro' | 'team';
+    seats?: number;
+    extraAiWorkspaces?: number;
+    extraWorkspacePack?: number;
+    successUrl?: string;
+    cancelUrl?: string;
+  };
+
+  const {
+    workspaceId,
+    tier = 'pro',
+    seats = 3,
+    extraAiWorkspaces = 0,
+    extraWorkspacePack = 0,
+    successUrl,
+    cancelUrl,
+  } = req.body as CheckoutRequest;
+
   if (!workspaceId) {
     res.status(400).json({ error: 'workspaceId is required' });
+    return;
+  }
+  if (tier !== 'pro' && tier !== 'team') {
+    res.status(400).json({ error: 'tier must be pro or team' });
     return;
   }
 
@@ -362,9 +387,29 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     return;
   }
 
-  const priceId = process.env.STRIPE_PRO_PRICE_ID;
-  if (!priceId) {
-    res.status(503).json({ error: 'STRIPE_PRO_PRICE_ID is not configured' });
+  const proPriceId = process.env.STRIPE_PRICE_PRO_MONTHLY;
+  const teamPriceId = process.env.STRIPE_PRICE_TEAM_PER_SEAT_MONTHLY;
+  const extraAiPriceId = process.env.STRIPE_PRICE_EXTRA_AI_WORKSPACE_MONTHLY;
+  const extraPackPriceId = process.env.STRIPE_PRICE_EXTRA_WORKSPACE_PACK_MONTHLY;
+
+  const normalizedSeats = tier === 'team' ? Math.max(3, Math.floor(Number(seats) || 3)) : 1;
+  const normalizedExtraAiWorkspaces = tier === 'pro' ? Math.max(0, Math.floor(Number(extraAiWorkspaces) || 0)) : 0;
+  const normalizedExtraWorkspacePack = tier === 'pro' ? Math.max(0, Math.floor(Number(extraWorkspacePack) || 0)) : 0;
+
+  if (tier === 'pro' && !proPriceId) {
+    res.status(503).json({ error: 'Stripe price temporarily unavailable: pro. Contact support.' });
+    return;
+  }
+  if (tier === 'team' && !teamPriceId) {
+    res.status(503).json({ error: 'Stripe price temporarily unavailable: team. Contact support.' });
+    return;
+  }
+  if (normalizedExtraAiWorkspaces > 0 && !extraAiPriceId) {
+    res.status(503).json({ error: 'Add-on temporarily unavailable: additional AI workspaces. Contact support.' });
+    return;
+  }
+  if (normalizedExtraWorkspacePack > 0 && !extraPackPriceId) {
+    res.status(503).json({ error: 'Add-on temporarily unavailable: extra workspace pack. Contact support.' });
     return;
   }
 
@@ -399,17 +444,42 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     }
 
     const appUrl = getAppUrl();
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+    if (tier === 'pro') {
+      lineItems.push({ price: proPriceId!, quantity: 1 });
+      if (normalizedExtraAiWorkspaces > 0) {
+        lineItems.push({ price: extraAiPriceId!, quantity: normalizedExtraAiWorkspaces });
+      }
+      if (normalizedExtraWorkspacePack > 0) {
+        lineItems.push({ price: extraPackPriceId!, quantity: normalizedExtraWorkspacePack });
+      }
+    } else {
+      lineItems.push({ price: teamPriceId!, quantity: normalizedSeats });
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: lineItems,
       customer: customerId ?? undefined,
       client_reference_id: workspaceId,
-      success_url: `${appUrl}/settings?tab=billing&checkout=success`,
-      cancel_url: `${appUrl}/settings?tab=billing`,
+      success_url: successUrl ?? `${appUrl}/settings?tab=billing&checkout=success`,
+      cancel_url: cancelUrl ?? `${appUrl}/settings?tab=billing`,
+      metadata: {
+        workspace_id: workspaceId,
+        user_id: auth.userId,
+        tier,
+        seats: String(normalizedSeats),
+        extra_ai_workspaces: String(normalizedExtraAiWorkspaces),
+        extra_workspace_pack: String(normalizedExtraWorkspacePack),
+      },
       subscription_data: {
         metadata: {
           workspace_id: workspaceId,
           user_id: auth.userId,
+          tier,
+          seats: String(normalizedSeats),
+          extra_ai_workspaces: String(normalizedExtraAiWorkspaces),
+          extra_workspace_pack: String(normalizedExtraWorkspacePack),
         },
       },
     });
@@ -518,6 +588,10 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
     (typeof session.metadata?.workspace_id === 'string' ? session.metadata.workspace_id : null);
   const subscriptionId = asStringId(session.subscription);
   const customerId = asStringId(session.customer);
+  const sessionTier = session.metadata?.tier === 'team' ? 'team' : 'pro';
+  const sessionSeats = Math.max(3, Math.floor(Number(session.metadata?.seats) || 3));
+  const sessionExtraAiWorkspaces = Math.max(0, Math.floor(Number(session.metadata?.extra_ai_workspaces) || 0));
+  const sessionExtraWorkspacePack = Math.max(0, Math.floor(Number(session.metadata?.extra_workspace_pack) || 0));
 
   if (!workspaceId || !subscriptionId) {
     console.warn('[stripe] checkout.session.completed missing workspace or subscription', {
@@ -552,12 +626,16 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
   const period = getSubscriptionPeriodBounds(subscription);
   const nextStatus: PlanStatus = subscription.status === 'trialing' ? 'trialing' : 'active';
+  const entitled = nextStatus === 'active' || nextStatus === 'trialing' || nextStatus === 'past_due';
+  const legacyPlan: 'free' | 'pro' = entitled ? 'pro' : 'free';
+  const aiWorkspaceQuota = sessionTier === 'team' ? sessionSeats : 1 + sessionExtraAiWorkspaces;
+  const workspaceQuota = sessionTier === 'team' ? 9999 : 5 + (sessionExtraWorkspacePack * 5);
 
   await upsertAccountBilling(ownerId, {
-    tier: 'pro',
+    tier: sessionTier === 'team' ? 'professional' : 'pro',
     plan_status: nextStatus,
-    workspace_quota: 5,
-    ai_workspace_quota: 1,
+    workspace_quota: workspaceQuota,
+    ai_workspace_quota: aiWorkspaceQuota,
     stripe_customer_id: customerId,
     stripe_subscription_id: subscription.id,
     plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
@@ -565,7 +643,7 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
   });
 
   await updateLegacyWorkspacesByOwner(ownerId, {
-    plan: 'pro',
+    plan: legacyPlan,
     plan_status: nextStatus,
     stripe_customer_id: customerId,
     stripe_subscription_id: subscription.id,
@@ -573,7 +651,7 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
     plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
   });
 
-  await maybeEnableAiOnOriginWorkspace(ownerId, workspaceId);
+  await setPrimaryWorkspaceAiEnabled(ownerId, entitled);
 }
 
 async function handleSubscriptionUpdated(event: Stripe.Event): Promise<void> {
@@ -585,6 +663,19 @@ async function handleSubscriptionUpdated(event: Stripe.Event): Promise<void> {
   const planStatus = normalizePlanStatus(subscription.status);
   const period = getSubscriptionPeriodBounds(subscription);
   const ownerId = await resolveBillingUserId(subscriptionId, customerId);
+  const isEntitled = ['active', 'trialing', 'past_due'].includes(planStatus);
+  const legacyPlan: 'free' | 'pro' = isEntitled ? 'pro' : 'free';
+  const metadata = (subscription.metadata ?? {}) as Record<string, string>;
+  const subscriptionTier = metadata.tier === 'team' ? 'team' : 'pro';
+  const subscriptionSeats = Math.max(3, Math.floor(Number(metadata.seats) || 3));
+  const subscriptionExtraAiWorkspaces = Math.max(0, Math.floor(Number(metadata.extra_ai_workspaces) || 0));
+  const subscriptionExtraWorkspacePack = Math.max(0, Math.floor(Number(metadata.extra_workspace_pack) || 0));
+  const aiWorkspaceQuota = isEntitled
+    ? (subscriptionTier === 'team' ? subscriptionSeats : 1 + subscriptionExtraAiWorkspaces)
+    : 0;
+  const workspaceQuota = isEntitled
+    ? (subscriptionTier === 'team' ? 9999 : 5 + (subscriptionExtraWorkspacePack * 5))
+    : 1;
 
   if (ownerId) {
     const accountPatch: Partial<AccountBillingRow> = {
@@ -593,29 +684,28 @@ async function handleSubscriptionUpdated(event: Stripe.Event): Promise<void> {
       stripe_subscription_id: subscriptionId,
       plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
       plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
+      tier: isEntitled ? (subscriptionTier === 'team' ? 'professional' : 'pro') : 'free',
+      workspace_quota: workspaceQuota,
+      ai_workspace_quota: aiWorkspaceQuota,
     };
-
-    if (planStatus === 'active' || planStatus === 'trialing') {
-      accountPatch.tier = 'pro';
-      accountPatch.workspace_quota = 5;
-      accountPatch.ai_workspace_quota = 1;
-    }
 
     await upsertAccountBilling(ownerId, accountPatch);
 
     await updateLegacyWorkspacesByOwner(ownerId, {
-      plan: 'pro',
+      plan: legacyPlan,
       plan_status: planStatus,
       stripe_customer_id: customerId,
       stripe_subscription_id: subscriptionId,
       plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
       plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
     });
+
+    await setPrimaryWorkspaceAiEnabled(ownerId, isEntitled);
     return;
   }
 
   await updateLegacyWorkspacesBySubscription(subscriptionId, {
-    plan: 'pro',
+    plan: legacyPlan,
     plan_status: planStatus,
     stripe_customer_id: customerId,
     stripe_subscription_id: subscriptionId,
@@ -644,7 +734,7 @@ async function handleSubscriptionDeleted(event: Stripe.Event): Promise<void> {
       plan_renews_at: null,
     });
 
-    await disableAiForOwner(ownerId);
+    await setPrimaryWorkspaceAiEnabled(ownerId, false);
 
     await updateLegacyWorkspacesByOwner(ownerId, {
       plan: 'free',
@@ -733,14 +823,20 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
 
   if (insertError) {
     if (insertError.code === '23505') {
-      console.log('[stripe] duplicate event', event.id);
-      res.status(200).json({ received: true });
+      const { data: existing } = await (supabaseAdmin as any)
+        .from('stripe_events')
+        .select('processed_at')
+        .eq('id', event.id)
+        .maybeSingle();
+      if (existing?.processed_at) {
+        res.json({ received: true, duplicate: true, alreadyProcessed: true });
+        return;
+      }
+    } else {
+      console.error('[stripe] failed to persist event:', insertError);
+      res.status(500).json({ error: 'Failed to persist webhook event' });
       return;
     }
-
-    console.error('[stripe] failed to persist event:', insertError);
-    res.status(500).json({ error: 'Failed to persist webhook event' });
-    return;
   }
 
   try {

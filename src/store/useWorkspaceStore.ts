@@ -29,6 +29,7 @@ interface WorkspaceStore {
 type WorkspaceLoadRow = {
   id: string;
   owner_id: string;
+  created_at?: string;
   name: string;
   type: string;
   color: string;
@@ -42,8 +43,6 @@ type WorkspaceLoadRow = {
   plan_renewed_at: string | null;
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
-  ai_enabled: boolean | null;
-  ai_messages_this_period: number | null;
 };
 
 const PLACEHOLDER: Workspace = {
@@ -54,7 +53,7 @@ const PLACEHOLDER: Workspace = {
   memberCount: 0,
 };
 
-function mapWorkspaceRow(row: WorkspaceLoadRow): Workspace {
+function mapWorkspaceRow(row: WorkspaceLoadRow, aiEnabled = false): Workspace {
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -71,8 +70,8 @@ function mapWorkspaceRow(row: WorkspaceLoadRow): Workspace {
     planRenewedAt: row.plan_renewed_at ?? null,
     stripeCustomerId: row.stripe_customer_id ?? null,
     stripeSubscriptionId: row.stripe_subscription_id ?? null,
-    aiEnabled: row.ai_enabled ?? false,
-    aiMessagesThisPeriod: row.ai_messages_this_period ?? 0,
+    aiEnabled,
+    aiMessagesThisPeriod: 0,
   };
 }
 
@@ -100,10 +99,25 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       setCurrentWorkspace: (id) => set({ currentWorkspaceId: id }),
 
       loadFromSupabase: async (userId: string) => {
+        const { data: billingData, error: billingError } = await supabase
+          .from('account_billing')
+          .select('tier, ai_workspace_quota')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (billingError) {
+          console.error('[workspaces] load error (billing):', billingError.message);
+        }
+
+        const billingRow = billingData as { tier?: string; ai_workspace_quota?: number } | null;
+        const aiQuota = billingRow && billingRow.tier !== 'free'
+          ? Math.max(0, Number(billingRow.ai_workspace_quota ?? 0))
+          : 0;
+
         // Fetch workspaces the user owns
         const { data: ownedData, error: ownedError } = await supabase
           .from('workspaces')
-          .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id, ai_enabled, ai_messages_this_period')
+          .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id')
           .eq('owner_id', userId)
           .order('created_at', { ascending: true });
 
@@ -133,7 +147,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         if (memberWorkspaceIds.length > 0) {
           const { data: mwData } = await supabase
             .from('workspaces')
-            .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id, ai_enabled, ai_messages_this_period')
+            .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id')
             .in('id', memberWorkspaceIds);
           memberWorkspaces = (mwData ?? []) as typeof memberWorkspaces;
         }
@@ -156,7 +170,23 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           }
         }
 
-        const workspaces: Workspace[] = allRows.map(mapWorkspaceRow);
+        const ownedAiEnabledIds = new Set<string>();
+        if (aiQuota > 0) {
+          for (const row of (ownedData ?? []).slice(0, aiQuota)) {
+            ownedAiEnabledIds.add(String((row as WorkspaceLoadRow).id));
+          }
+        }
+
+        if (ownedAiEnabledIds.size === 0) {
+          const legacyAiEnabled = (ownedData ?? [])
+            .filter((row) => (row as WorkspaceLoadRow).plan === 'pro')
+            .slice(0, 1);
+          for (const row of legacyAiEnabled) {
+            ownedAiEnabledIds.add(String((row as WorkspaceLoadRow).id));
+          }
+        }
+
+        const workspaces: Workspace[] = allRows.map((row) => mapWorkspaceRow(row as WorkspaceLoadRow, ownedAiEnabledIds.has(row.id)));
 
         set((state) => ({
           workspaces,
@@ -180,7 +210,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             member_count: workspace.memberCount ?? 1,
             event_label: workspace.eventLabel ?? null,
           })
-          .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id, ai_enabled, ai_messages_this_period')
+          .select('id, owner_id, name, type, color, member_count, event_label, brain_dump_default_due, home_widget_layout, plan, plan_status, plan_renews_at, plan_renewed_at, stripe_customer_id, stripe_subscription_id')
           .single();
 
         if (error || !data) {
