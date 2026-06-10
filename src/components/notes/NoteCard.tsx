@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CheckSquare, ChevronDown, ChevronRight, Edit, FileText, FolderOpen, Pin, PinOff, Square, Trash2 } from 'lucide-react';
 import { Card } from '../ui/card';
 import { Badge } from '../ui/badge';
@@ -6,6 +6,7 @@ import { VisibilityBadge } from './VisibilityBadge';
 import type { Note } from './types';
 import { relativeShort } from '@/lib/relativeTime';
 import { renderLightMarkdown } from '@/lib/lightMarkdown';
+import { sanitizeNoteHtml } from '@/lib/sanitizeHtml';
 
 function isHtmlContent(s: string): boolean {
   return /<\w+[^>]*>/.test(s);
@@ -26,6 +27,13 @@ interface NoteCardProps {
 export function NoteCard({ note, onEdit, onDelete, onTogglePin, sharedByName, projectName, bulkMode = false, selected = false, onToggleSelect }: NoteCardProps) {
   const [expanded, setExpanded] = useState(false);
   const PREVIEW_LENGTH = 160;
+  // Quinn Q-20260610-003 fix: memoize sanitized HTML so we don't re-run
+  // DOMPurify on every render. Memo key is note.content; if the source HTML
+  // changes we re-sanitize.
+  const sanitizedHtml = useMemo(
+    () => (isHtmlContent(note.content) ? sanitizeNoteHtml(note.content) : ''),
+    [note.content]
+  );
   const plainTextLength = isHtmlContent(note.content)
     ? note.content.replace(/<[^>]+>/g, '').length
     : note.content.length;
@@ -105,7 +113,11 @@ export function NoteCard({ note, onEdit, onDelete, onTogglePin, sharedByName, pr
         isHtmlContent(note.content) ? (
           <div
             className={`prose prose-sm dark:prose-invert max-w-none text-muted-foreground leading-relaxed [&_p]:my-1 [&_h1]:text-base [&_h1]:my-2 [&_h2]:text-sm [&_h2]:my-2 [&_ul]:my-1 [&_ol]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-2 [&_blockquote]:italic ${!expanded && isLong ? 'line-clamp-4' : ''}`}
-            dangerouslySetInnerHTML={{ __html: note.content }}
+            // Quinn Q-20260610-003 / Q-20260609-002 / Q-20260528-003: sanitize
+            // before dangerouslySetInnerHTML. note_shares distributes notes
+            // cross-user; without this an attacker stores XSS in their own
+            // note, shares it, and the victim's session/JWT is at risk.
+            dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
           />
         ) : (
           <div className="text-sm text-muted-foreground leading-relaxed space-y-1">
