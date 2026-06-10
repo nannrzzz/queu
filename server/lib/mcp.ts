@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { supabaseAdmin } from './supabase.ts';
 import { getRegisteredPrompts, getRegisteredPrompt } from './mcpPrompts.ts';
 import { getRegisteredResources, readRegisteredResource } from './mcpResources.ts';
+import { getAccountBilling } from './accountBilling.ts';
 import type { Json } from '../../src/lib/database';
 
 const FULL_ACCESS_USER_IDS = (process.env.MCP_FULL_ACCESS_USER_IDS ?? '')
@@ -10,11 +11,40 @@ const FULL_ACCESS_USER_IDS = (process.env.MCP_FULL_ACCESS_USER_IDS ?? '')
   .map((s) => s.trim())
   .filter(Boolean);
 
-export function getUserTier(userId: string): 'pro' | 'trial' | 'free' {
+/**
+ * Resolve the MCP tier for a Clerk user id.
+ *
+ * Tier model (Pass U4 2026-06-10):
+ *   - FULL_ACCESS_USER_IDS env-var allowlist  → 'pro' (internal / dogfood)
+ *   - account_billing.tier === 'pro' or 'professional'
+ *     AND plan_status in (active | trialing | past_due) → 'pro'
+ *   - everyone else → 'free'
+ *
+ * 'free' tier keeps MCP READ access (tools/list, prompts/list, resources/list,
+ * and read-only tool calls like list_tasks / list_meetings / search) so MCP
+ * remains a discovery surface for would-be Pro converters. WRITE and ADMIN
+ * tools are gated by tierAllowsWrite / tierAllowsAdmin (defined below) and
+ * already return -32002 for the 'free' tier.
+ *
+ * Pre-U4 bug: this function returned 'trial' for every non-allowlisted user,
+ * and `tierAllowsWrite('trial') === true`. That meant every free signup had
+ * full MCP write + admin access — a hard paywall hole called out by Jared on
+ * the 2026-06-10 go-live review.
+ */
+export async function getUserTier(userId: string): Promise<'pro' | 'trial' | 'free'> {
   if (FULL_ACCESS_USER_IDS.includes(userId)) return 'pro';
-  // Future: check Stripe subscription status
-  // For now: everyone else is 'trial' (since we want all beta users to taste the AI experience)
-  return 'trial';
+  try {
+    const billing = await getAccountBilling(userId);
+    const entitled = ['active', 'trialing', 'past_due'].includes(billing.plan_status);
+    const paidTier = billing.tier === 'pro' || billing.tier === 'professional';
+    if (entitled && paidTier) return 'pro';
+    if (billing.plan_status === 'trialing') return 'trial';
+  } catch (err) {
+    // Fail closed: if we can't read billing, treat the user as free. They
+    // still get MCP read access, just no writes.
+    console.error('[mcp/getUserTier] billing lookup failed', { userId, error: err });
+  }
+  return 'free';
 }
 
 export function tierAllowsWrite(tier: 'pro' | 'trial' | 'free'): boolean {
@@ -309,7 +339,7 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
       workspace_id: data.workspace_id,
       default_workspace_id: data.default_workspace_id,
       revoked_at: data.revoked_at,
-      tier: getUserTier(data.user_id),
+      tier: await getUserTier(data.user_id),
     } as TokenRow;
   }
 
@@ -332,7 +362,7 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
       default_workspace_id: data.workspace_id,
       revoked_at: null,
       scope: data.scope,
-      tier: getUserTier(data.user_id),
+      tier: await getUserTier(data.user_id),
     } as TokenRow;
   }
 
