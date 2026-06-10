@@ -4,8 +4,9 @@
 -- self-elevate to Pro.
 
 -- 1. Create service-role-only AI state table.
+-- workspaces.id is uuid in this schema; match it on the FK.
 create table if not exists public.workspace_ai_state (
-  workspace_id              text primary key references public.workspaces(id) on delete cascade,
+  workspace_id              uuid primary key references public.workspaces(id) on delete cascade,
   ai_enabled                boolean not null default false,
   ai_messages_this_period   int not null default 0,
   ai_period_started_at      timestamptz not null default now(),
@@ -30,7 +31,7 @@ alter table public.workspaces drop column if exists ai_messages_this_period;
 alter table public.workspaces drop column if exists ai_period_started_at;
 
 -- 5. Atomic increment RPC (Quinn Q-20260610-009).
-create or replace function public.increment_ai_messages(p_workspace_id text)
+create or replace function public.increment_ai_messages(p_workspace_id uuid)
 returns int
 language sql
 security definer
@@ -43,12 +44,12 @@ as $$
    returning ai_messages_this_period;
 $$;
 
-revoke execute on function public.increment_ai_messages(text) from public, anon, authenticated;
+revoke execute on function public.increment_ai_messages(uuid) from public, anon, authenticated;
 -- service_role can still execute via the postgres role.
 
 -- 6. AI-enabled flip helper for service role. Called from Stripe webhook on
 -- entitlement changes.
-create or replace function public.set_workspace_ai_enabled(p_workspace_id text, p_enabled boolean)
+create or replace function public.set_workspace_ai_enabled(p_workspace_id uuid, p_enabled boolean)
 returns void
 language sql
 security definer
@@ -61,4 +62,4 @@ as $$
         updated_at = now();
 $$;
 
-revoke execute on function public.set_workspace_ai_enabled(text, boolean) from public, anon, authenticated;
+revoke execute on function public.set_workspace_ai_enabled(uuid, boolean) from public, anon, authenticated;
