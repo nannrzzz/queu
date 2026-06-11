@@ -142,6 +142,9 @@ export function LandingPage() {
             <span>© 2026 Queu</span>
           </div>
           <div className="flex items-center gap-4">
+            <a href="/help" className="transition-colors hover:text-foreground">
+              Help
+            </a>
             <a href="/privacy" className="transition-colors hover:text-foreground">
               Privacy
             </a>
