@@ -1,23 +1,30 @@
 {
   "name": "Queu",
   "short_name": "Queu",
-  "description": "Meeting prep and debrief, powered by AI.",
+  "description": "Meeting prep and debrief, powered by AI. Walk in prepared. Walk out with action items already assigned.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f0f0f",
-  "theme_color": "#6366f1",
+  "theme_color": "#7C3AED",
   "orientation": "portrait-primary",
   "icons": [
     {
       "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ClerkProvider } from '@clerk/clerk-react';
+import { ClerkProvider, SignedIn, SignedOut } from '@clerk/clerk-react';
 import * as Sentry from '@sentry/react';
 import { ThemeProvider } from 'next-themes';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import App from './App';
 import { AuthGate } from './components/AuthGate';
+import { LandingPage } from './components/LandingPage';
 import { LegalPage } from './components/LegalPage';
 import { initSentry } from './lib/sentry';
 import { initPostHog } from './lib/posthog';
@@ -55,7 +56,18 @@ if (path === '/privacy' || path === '/terms') {
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
         <BrowserRouter>
-          <App />
+          {path === '/' ? (
+            <>
+              <SignedOut>
+                <LandingPage />
+              </SignedOut>
+              <SignedIn>
+                <App />
+              </SignedIn>
+            </>
+          ) : (
+            <App />
+          )}
         </BrowserRouter>
         <Toaster position="bottom-right" richColors />
       </ClerkProvider>
