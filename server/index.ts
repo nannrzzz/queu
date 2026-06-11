@@ -20,6 +20,7 @@ import { tasksRouter } from './routes/tasks.ts';
 import { tokensRouter } from './routes/tokens.ts';
 import { oauthRouter } from './routes/oauth.ts';
 import { stripeRouter, stripeWebhookHandler } from './routes/stripe.ts';
+import { zoomWebhookHandler } from './routes/zoom-webhook.ts';
 import { mcpHandler } from './lib/mcp.ts';
 import { createRateLimit } from './lib/rateLimit.ts';
 import { initServerSentry } from './lib/sentry.ts';
@@ -75,8 +76,9 @@ const allowedOrigins = [
 ].filter(Boolean) as string[];
 
 app.use(cors({ origin: allowedOrigins }));
-// Stripe webhook needs raw body for signature verification — mount BEFORE express.json()
+// Stripe + Zoom webhooks need raw body for signature verification — mount BEFORE express.json()
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
+app.post('/api/zoom/webhooks', express.raw({ type: 'application/json' }), zoomWebhookHandler);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 

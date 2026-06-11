@@ -1,0 +1,176 @@
+// Zoom webhook handler — required for Zoom Marketplace publication.
+//
+// Currently handles:
+//   - endpoint.url_validation  → CRC challenge so Zoom can verify we own the endpoint
+//   - app_deauthorized         → user revoked our app from inside Zoom; delete their tokens
+//
+// IMPORTANT: this handler must be mounted in server/index.ts using
+// `express.raw({ type: 'application/json' })` BEFORE `express.json()`, because
+// Zoom's webhook signature is computed against the raw request body.
+
+import type { Request, Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
+import { createHmac, timingSafeEqual } from 'crypto';
+import type { Database } from '../../src/lib/database';
+
+function getSupabase() {
+  return createClient<Database>(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
+    process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
+  );
+}
+
+function getWebhookSecret(): string {
+  // Zoom is migrating from `VERIFICATION_TOKEN` to `SECRET_TOKEN`. The secret
+  // token is what's used for the v0 signature; the verification token is
+  // legacy. We keep both env names in case you switch later.
+  return (
+    process.env.ZOOM_WEBHOOK_SECRET_TOKEN ||
+    process.env.ZOOM_VERIFICATION_TOKEN ||
+    ''
+  );
+}
+
+/**
+ * Verify Zoom's v0 webhook signature.
+ *
+ * Zoom sends:
+ *   x-zm-request-timestamp: <unix-seconds>
+ *   x-zm-signature: v0=<hex-hmac-sha256>
+ *
+ * Signature = HMAC_SHA256(secret, "v0:" + timestamp + ":" + rawBody)
+ */
+function verifyZoomSignature(req: Request, rawBody: string): boolean {
+  const secret = getWebhookSecret();
+  if (!secret) return false;
+
+  const sigHeader = req.header('x-zm-signature') || '';
+  const timestamp = req.header('x-zm-request-timestamp') || '';
+  if (!sigHeader.startsWith('v0=') || !timestamp) return false;
+
+  const message = `v0:${timestamp}:${rawBody}`;
+  const expected = `v0=${createHmac('sha256', secret).update(message).digest('hex')}`;
+
+  const a = Buffer.from(sigHeader);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  try {
+    return timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+interface ZoomDeauthorizePayload {
+  account_id?: string;
+  user_id?: string;
+  signature?: string;
+  deauthorization_time?: string;
+  client_id?: string;
+}
+
+interface ZoomWebhookBody {
+  event: string;
+  event_ts?: number;
+  payload?: ZoomDeauthorizePayload & { plainToken?: string };
+}
+
+export async function zoomWebhookHandler(req: Request, res: Response): Promise<void> {
+  // With express.raw the body is a Buffer.
+  const rawBuf = req.body as Buffer | undefined;
+  const rawBody = rawBuf ? rawBuf.toString('utf8') : '';
+
+  let body: ZoomWebhookBody;
+  try {
+    body = JSON.parse(rawBody) as ZoomWebhookBody;
+  } catch {
+    res.status(400).json({ error: 'invalid json' });
+    return;
+  }
+
+  // 1. URL validation challenge — Zoom sends this when you save the endpoint
+  //    URL in the Marketplace UI. We must respond with the encrypted form of
+  //    the plainToken so Zoom knows we hold the secret.
+  if (body.event === 'endpoint.url_validation') {
+    const plainToken = body.payload?.plainToken;
+    const secret = getWebhookSecret();
+    if (!plainToken || !secret) {
+      res.status(400).json({ error: 'missing plainToken or webhook secret not configured' });
+      return;
+    }
+    const encryptedToken = createHmac('sha256', secret).update(plainToken).digest('hex');
+    res.status(200).json({ plainToken, encryptedToken });
+    return;
+  }
+
+  // 2. Every other event must have a valid v0 signature.
+  if (!verifyZoomSignature(req, rawBody)) {
+    console.warn('[zoom/webhook] signature verification failed', {
+      event: body.event,
+      hasSecret: Boolean(getWebhookSecret()),
+    });
+    res.status(401).json({ error: 'invalid signature' });
+    return;
+  }
+
+  // 3. App-deauthorized → user revoked Queu from inside Zoom. Drop their row.
+  if (body.event === 'app_deauthorized') {
+    const zoomUserId = body.payload?.user_id;
+    if (!zoomUserId) {
+      // Acknowledge so Zoom doesn't retry; nothing actionable.
+      res.status(200).json({ ok: true, note: 'no user_id in payload' });
+      return;
+    }
+
+    try {
+      const supabase = getSupabase();
+      // We stored zoom_user_id inside the metadata JSONB on OAuth callback.
+      const { data, error } = await supabase
+        .from('user_integrations')
+        .select('user_id, metadata')
+        .eq('provider', 'zoom');
+
+      if (error) {
+        console.error('[zoom/webhook] supabase select error', error);
+        res.status(500).json({ error: 'lookup failed' });
+        return;
+      }
+
+      const match = (data || []).find((row) => {
+        const meta = row.metadata as { zoom_user_id?: string } | null;
+        return meta?.zoom_user_id === zoomUserId;
+      });
+
+      if (!match) {
+        // User never connected — nothing to remove. Still 200 so Zoom is happy.
+        res.status(200).json({ ok: true, note: 'no matching integration' });
+        return;
+      }
+
+      const { error: delError } = await supabase
+        .from('user_integrations')
+        .delete()
+        .eq('user_id', match.user_id)
+        .eq('provider', 'zoom');
+
+      if (delError) {
+        console.error('[zoom/webhook] supabase delete error', delError);
+        res.status(500).json({ error: 'delete failed' });
+        return;
+      }
+
+      console.log('[zoom/webhook] removed integration for user', match.user_id);
+      res.status(200).json({ ok: true });
+      return;
+    } catch (err) {
+      console.error('[zoom/webhook] app_deauthorized handler error', err);
+      res.status(500).json({ error: 'internal error' });
+      return;
+    }
+  }
+
+  // 4. Anything else — ack so Zoom doesn't retry, but log so we know what's
+  //    coming through if/when we subscribe to more events later.
+  console.log('[zoom/webhook] unhandled event', body.event);
+  res.status(200).json({ ok: true });
+}
