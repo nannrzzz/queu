@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import privacyPolicyMd from '../legal/privacy-policy.md?raw';
 import termsOfServiceMd from '../legal/terms-of-service.md?raw';
+import helpMd from '../legal/help.md?raw';
 
 const PRIVACY_POLICY = privacyPolicyMd;
 const TERMS_OF_SERVICE = termsOfServiceMd;
+const HELP = helpMd;
 
 function renderMarkdown(text: string): string {
   return text
@@ -25,12 +27,14 @@ function renderMarkdown(text: string): string {
 }
 
 interface LegalPageProps {
-  page: 'privacy' | 'terms';
+  page: 'privacy' | 'terms' | 'help';
 }
 
 export function LegalPage({ page }: LegalPageProps) {
-  const content = page === 'privacy' ? PRIVACY_POLICY : TERMS_OF_SERVICE;
-  const title = page === 'privacy' ? 'Privacy Policy' : 'Terms of Service';
+  const content =
+    page === 'privacy' ? PRIVACY_POLICY : page === 'terms' ? TERMS_OF_SERVICE : HELP;
+  const title =
+    page === 'privacy' ? 'Privacy Policy' : page === 'terms' ? 'Terms of Service' : 'Help';
 
   useEffect(() => {
     document.title = `${title} — Queu`;
@@ -48,6 +52,7 @@ export function LegalPage({ page }: LegalPageProps) {
             Queu
           </a>
           <nav className="flex items-center gap-4 text-sm text-muted-foreground">
+            <a href="/help" className={`hover:text-foreground transition-colors ${page === 'help' ? 'text-foreground font-medium' : ''}`}>Help</a>
             <a href="/privacy" className={`hover:text-foreground transition-colors ${page === 'privacy' ? 'text-foreground font-medium' : ''}`}>Privacy</a>
             <a href="/terms" className={`hover:text-foreground transition-colors ${page === 'terms' ? 'text-foreground font-medium' : ''}`}>Terms</a>
             <a href="/" className="text-primary font-medium hover:opacity-80 transition-opacity">Back to app →</a>

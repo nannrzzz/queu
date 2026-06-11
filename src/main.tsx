@@ -35,11 +35,12 @@ const renderWithSentry = (children: ReactNode) => {
   );
 };
 
-// Legal pages — render without auth or full app shell
-if (path === '/privacy' || path === '/terms') {
+// Legal pages + help — render without auth or full app shell
+if (path === '/privacy' || path === '/terms' || path === '/help') {
+  const page = path === '/privacy' ? 'privacy' : path === '/terms' ? 'terms' : 'help';
   renderWithSentry(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-      <LegalPage page={path === '/privacy' ? 'privacy' : 'terms'} />
+      <LegalPage page={page} />
     </ThemeProvider>
   );
 } else if (path === '/sign-up' && PUBLISHABLE_KEY) {
