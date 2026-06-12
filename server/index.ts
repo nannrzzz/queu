@@ -67,6 +67,7 @@ if (process.env.NODE_ENV !== 'test') {
 const app = express();
 app.disable('x-powered-by');
 const PORT = Number(process.env.PORT ?? 3001);
+const zoomWebhookLimiter = createRateLimit({ windowMs: 60_000, max: 20, name: 'zoom-webhook' });
 
 const allowedOrigins = [
   'http://localhost:3000',
@@ -78,7 +79,7 @@ const allowedOrigins = [
 app.use(cors({ origin: allowedOrigins }));
 // Stripe + Zoom webhooks need raw body for signature verification — mount BEFORE express.json()
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
-app.post('/api/zoom/webhooks', express.raw({ type: 'application/json' }), zoomWebhookHandler);
+app.post('/api/zoom/webhooks', zoomWebhookLimiter, express.raw({ type: 'application/json' }), zoomWebhookHandler);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 

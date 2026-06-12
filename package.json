@@ -10,7 +10,8 @@
     "dev:all": "fuser -k 3000/tcp 2>/dev/null; fuser -k 3001/tcp 2>/dev/null; sleep 1; concurrently \"npm run server\" \"npm run dev\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
-    "smoke:server": "node scripts/smoke-server.mjs"
+    "smoke:server": "node scripts/smoke-server.mjs",
+    "test:zoom-webhook": "tsx --test server/__tests__/zoom-webhook.test.ts"
   },
   "dependencies": {
     "@clerk/backend": "^3.4.13",

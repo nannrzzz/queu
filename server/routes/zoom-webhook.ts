@@ -13,6 +13,15 @@ import { createClient } from '@supabase/supabase-js';
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { Database } from '../../src/lib/database';
 
+const URL_VALIDATION_TOKEN_PATTERN = /^[A-Za-z0-9_.~-]+$/;
+
+function isValidUrlValidationPlainToken(plainToken: string): boolean {
+  if (plainToken.length === 0 || plainToken.length > 256) return false;
+  if (plainToken.startsWith('v0:')) return false;
+  if (plainToken.includes('\n') || plainToken.includes('\r')) return false;
+  return URL_VALIDATION_TOKEN_PATTERN.test(plainToken);
+}
+
 function getSupabase() {
   return createClient<Database>(
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '',
@@ -94,8 +103,12 @@ export async function zoomWebhookHandler(req: Request, res: Response): Promise<v
   if (body.event === 'endpoint.url_validation') {
     const plainToken = body.payload?.plainToken;
     const secret = getWebhookSecret();
-    if (!plainToken || !secret) {
+    if (typeof plainToken !== 'string' || !secret) {
       res.status(400).json({ error: 'missing plainToken or webhook secret not configured' });
+      return;
+    }
+    if (!isValidUrlValidationPlainToken(plainToken)) {
+      res.status(400).json({ error: 'invalid plainToken' });
       return;
     }
     const encryptedToken = createHmac('sha256', secret).update(plainToken).digest('hex');
