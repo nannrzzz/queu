@@ -45,11 +45,9 @@ export function LegalPage({ page }: LegalPageProps) {
       {/* Header */}
       <header className="border-b border-border sticky top-0 bg-background/95 backdrop-blur z-10">
         <div className="max-w-3xl mx-auto px-6 py-4 flex items-center justify-between">
-          <a href="/" className="flex items-center gap-2 font-bold text-lg text-foreground hover:opacity-80 transition-opacity">
-            <div className="w-7 h-7 bg-primary rounded-lg flex items-center justify-center">
-              <span className="text-primary-foreground text-xs font-bold">Q</span>
-            </div>
-            Queu
+          <a href="/" className="flex items-center hover:opacity-80 transition-opacity" aria-label="Queu home">
+            <img src="/queu-wordmark-light.svg" alt="Queu" className="h-6 dark:hidden" />
+            <img src="/queu-wordmark-dark.svg" alt="Queu" className="hidden h-6 dark:block" />
           </a>
           <nav className="flex items-center gap-4 text-sm text-muted-foreground">
             <a href="/help" className={`hover:text-foreground transition-colors ${page === 'help' ? 'text-foreground font-medium' : ''}`}>Help</a>

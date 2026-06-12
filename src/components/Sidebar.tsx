@@ -77,11 +77,23 @@ export function Sidebar({ brainDumpPendingCount = 0, isAdmin = false, onFeedback
     <div className="w-64 h-screen bg-sidebar border-r border-sidebar-border flex flex-col">
       {/* Logo + User info */}
       <div className="p-4 border-b border-sidebar-border">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-8 h-8 bg-gradient-to-r from-primary to-secondary rounded-lg flex items-center justify-center">
-            <span className="text-white font-bold text-sm">Q</span>
-          </div>
-          <h1 className="text-xl font-bold text-sidebar-foreground">Queu</h1>
+        <div className="flex items-center mb-4">
+          {/* Wordmark — swap variant by theme so the ink-toned mark reads on light
+              tint and the light-toned mark reads on dark night backgrounds. */}
+          {/* SVG filenames follow the brand-guide convention: `-light.svg`
+              is the variant intended for light backgrounds (paints in dark
+              ink-violet #7C3AED), `-dark.svg` is for dark backgrounds (paints
+              in light-violet #A78BFA). */}
+          <img
+            src="/queu-wordmark-light.svg"
+            alt="Queu"
+            className="h-7 dark:hidden"
+          />
+          <img
+            src="/queu-wordmark-dark.svg"
+            alt="Queu"
+            className="hidden h-7 dark:block"
+          />
         </div>
         <div className="flex items-center gap-3 mb-4">
           <Avatar className="w-9 h-9">
