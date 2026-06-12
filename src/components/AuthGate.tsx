@@ -15,8 +15,9 @@ export function AuthGate({ mode = 'sign-in' }: AuthGateProps) {
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
       <div className="mb-8 text-center">
-        <div className="w-14 h-14 bg-gradient-to-r from-primary to-secondary rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-          <span className="text-white font-bold text-2xl">Q</span>
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center">
+          <img src="/queu-icon-light.svg" alt="" aria-hidden="true" className="h-14 w-14 dark:hidden" />
+          <img src="/queu-icon-dark.svg" alt="" aria-hidden="true" className="hidden h-14 w-14 dark:block" />
         </div>
         {hasInvite ? (
           <>
