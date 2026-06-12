@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Queu design tokens — generated from QUEU_BRAND_GUIDE.md
+   Import once at app root. Light mode is default; dark mode via
+   [data-theme="dark"] and prefers-color-scheme fallback.
+   ========================================================================== */
+
+:root {
+  /* Brand */
+  --q-violet:       #7C3AED;
+  --q-violet-deep:  #6D28D9;
+  --q-violet-soft:  #EDE7FB;
+  --q-amber:        #F59E0B;  /* decorative only on light bg */
+  --q-amber-text:   #B45309;  /* amber-toned text on light bg */
+  --q-amber-soft:   #FEF3E0;
+
+  /* Neutrals */
+  --q-ink:    #1A1426;
+  --q-ink-2:  #544A6B;
+  --q-ink-3:  #8B81A6;
+  --q-bg:     #FFFFFF;
+  --q-surface:#FFFFFF;
+  --q-tint:   #F8F6FD;
+  --q-line:   #E9E4F4;
+
+  /* Semantic */
+  --q-success: #22C55E;
+  --q-danger:  #EF4444;
+
+  /* Type */
+  --q-font: 'Inter', system-ui, -apple-system, sans-serif;
+  --q-track-display: -0.035em;
+  --q-track-heading: -0.03em;
+  --q-track-label:    0.10em;
+
+  /* Shape */
+  --q-radius-pill: 999px;
+  --q-radius-sm:   12px;
+  --q-radius-md:   16px;
+  --q-radius-lg:   20px;
+
+  /* Elevation */
+  --q-shadow-card:     0 1px 2px rgba(26,20,38,.04), 0 8px 28px rgba(108,72,202,.10);
+  --q-shadow-elevated: 0 2px 4px rgba(26,20,38,.05), 0 24px 64px rgba(108,72,202,.16);
+  --q-shadow-button:   0 6px 20px rgba(124,58,237,.35);
+
+  /* Motion */
+  --q-ease: cubic-bezier(.2,.7,.3,1);
+  --q-dur-fast: 150ms;
+  --q-dur-med:  250ms;
+}
+
+[data-theme="dark"] {
+  --q-violet:      #A78BFA;
+  --q-violet-deep: #8B5CF6;
+  --q-violet-soft: #2A2150;
+  --q-amber:       #FBBF24;
+  --q-amber-text:  #FBBF24;
+  --q-amber-soft:  #3A2E14;
+
+  --q-ink:    #EDEAF7;
+  --q-ink-2:  #B9B0D6;
+  --q-ink-3:  #8E84B5;
+  --q-bg:     #15102A;
+  --q-surface:#1E1838;
+  --q-tint:   #1B1533;
+  --q-line:   #332A55;
+
+  --q-success: #34D399;
+
+  --q-shadow-card:     0 1px 2px rgba(0,0,0,.3);
+  --q-shadow-elevated: 0 12px 40px rgba(0,0,0,.45);
+  --q-shadow-button:   0 6px 20px rgba(124,58,237,.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --q-violet:      #A78BFA;
+    --q-violet-deep: #8B5CF6;
+    --q-violet-soft: #2A2150;
+    --q-amber:       #FBBF24;
+    --q-amber-text:  #FBBF24;
+    --q-amber-soft:  #3A2E14;
+
+    --q-ink:    #EDEAF7;
+    --q-ink-2:  #B9B0D6;
+    --q-ink-3:  #8E84B5;
+    --q-bg:     #15102A;
+    --q-surface:#1E1838;
+    --q-tint:   #1B1533;
+    --q-line:   #332A55;
+
+    --q-success: #34D399;
+
+    --q-shadow-card:     0 1px 2px rgba(0,0,0,.3);
+    --q-shadow-elevated: 0 12px 40px rgba(0,0,0,.45);
+    --q-shadow-button:   0 6px 20px rgba(124,58,237,.45);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Signature: queue-dot motif
+   Usage: <span class="q-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+   Add .q-dots--loading for the animated loader variant.
+   -------------------------------------------------------------------------- */
+.q-dots { display: inline-flex; align-items: center; gap: 6px; }
+.q-dots i { display: inline-block; border-radius: 50%; background: var(--q-amber); }
+.q-dots i:nth-child(1) { width: 10px; height: 10px; background: var(--q-violet); }
+.q-dots i:nth-child(2) { width: 8px;  height: 8px; }
+.q-dots i:nth-child(3) { width: 6px;  height: 6px; }
+
+.q-dots--loading i { animation: q-march 2.8s infinite; opacity: .18; }
+.q-dots--loading i:nth-child(2) { animation-delay: .35s; }
+.q-dots--loading i:nth-child(3) { animation-delay: .7s; }
+@keyframes q-march {
+  0%, 100% { opacity: .18; transform: scale(1); }
+  50%      { opacity: 1;   transform: scale(1.25); }
+}
+
+/* Focus ring — never remove */
+:focus-visible {
+  outline: 3px solid var(--q-violet);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-dots--loading i { animation: none; opacity: 1; }
+}
