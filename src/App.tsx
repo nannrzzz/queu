@@ -39,6 +39,7 @@ import { setPersistedClientUserId } from './lib/clientStateScope';
 import * as Sentry from '@sentry/react';
 import { setSentryUser } from './lib/sentry';
 import { identify } from './lib/posthog';
+import { tailwindClassToHex } from './lib/colors';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -211,18 +212,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   useEffect(() => {
     const accentEnabled = localStorage.getItem('queu-accent-enabled') === 'true';
     const ws = workspaces.find((w) => w.id === currentWorkspaceId);
-    const tailwindToHex: Record<string, string> = {
-      'bg-sky-400': '#38bdf8', 'bg-blue-500': '#3b82f6', 'bg-blue-700': '#1d4ed8',
-      'bg-violet-500': '#8b5cf6', 'bg-purple-500': '#a855f7', 'bg-indigo-500': '#6366f1',
-      'bg-pink-500': '#ec4899', 'bg-rose-500': '#f43f5e', 'bg-red-500': '#ef4444',
-      'bg-orange-500': '#f97316', 'bg-amber-500': '#f59e0b', 'bg-yellow-400': '#facc15',
-      'bg-lime-500': '#84cc16', 'bg-green-500': '#22c55e', 'bg-emerald-500': '#10b981',
-      'bg-teal-500': '#14b8a6', 'bg-cyan-500': '#06b6d4',
-      'bg-slate-500': '#64748b', 'bg-gray-500': '#6b7280', 'bg-zinc-700': '#3f3f46',
-    };
-    const hex = (accentEnabled && ws?.color)
-      ? (ws.color.startsWith('#') ? ws.color : (tailwindToHex[ws.color] ?? null))
-      : null;
+    const hex = (accentEnabled && ws?.color) ? tailwindClassToHex(ws.color) : null;
     if (hex) {
       document.documentElement.style.setProperty('--workspace-primary', hex);
     } else {
