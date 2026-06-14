@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useTheme } from 'next-themes';
 import { Sun, Moon } from 'lucide-react';
 import { useAuth, useUser, useSession } from '@clerk/clerk-react';
@@ -7,36 +7,22 @@ import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
 import { HomeFeed } from './components/HomeFeed';
-import { PreMeetingTab } from './components/PreMeetingTab';
-import { GroupTodoList } from './components/GroupTodoList';
-import { AllTasksView } from './components/AllTasksView';
-import { ProjectAIChatbot } from './components/ProjectAIChatbot';
-import { FriendsManager } from './components/FriendsManager';
-import { Settings } from './components/Settings';
-import { ProjectsView } from './components/ProjectsView';
-import { NotesView } from './components/NotesView';
-import { DebriefView } from './components/DebriefView';
-import { MeetingView } from './components/MeetingView';
 import { NotificationBell } from './components/NotificationBell';
 import { Onboarding } from './components/Onboarding';
 import { InvitedOnboarding } from './components/InvitedOnboarding';
 import { AuthGate } from './components/AuthGate';
 import { ADMIN_USER_IDS } from './lib/admins';
 import { BrainDumpCapture } from './components/BrainDumpCapture';
-import { BrainDumpPage } from './components/BrainDumpPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalFAB, QuickAddTaskDialog, FeedbackDialog } from './components/GlobalFAB';
-import { AdminPage } from './components/AdminPage';
-import { WeeklyDigest } from './components/WeeklyDigest';
-import { CalendarView } from './components/CalendarView';
 import { HelpDrawer } from './components/HelpDrawer';
 import { WhatsNewPopup } from './components/WhatsNewPopup';
-import { TaskBurn } from './components/TaskBurn';
 import { PersonalWorkspaceNudge } from './components/PersonalWorkspaceNudge';
 import { PersonalWorkspaceSetup } from './components/PersonalWorkspaceSetup';
 import { ActivityTicker } from './components/ActivityTicker';
 import { CommandPalette } from './components/CommandPalette';
 import { ShortcutHelpOverlay } from './components/ShortcutHelpOverlay';
+import Spinner from './components/ui/Spinner';
 import { useGlobalShortcuts } from './lib/useGlobalShortcuts';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
@@ -55,6 +41,30 @@ import { setSentryUser } from './lib/sentry';
 import { identify } from './lib/posthog';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+
+const CalendarView = lazy(() => import('./components/CalendarView').then((m) => ({ default: m.CalendarView })));
+const AllTasksView = lazy(() => import('./components/AllTasksView').then((m) => ({ default: m.AllTasksView })));
+const NotesView = lazy(() => import('./components/NotesView').then((m) => ({ default: m.NotesView })));
+const ProjectsView = lazy(() => import('./components/ProjectsView').then((m) => ({ default: m.ProjectsView })));
+const FriendsManager = lazy(() => import('./components/FriendsManager').then((m) => ({ default: m.FriendsManager })));
+const Settings = lazy(() => import('./components/Settings').then((m) => ({ default: m.Settings })));
+const ProjectAIChatbot = lazy(() => import('./components/ProjectAIChatbot').then((m) => ({ default: m.ProjectAIChatbot })));
+const BrainDumpPage = lazy(() => import('./components/BrainDumpPage').then((m) => ({ default: m.BrainDumpPage })));
+const AdminPage = lazy(() => import('./components/AdminPage').then((m) => ({ default: m.AdminPage })));
+const WeeklyDigest = lazy(() => import('./components/WeeklyDigest').then((m) => ({ default: m.WeeklyDigest })));
+const DebriefView = lazy(() => import('./components/DebriefView').then((m) => ({ default: m.DebriefView })));
+const MeetingView = lazy(() => import('./components/MeetingView').then((m) => ({ default: m.MeetingView })));
+const PreMeetingTab = lazy(() => import('./components/PreMeetingTab').then((m) => ({ default: m.PreMeetingTab })));
+const GroupTodoList = lazy(() => import('./components/GroupTodoList').then((m) => ({ default: m.GroupTodoList })));
+const TaskBurn = lazy(() => import('./components/TaskBurn').then((m) => ({ default: m.TaskBurn })));
+
+function RouteFallback() {
+  return (
+    <div className="flex items-center justify-center py-24">
+      <Spinner />
+    </div>
+  );
+}
 
 
 
@@ -382,79 +392,81 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
         {/* Main content — pad bottom for mobile nav */}
         <div className="flex-1 overflow-auto pb-16 md:pb-0">
-          <Routes>
-            <Route
-              path="/"
-              element={wrap(
-                `home-${location.pathname}`,
-                <HomeFeed
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route
+                path="/"
+                element={wrap(
+                  `home-${location.pathname}`,
+                  <HomeFeed
+                    onMeetingSelect={handleMeetingSelect}
+                    calendarError={calendarError}
+                    hasGoogleToken={!!getGoogleToken}
+                    onGoToSettings={() => navigate('/settings')}
+                    onTaskBurn={() => setShowTaskBurn(true)}
+                    onNavigate={handleNavigate}
+                  />
+                )}
+              />
+              <Route path="/calendar" element={wrap(
+                'calendar',
+                <CalendarView
                   onMeetingSelect={handleMeetingSelect}
-                  calendarError={calendarError}
+                  onSync={() => sync()}
+                  syncing={calendarLoading}
+                  syncError={calendarError}
+                  lastSynced={lastSynced}
                   hasGoogleToken={!!getGoogleToken}
-                  onGoToSettings={() => navigate('/settings')}
-                  onTaskBurn={() => setShowTaskBurn(true)}
-                  onNavigate={handleNavigate}
                 />
-              )}
-            />
-            <Route path="/calendar" element={wrap(
-              'calendar',
-              <CalendarView
-                onMeetingSelect={handleMeetingSelect}
-                onSync={() => sync()}
-                syncing={calendarLoading}
-                syncError={calendarError}
-                lastSynced={lastSynced}
-                hasGoogleToken={!!getGoogleToken}
-              />
-            )} />
-            <Route path="/tasks" element={wrap(
-              'tasks',
-              <AllTasksView
-                onBack={() => navigate('/')}
-                onAIHelp={() => navigate('/ai-chatbot')}
-                onBrainDump={() => setShowBrainDumpCapture(true)}
-                onMeetingSelect={handleMeetingSelect}
-              />
-            )} />
-            <Route path="/notes" element={wrap('notes', <NotesView />)} />
-            <Route path="/projects" element={wrap(
-              'projects',
-              <ProjectsView onMeetingSelect={handleMeetingSelect} />
-            )} />
-            <Route path="/friends" element={wrap('friends', <FriendsManager />)} />
-            <Route path="/settings" element={wrap('settings', <Settings getGoogleToken={getGoogleToken} />)} />
-            <Route path="/ai-chat" element={wrap(
-              'ai-chat',
-              <ProjectAIChatbot onBack={() => navigate('/')} />
-            )} />
-            <Route path="/ai-chatbot" element={wrap(
-              'ai-chatbot',
-              <ProjectAIChatbot onBack={() => goBackOr('/tasks')} />
-            )} />
-            <Route path="/brain-dump" element={wrap('brain-dump', <BrainDumpPage />)} />
-            <Route path="/admin" element={wrap('admin', <AdminPage />)} />
-            <Route path="/weekly-digest" element={wrap(
-              'weekly-digest',
-              <WeeklyDigest
-                onBack={() => navigate('/')}
-                onMeetingSelect={handleMeetingSelect}
-              />
-            )} />
-            <Route path="/meeting/:meetingId/prep" element={<PreMeetingRoute />} />
-            <Route path="/meeting/:meetingId/debrief" element={<DebriefRoute />} />
-            <Route path="/meeting/:meetingId" element={<MeetingRoute />} />
-            <Route
-              path="/todo-list/:meetingId?"
-              element={(
-                <TodoListRoute
+              )} />
+              <Route path="/tasks" element={wrap(
+                'tasks',
+                <AllTasksView
+                  onBack={() => navigate('/')}
+                  onAIHelp={() => navigate('/ai-chatbot')}
                   onBrainDump={() => setShowBrainDumpCapture(true)}
                   onMeetingSelect={handleMeetingSelect}
                 />
-              )}
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+              )} />
+              <Route path="/notes" element={wrap('notes', <NotesView />)} />
+              <Route path="/projects" element={wrap(
+                'projects',
+                <ProjectsView onMeetingSelect={handleMeetingSelect} />
+              )} />
+              <Route path="/friends" element={wrap('friends', <FriendsManager />)} />
+              <Route path="/settings" element={wrap('settings', <Settings getGoogleToken={getGoogleToken} />)} />
+              <Route path="/ai-chat" element={wrap(
+                'ai-chat',
+                <ProjectAIChatbot onBack={() => navigate('/')} />
+              )} />
+              <Route path="/ai-chatbot" element={wrap(
+                'ai-chatbot',
+                <ProjectAIChatbot onBack={() => goBackOr('/tasks')} />
+              )} />
+              <Route path="/brain-dump" element={wrap('brain-dump', <BrainDumpPage />)} />
+              <Route path="/admin" element={wrap('admin', <AdminPage />)} />
+              <Route path="/weekly-digest" element={wrap(
+                'weekly-digest',
+                <WeeklyDigest
+                  onBack={() => navigate('/')}
+                  onMeetingSelect={handleMeetingSelect}
+                />
+              )} />
+              <Route path="/meeting/:meetingId/prep" element={<PreMeetingRoute />} />
+              <Route path="/meeting/:meetingId/debrief" element={<DebriefRoute />} />
+              <Route path="/meeting/:meetingId" element={<MeetingRoute />} />
+              <Route
+                path="/todo-list/:meetingId?"
+                element={(
+                  <TodoListRoute
+                    onBrainDump={() => setShowBrainDumpCapture(true)}
+                    onMeetingSelect={handleMeetingSelect}
+                  />
+                )}
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         </div>
       </div>
 
@@ -484,7 +496,11 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
       <HelpDrawer open={showHelp} onClose={() => setShowHelp(false)} />
       <WhatsNewPopup />
-      <TaskBurn open={showTaskBurn} onClose={() => setShowTaskBurn(false)} />
+      {showTaskBurn && (
+        <Suspense fallback={null}>
+          <TaskBurn open onClose={() => setShowTaskBurn(false)} />
+        </Suspense>
+      )}
       <CommandPalette
         open={showCommandPalette}
         onOpenChange={setShowCommandPalette}
