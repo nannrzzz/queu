@@ -1,0 +1,56 @@
+import type { CSSProperties } from 'react';
+
+export interface WorkspaceColorOption {
+  label: string;
+  value: string;
+}
+
+export const WORKSPACE_COLORS: WorkspaceColorOption[] = [
+  // Blues
+  { label: 'Sky',        value: 'bg-sky-400' },
+  { label: 'Blue',       value: 'bg-blue-500' },
+  { label: 'Blue Dark',  value: 'bg-blue-700' },
+  // Purples
+  { label: 'Violet',     value: 'bg-violet-500' },
+  { label: 'Purple',     value: 'bg-purple-500' },
+  { label: 'Indigo',     value: 'bg-indigo-500' },
+  // Pinks / Reds
+  { label: 'Pink',       value: 'bg-pink-500' },
+  { label: 'Rose',       value: 'bg-rose-500' },
+  { label: 'Red',        value: 'bg-red-500' },
+  // Warm
+  { label: 'Orange',     value: 'bg-orange-500' },
+  { label: 'Amber',      value: 'bg-amber-500' },
+  { label: 'Yellow',     value: 'bg-yellow-400' },
+  // Greens
+  { label: 'Lime',       value: 'bg-lime-500' },
+  { label: 'Green',      value: 'bg-green-500' },
+  { label: 'Emerald',    value: 'bg-emerald-500' },
+  { label: 'Teal',       value: 'bg-teal-500' },
+  { label: 'Cyan',       value: 'bg-cyan-500' },
+  // Neutrals
+  { label: 'Slate',      value: 'bg-slate-500' },
+  { label: 'Gray',       value: 'bg-gray-500' },
+  { label: 'Zinc',       value: 'bg-zinc-700' },
+];
+
+/** Handles both Tailwind bg-* classes and raw hex strings */
+export function colorProps(color: string): { className: string; style?: CSSProperties } {
+  if (color.startsWith('#')) return { className: '', style: { backgroundColor: color } };
+  return { className: color, style: undefined };
+}
+
+export const tailwindToHex: Record<string, string> = {
+  'bg-sky-400': '#38bdf8', 'bg-blue-500': '#3b82f6', 'bg-blue-700': '#1d4ed8',
+  'bg-violet-500': '#8b5cf6', 'bg-purple-500': '#a855f7', 'bg-indigo-500': '#6366f1',
+  'bg-pink-500': '#ec4899', 'bg-rose-500': '#f43f5e', 'bg-red-500': '#ef4444',
+  'bg-orange-500': '#f97316', 'bg-amber-500': '#f59e0b', 'bg-yellow-400': '#facc15',
+  'bg-lime-500': '#84cc16', 'bg-green-500': '#22c55e', 'bg-emerald-500': '#10b981',
+  'bg-teal-500': '#14b8a6', 'bg-cyan-500': '#06b6d4',
+  'bg-slate-500': '#64748b', 'bg-gray-500': '#6b7280', 'bg-zinc-700': '#3f3f46',
+};
+
+export function tailwindClassToHex(value: string): string | null {
+  if (value.startsWith('#')) return value;
+  return tailwindToHex[value] ?? null;
+}

@@ -23,3 +23,4 @@ dreaming/
 server-test.log
 *.log
 
+.vercel

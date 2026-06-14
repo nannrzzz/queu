@@ -17,6 +17,7 @@ import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
+import { colorProps } from '@/lib/colors';
 import type { Workspace } from '@/store/types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -26,46 +27,13 @@ const workspaceIcons = {
   personal: Home,
 };
 
-export const colorOptions = [
-  // Blues
-  { label: 'Sky',        value: 'bg-sky-400' },
-  { label: 'Blue',       value: 'bg-blue-500' },
-  { label: 'Blue Dark',  value: 'bg-blue-700' },
-  // Purples
-  { label: 'Violet',     value: 'bg-violet-500' },
-  { label: 'Purple',     value: 'bg-purple-500' },
-  { label: 'Indigo',     value: 'bg-indigo-500' },
-  // Pinks / Reds
-  { label: 'Pink',       value: 'bg-pink-500' },
-  { label: 'Rose',       value: 'bg-rose-500' },
-  { label: 'Red',        value: 'bg-red-500' },
-  // Warm
-  { label: 'Orange',     value: 'bg-orange-500' },
-  { label: 'Amber',      value: 'bg-amber-500' },
-  { label: 'Yellow',     value: 'bg-yellow-400' },
-  // Greens
-  { label: 'Lime',       value: 'bg-lime-500' },
-  { label: 'Green',      value: 'bg-green-500' },
-  { label: 'Emerald',    value: 'bg-emerald-500' },
-  { label: 'Teal',       value: 'bg-teal-500' },
-  { label: 'Cyan',       value: 'bg-cyan-500' },
-  // Neutrals
-  { label: 'Slate',      value: 'bg-slate-500' },
-  { label: 'Gray',       value: 'bg-gray-500' },
-  { label: 'Zinc',       value: 'bg-zinc-700' },
-];
+export { WORKSPACE_COLORS as colorOptions, colorProps } from '../lib/colors';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getIcon(type: Workspace['type']) {
   const Icon = workspaceIcons[type] ?? Building;
   return <Icon className="w-4 h-4" />;
-}
-
-/** Handles both Tailwind bg-* classes and raw hex strings */
-export function colorProps(color: string): { className: string; style?: React.CSSProperties } {
-  if (color.startsWith('#')) return { className: '', style: { backgroundColor: color } };
-  return { className: color, style: undefined };
 }
 
 // ─── Create-only form dialog (used by both switchers) ─────────────────────────

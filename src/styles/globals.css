@@ -37,6 +37,12 @@
 
   --destructive: #EF4444;     /* brand guide §3.3 semantic danger */
   --destructive-foreground: #FFFFFF;
+  --success: #16A34A;
+  --success-foreground: #FFFFFF;
+  --warning: #D97706;
+  --warning-foreground: #FFFFFF;
+  --info: #2563EB;
+  --info-foreground: #FFFFFF;
 
   --border: #E4E4E7;          /* --q-line */
   --input: transparent;
@@ -98,6 +104,12 @@
 
   --destructive: #EF4444;
   --destructive-foreground: #FFFFFF;
+  --success: #4ADE80;
+  --success-foreground: #131316;
+  --warning: #FBBF24;
+  --warning-foreground: #131316;
+  --info: #60A5FA;
+  --info-foreground: #131316;
 
   --border: #2C2C31;          /* --q-line dark */
   --input: #1C1C1F;
@@ -141,6 +153,12 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-input-background: var(--input-background);

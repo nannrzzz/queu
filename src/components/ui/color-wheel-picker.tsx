@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { HexColorPicker } from 'react-colorful';
 import { colorOptions, colorProps } from '@/components/WorkspaceSwitcher';
+import { tailwindClassToHex } from '@/lib/colors';
 import { Pipette } from 'lucide-react';
 
 interface ColorWheelPickerProps {
@@ -18,33 +19,8 @@ interface ColorWheelPickerProps {
   onChange: (v: string) => void;
 }
 
-/** Convert a Tailwind bg-* class to its hex equivalent for the wheel */
-const tailwindToHex: Record<string, string> = {
-  'bg-sky-400':     '#38bdf8',
-  'bg-blue-500':    '#3b82f6',
-  'bg-blue-700':    '#1d4ed8',
-  'bg-violet-500':  '#8b5cf6',
-  'bg-purple-500':  '#a855f7',
-  'bg-indigo-500':  '#6366f1',
-  'bg-pink-500':    '#ec4899',
-  'bg-rose-500':    '#f43f5e',
-  'bg-red-500':     '#ef4444',
-  'bg-orange-500':  '#f97316',
-  'bg-amber-500':   '#f59e0b',
-  'bg-yellow-400':  '#facc15',
-  'bg-lime-500':    '#84cc16',
-  'bg-green-500':   '#22c55e',
-  'bg-emerald-500': '#10b981',
-  'bg-teal-500':    '#14b8a6',
-  'bg-cyan-500':    '#06b6d4',
-  'bg-slate-500':   '#64748b',
-  'bg-gray-500':    '#6b7280',
-  'bg-zinc-700':    '#3f3f46',
-};
-
 function toHex(value: string): string {
-  if (value.startsWith('#')) return value;
-  return tailwindToHex[value] ?? '#3b82f6';
+  return tailwindClassToHex(value) ?? '#3b82f6';
 }
 
 export function ColorWheelPicker({ value, onChange }: ColorWheelPickerProps) {
@@ -96,7 +72,7 @@ export function ColorWheelPicker({ value, onChange }: ColorWheelPickerProps) {
           placeholder="#4f46e5"
           maxLength={7}
           className="flex-1 h-8 text-xs px-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary/30 font-mono"
-          value={value.startsWith('#') ? value : (tailwindToHex[value] ?? '')}
+          value={value.startsWith('#') ? value : (tailwindClassToHex(value) ?? '')}
           onChange={(e) => handleHexInput(e.target.value)}
         />
         {/* Wheel toggle */}
