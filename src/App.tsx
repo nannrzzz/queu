@@ -62,6 +62,76 @@ interface AppShellProps {
   getGoogleToken?: () => Promise<string | null>;
 }
 
+function PreMeetingRoute() {
+  const navigate = useNavigate();
+  const { meetingId } = useParams<{ meetingId: string }>();
+  if (!meetingId) return <Navigate to="/" replace />;
+  return (
+    <ErrorBoundary key={`pre-meeting-${meetingId}`}>
+      <PreMeetingTab
+        meetingId={meetingId}
+        onBack={() => navigate(`/meeting/${encodeURIComponent(meetingId)}`)}
+        onViewTasks={() => navigate(`/todo-list/${encodeURIComponent(meetingId)}`)}
+      />
+    </ErrorBoundary>
+  );
+}
+
+function DebriefRoute() {
+  const navigate = useNavigate();
+  const { meetingId } = useParams<{ meetingId: string }>();
+  if (!meetingId) return <Navigate to="/" replace />;
+  return (
+    <ErrorBoundary key={`debrief-${meetingId}`}>
+      <DebriefView
+        meetingId={meetingId}
+        onBack={() => navigate(`/meeting/${encodeURIComponent(meetingId)}`)}
+      />
+    </ErrorBoundary>
+  );
+}
+
+function MeetingRoute() {
+  const navigate = useNavigate();
+  const { meetingId } = useParams<{ meetingId: string }>();
+  if (!meetingId) return <Navigate to="/" replace />;
+  return (
+    <ErrorBoundary key={`meeting-${meetingId}`}>
+      <MeetingView
+        meetingId={meetingId}
+        onBack={() => navigate('/')}
+        onViewTasks={() => navigate(`/todo-list/${encodeURIComponent(meetingId)}`)}
+      />
+    </ErrorBoundary>
+  );
+}
+
+interface TodoListRouteProps {
+  onBrainDump: () => void;
+  onMeetingSelect: (meetingId: string) => void;
+}
+
+function TodoListRoute({ onBrainDump, onMeetingSelect }: TodoListRouteProps) {
+  const navigate = useNavigate();
+  const { meetingId } = useParams<{ meetingId?: string }>();
+  return (
+    <ErrorBoundary key={`todo-list-${meetingId ?? 'none'}`}>
+      <GroupTodoList
+        onBack={() => {
+          if (meetingId) {
+            navigate(`/meeting/${encodeURIComponent(meetingId)}/prep`);
+            return;
+          }
+          navigate('/');
+        }}
+        onAIHelp={() => navigate('/ai-chatbot')}
+        onBrainDump={onBrainDump}
+        onMeetingSelect={onMeetingSelect}
+      />
+    </ErrorBoundary>
+  );
+}
+
 export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -130,9 +200,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   // Apply workspace accent color whenever the active workspace changes
   useEffect(() => {
     const accentEnabled = localStorage.getItem('queu-accent-enabled') === 'true';
-    if (!accentEnabled) return;
     const ws = workspaces.find((w) => w.id === currentWorkspaceId);
-    if (!ws?.color) return;
     const tailwindToHex: Record<string, string> = {
       'bg-sky-400': '#38bdf8', 'bg-blue-500': '#3b82f6', 'bg-blue-700': '#1d4ed8',
       'bg-violet-500': '#8b5cf6', 'bg-purple-500': '#a855f7', 'bg-indigo-500': '#6366f1',
@@ -142,8 +210,14 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       'bg-teal-500': '#14b8a6', 'bg-cyan-500': '#06b6d4',
       'bg-slate-500': '#64748b', 'bg-gray-500': '#6b7280', 'bg-zinc-700': '#3f3f46',
     };
-    const hex = ws.color.startsWith('#') ? ws.color : (tailwindToHex[ws.color] ?? null);
-    if (hex) document.documentElement.style.setProperty('--workspace-primary', hex);
+    const hex = (accentEnabled && ws?.color)
+      ? (ws.color.startsWith('#') ? ws.color : (tailwindToHex[ws.color] ?? null))
+      : null;
+    if (hex) {
+      document.documentElement.style.setProperty('--workspace-primary', hex);
+    } else {
+      document.documentElement.style.removeProperty('--workspace-primary');
+    }
   }, [currentWorkspaceId, workspaces]);
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
@@ -243,66 +317,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 
   const wrap = (key: string, node: React.ReactNode) => <ErrorBoundary key={key}>{node}</ErrorBoundary>;
 
-  function PreMeetingRoute() {
-    const { meetingId } = useParams<{ meetingId: string }>();
-    if (!meetingId) return <Navigate to="/" replace />;
-    return wrap(
-      `pre-meeting-${meetingId}`,
-      <PreMeetingTab
-        meetingId={meetingId}
-        onBack={() => navigate(`/meeting/${encodeURIComponent(meetingId)}`)}
-        onViewTasks={() => navigate(`/todo-list/${encodeURIComponent(meetingId)}`)}
-      />
-    );
-  }
-
-  function DebriefRoute() {
-    const { meetingId } = useParams<{ meetingId: string }>();
-    if (!meetingId) return <Navigate to="/" replace />;
-    return wrap(
-      `debrief-${meetingId}`,
-      <DebriefView
-        meetingId={meetingId}
-        onBack={() => navigate(`/meeting/${encodeURIComponent(meetingId)}`)}
-      />
-    );
-  }
-
-  function MeetingRoute() {
-    const { meetingId } = useParams<{ meetingId: string }>();
-    if (!meetingId) return <Navigate to="/" replace />;
-    return wrap(
-      `meeting-${meetingId}`,
-      <MeetingView
-        meetingId={meetingId}
-        onBack={() => navigate('/')}
-        onViewTasks={() => navigate(`/todo-list/${encodeURIComponent(meetingId)}`)}
-      />
-    );
-  }
-
-  function TodoListRoute() {
-    const { meetingId } = useParams<{ meetingId?: string }>();
-    return wrap(
-      `todo-list-${meetingId ?? 'none'}`,
-      <GroupTodoList
-        onBack={() => {
-          if (meetingId) {
-            navigate(`/meeting/${encodeURIComponent(meetingId)}/prep`);
-            return;
-          }
-          navigate('/');
-        }}
-        onAIHelp={() => navigate('/ai-chatbot')}
-        onBrainDump={() => setShowBrainDumpCapture(true)}
-        onMeetingSelect={handleMeetingSelect}
-      />
-    );
-  }
-
   const calendarLabel = calendarLoading ? '⟳ Syncing...'
     : calendarError ? '⚠ Calendar'
-    : lastSynced ? '⟳ Calendar'
     : '⟳ Calendar';
 
   return (
@@ -428,7 +444,15 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
             <Route path="/meeting/:meetingId/prep" element={<PreMeetingRoute />} />
             <Route path="/meeting/:meetingId/debrief" element={<DebriefRoute />} />
             <Route path="/meeting/:meetingId" element={<MeetingRoute />} />
-            <Route path="/todo-list/:meetingId?" element={<TodoListRoute />} />
+            <Route
+              path="/todo-list/:meetingId?"
+              element={(
+                <TodoListRoute
+                  onBrainDump={() => setShowBrainDumpCapture(true)}
+                  onMeetingSelect={handleMeetingSelect}
+                />
+              )}
+            />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>
