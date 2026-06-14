@@ -1,26 +1,31 @@
 /* ==========================================================================
    Queu design tokens — generated from QUEU_BRAND_GUIDE.md
-   Import once at app root. Light mode is default; dark mode via
-   [data-theme="dark"] and prefers-color-scheme fallback.
+   Import once at app root. Light mode is default; dark mode via the `.dark`
+   class set by next-themes (attribute="class"), matching globals.css.
+
+   Neutrals are de-tinted to true neutral so violet reads as an ACCENT, not the
+   atmosphere (Quinn Q-20260614-017). Dark mode keys on `.dark` rather than the
+   old [data-theme] + prefers-color-scheme mechanism, which desynced these raw
+   tokens from the in-app theme toggle (Quinn Q-20260614-016).
    ========================================================================== */
 
 :root {
   /* Brand */
   --q-violet:       #7C3AED;
   --q-violet-deep:  #6D28D9;
-  --q-violet-soft:  #EDE7FB;
+  --q-violet-soft:  #EDE9FE;
   --q-amber:        #F59E0B;  /* decorative only on light bg */
   --q-amber-text:   #B45309;  /* amber-toned text on light bg */
   --q-amber-soft:   #FEF3E0;
 
-  /* Neutrals */
-  --q-ink:    #1A1426;
-  --q-ink-2:  #544A6B;
-  --q-ink-3:  #8B81A6;
+  /* Neutrals — de-tinted (true neutral, no violet cast) */
+  --q-ink:    #18181B;
+  --q-ink-2:  #52525B;
+  --q-ink-3:  #A1A1AA;
   --q-bg:     #FFFFFF;
   --q-surface:#FFFFFF;
-  --q-tint:   #F8F6FD;
-  --q-line:   #E9E4F4;
+  --q-tint:   #F5F5F6;
+  --q-line:   #E4E4E7;
 
   /* Semantic */
   --q-success: #22C55E;
@@ -38,10 +43,11 @@
   --q-radius-md:   16px;
   --q-radius-lg:   20px;
 
-  /* Elevation */
-  --q-shadow-card:     0 1px 2px rgba(26,20,38,.04), 0 8px 28px rgba(108,72,202,.10);
-  --q-shadow-elevated: 0 2px 4px rgba(26,20,38,.05), 0 24px 64px rgba(108,72,202,.16);
-  --q-shadow-button:   0 6px 20px rgba(124,58,237,.35);
+  /* Elevation — neutral (black) shadows; violet glow kept only on the button
+     as a deliberate brand moment */
+  --q-shadow-card:     0 1px 2px rgba(0,0,0,.04), 0 8px 28px rgba(0,0,0,.08);
+  --q-shadow-elevated: 0 2px 4px rgba(0,0,0,.05), 0 24px 64px rgba(0,0,0,.12);
+  --q-shadow-button:   0 6px 20px rgba(124,58,237,.30);
 
   /* Motion */
   --q-ease: cubic-bezier(.2,.7,.3,1);
@@ -49,7 +55,10 @@
   --q-dur-med:  250ms;
 }
 
-[data-theme="dark"] {
+/* Dark mode — keyed on the `.dark` class (next-themes), matching globals.css.
+   next-themes applies `.dark` for both an explicit dark choice and system-dark,
+   so the previous prefers-color-scheme fallback is intentionally removed. */
+.dark {
   --q-violet:      #A78BFA;
   --q-violet-deep: #8B5CF6;
   --q-violet-soft: #2A2150;
@@ -57,44 +66,20 @@
   --q-amber-text:  #FBBF24;
   --q-amber-soft:  #3A2E14;
 
-  --q-ink:    #EDEAF7;
-  --q-ink-2:  #B9B0D6;
-  --q-ink-3:  #8E84B5;
-  --q-bg:     #15102A;
-  --q-surface:#1E1838;
-  --q-tint:   #1B1533;
-  --q-line:   #332A55;
+  /* Neutrals — de-tinted charcoal (was violet-black) */
+  --q-ink:    #ECECEE;
+  --q-ink-2:  #B4B4BB;
+  --q-ink-3:  #8A8A93;
+  --q-bg:     #131316;
+  --q-surface:#1C1C1F;
+  --q-tint:   #1A1A1D;
+  --q-line:   #2C2C31;
 
   --q-success: #34D399;
 
-  --q-shadow-card:     0 1px 2px rgba(0,0,0,.3);
+  --q-shadow-card:     0 1px 2px rgba(0,0,0,.30);
   --q-shadow-elevated: 0 12px 40px rgba(0,0,0,.45);
-  --q-shadow-button:   0 6px 20px rgba(124,58,237,.45);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --q-violet:      #A78BFA;
-    --q-violet-deep: #8B5CF6;
-    --q-violet-soft: #2A2150;
-    --q-amber:       #FBBF24;
-    --q-amber-text:  #FBBF24;
-    --q-amber-soft:  #3A2E14;
-
-    --q-ink:    #EDEAF7;
-    --q-ink-2:  #B9B0D6;
-    --q-ink-3:  #8E84B5;
-    --q-bg:     #15102A;
-    --q-surface:#1E1838;
-    --q-tint:   #1B1533;
-    --q-line:   #332A55;
-
-    --q-success: #34D399;
-
-    --q-shadow-card:     0 1px 2px rgba(0,0,0,.3);
-    --q-shadow-elevated: 0 12px 40px rgba(0,0,0,.45);
-    --q-shadow-button:   0 6px 20px rgba(124,58,237,.45);
-  }
+  --q-shadow-button:   0 6px 20px rgba(124,58,237,.40);
 }
 
 /* --------------------------------------------------------------------------
