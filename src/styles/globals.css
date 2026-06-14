@@ -10,17 +10,18 @@
 :root {
   /* Light-mode theme tokens — mapped to the Queu brand guide.
      Tailwind utilities (bg-primary, text-foreground, etc.) resolve to these
-     via the @theme inline block below. Raw brand tokens live in
-     queu-tokens.css; this file consumes them. */
+     via the @theme inline block below. Neutrals are true-neutral (de-tinted)
+     so violet reads as an accent, not the atmosphere (Q-20260614-017);
+     violet/amber accents are preserved. */
   --font-size: 14px;
 
   /* Surfaces */
   --background: #FFFFFF;      /* --q-bg */
-  --foreground: #1A1426;      /* --q-ink — violet-tinted near-black */
+  --foreground: #18181B;      /* de-tinted neutral ink (Q-20260614-017) */
   --card: #FFFFFF;            /* --q-bg */
-  --card-foreground: #1A1426; /* --q-ink */
+  --card-foreground: #18181B; /* --q-ink */
   --popover: #FFFFFF;
-  --popover-foreground: #1A1426;
+  --popover-foreground: #18181B;
 
   /* Brand */
   --primary: #7C3AED;         /* --q-violet */
@@ -29,18 +30,18 @@
   --secondary-foreground: #B45309; /* --q-amber-text — contrast-safe on light */
 
   /* Neutrals */
-  --muted: #F8F6FD;           /* --q-tint */
-  --muted-foreground: #544A6B;/* --q-ink-2 */
+  --muted: #F5F5F6;           /* --q-tint */
+  --muted-foreground: #52525B;/* --q-ink-2 */
   --accent: #EDE7FB;          /* --q-violet-soft — hover/selected fills */
   --accent-foreground: #6D28D9; /* --q-violet-deep */
 
   --destructive: #EF4444;     /* brand guide §3.3 semantic danger */
   --destructive-foreground: #FFFFFF;
 
-  --border: #E9E4F4;          /* --q-line */
+  --border: #E4E4E7;          /* --q-line */
   --input: transparent;
-  --input-background: #F8F6FD; /* --q-tint */
-  --switch-background: #E9E4F4;
+  --input-background: #F5F5F6; /* --q-tint */
+  --switch-background: #E4E4E7;
 
   --font-weight-medium: 500;
   --font-weight-normal: 400;
@@ -59,13 +60,13 @@
 
   /* Sidebar — slightly tinted off-white so it reads as a distinct surface
      against the white page background. */
-  --sidebar: #F8F6FD;         /* --q-tint */
-  --sidebar-foreground: #1A1426;
+  --sidebar: #F5F5F6;         /* --q-tint */
+  --sidebar-foreground: #18181B;
   --sidebar-primary: #7C3AED; /* --q-violet */
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #EDE7FB;  /* --q-violet-soft */
   --sidebar-accent-foreground: #6D28D9;
-  --sidebar-border: #E9E4F4;  /* --q-line */
+  --sidebar-border: #E4E4E7;  /* --q-line */
   --sidebar-ring: #7C3AED;
 }
 
@@ -73,34 +74,34 @@
   /* Dark-mode theme tokens — mapped to the Queu brand guide §3.2.
      Critical: violet bumps from #7C3AED (light) to #A78BFA (dark) because
      the brand-guide accessibility floor calls out that #7C3AED fails
-     contrast on the #15102A night background. */
+     contrast on the #131316 night background. */
 
   /* Surfaces — layered so each level reads as distinct from the one below */
-  --background: #15102A;      /* --q-bg dark — page canvas ("night") */
-  --foreground: #EDEAF7;      /* --q-ink dark */
-  --card: #1E1838;            /* --q-surface dark — cards float above background */
-  --card-foreground: #EDEAF7;
-  --popover: #221B40;         /* slightly lighter than card for dropdowns */
-  --popover-foreground: #EDEAF7;
+  --background: #131316;      /* --q-bg dark — page canvas ("night") */
+  --foreground: #ECECEE;      /* --q-ink dark */
+  --card: #1C1C1F;            /* --q-surface dark — cards float above background */
+  --card-foreground: #ECECEE;
+  --popover: #232327;         /* slightly lighter than card for dropdowns */
+  --popover-foreground: #ECECEE;
 
   /* Brand — contrast-safe variants */
   --primary: #A78BFA;         /* --q-violet dark */
-  --primary-foreground: #15102A;
+  --primary-foreground: #131316;
   --secondary: #3A2E14;       /* --q-amber-soft dark */
   --secondary-foreground: #FBBF24; /* --q-amber-text dark */
 
   /* Neutrals */
-  --muted: #1B1533;           /* --q-tint dark */
-  --muted-foreground: #B9B0D6;/* --q-ink-2 dark */
+  --muted: #1A1A1D;           /* --q-tint dark */
+  --muted-foreground: #B4B4BB;/* --q-ink-2 dark */
   --accent: #2A2150;          /* --q-violet-soft dark — hover states */
-  --accent-foreground: #EDEAF7;
+  --accent-foreground: #ECECEE;
 
   --destructive: #EF4444;
   --destructive-foreground: #FFFFFF;
 
-  --border: #332A55;          /* --q-line dark */
-  --input: #1E1838;
-  --input-background: #1E1838;
+  --border: #2C2C31;          /* --q-line dark */
+  --input: #1C1C1F;
+  --input-background: #1C1C1F;
   --ring: #A78BFA;            /* --q-violet dark — focus ring */
 
   --font-weight-medium: 500;
@@ -113,13 +114,13 @@
   --chart-5: oklch(0.62 0.20 20);
 
   /* Sidebar — sits between background and card */
-  --sidebar: #1B1533;         /* --q-tint dark */
-  --sidebar-foreground: #EDEAF7;
+  --sidebar: #1A1A1D;         /* --q-tint dark */
+  --sidebar-foreground: #ECECEE;
   --sidebar-primary: #A78BFA;
-  --sidebar-primary-foreground: #15102A;
+  --sidebar-primary-foreground: #131316;
   --sidebar-accent: #2A2150;
-  --sidebar-accent-foreground: #EDEAF7;
-  --sidebar-border: #332A55;
+  --sidebar-accent-foreground: #ECECEE;
+  --sidebar-border: #2C2C31;
   --sidebar-ring: #A78BFA;
 }
 
