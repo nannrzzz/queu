@@ -1,5 +1,4 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { zoomWebhookHandler } from '../routes/zoom-webhook.ts';
@@ -71,12 +70,11 @@ test('URL validation succeeds for a normal UUID-style plainToken', async () => {
       payload: { plainToken },
     });
 
-    assert.equal(response.statusCode, 200);
+    expect(response.statusCode).toBe(200);
 
     const body = response.payload as { plainToken: string; encryptedToken: string };
-    assert.equal(body.plainToken, plainToken);
-    assert.equal(
-      body.encryptedToken,
+    expect(body.plainToken).toBe(plainToken);
+    expect(body.encryptedToken).toBe(
       createHmac('sha256', 'test-secret').update(plainToken).digest('hex')
     );
   });
@@ -89,7 +87,7 @@ test('URL validation rejects plainToken values starting with v0:', async () => {
       payload: { plainToken: 'v0:1718181818:{"event":"app_deauthorized"}' },
     });
 
-    assert.equal(response.statusCode, 400);
+    expect(response.statusCode).toBe(400);
   });
 });
 
@@ -100,7 +98,7 @@ test('URL validation rejects plainToken values containing newlines', async () =>
       payload: { plainToken: 'abc\ndef' },
     });
 
-    assert.equal(response.statusCode, 400);
+    expect(response.statusCode).toBe(400);
   });
 });
 
@@ -111,7 +109,7 @@ test('URL validation rejects plainToken values longer than 256 chars', async () 
       payload: { plainToken: 'a'.repeat(257) },
     });
 
-    assert.equal(response.statusCode, 400);
+    expect(response.statusCode).toBe(400);
   });
 });
 
@@ -129,7 +127,7 @@ test('exploit chain fails: oracle call is blocked and forged app_deauthorized is
       payload: { plainToken: attackerPlainToken },
     });
 
-    assert.equal(oracleAttempt.statusCode, 400);
+    expect(oracleAttempt.statusCode).toBe(400);
 
     const oracleResponse = oracleAttempt.payload as { encryptedToken?: string } | undefined;
     const forgedSigFromOracle = oracleResponse?.encryptedToken
@@ -141,6 +139,6 @@ test('exploit chain fails: oracle call is blocked and forged app_deauthorized is
       'x-zm-signature': forgedSigFromOracle,
     });
 
-    assert.equal(forgedEventAttempt.statusCode, 401);
+    expect(forgedEventAttempt.statusCode).toBe(401);
   });
 });

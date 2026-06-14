@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
     "smoke:server": "node scripts/smoke-server.mjs",
-    "test:zoom-webhook": "tsx --test server/__tests__/zoom-webhook.test.ts"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@clerk/backend": "^3.4.13",
@@ -60,9 +61,8 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "*",
     "cmdk": "^1.1.1",
-    "dompurify": "^3.4.6",
-
     "cors": "^2.8.5",
+    "dompurify": "^3.4.6",
     "dotenv": "^16.4.7",
     "embla-carousel-react": "^8.6.0",
     "express": "^4.21.2",
@@ -100,7 +100,8 @@
     "tailwindcss": "4.1.12",
     "tsx": "^4.19.3",
     "typescript": "^5.4.5",
-    "vite": "^6.4.2"
+    "vite": "^6.4.2",
+    "vitest": "^4.1.8"
   },
   "overrides": {
     "js-cookie": "^3.0.7"

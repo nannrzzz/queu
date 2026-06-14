@@ -77,3 +77,21 @@ jobs:
         run: npm run typecheck
       - name: Server typecheck
         run: npm run typecheck:server
+
+  test:
+    name: Test (vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Added with the Quinn Q-20260614-039 test harness. Unit/handler tests for
+    # billing (plan tiers, Stripe webhook guards), the admin allowlist, and the
+    # Zoom webhook. Self-contained — no external services or secrets needed.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm test
