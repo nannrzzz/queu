@@ -32,8 +32,9 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { emailApi } from '@/lib/api';
 import { defaultLayoutFor, mergeLayout, WIDGET_REGISTRY, type HomeWidgetConfig, type HomeWidgetId } from '@/lib/homeWidgets';
 import { applyPalette } from '@/lib/colors';
-import { getPalette, PALETTES } from '@/lib/theme/palettes';
+import { DEFAULT_CUSTOM, getPalette, PALETTES, type CustomPalette } from '@/lib/theme/palettes';
 import { BillingTab } from '@/components/settings/BillingTab';
+import { PaletteBuilder } from '@/components/settings/PaletteBuilder';
 
 const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
 
@@ -2139,6 +2140,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const [description, setDescription] = useState(active?.description ?? '');
   const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [customBuilderOpen, setCustomBuilderOpen] = useState(false);
   const selectedPaletteId = active?.paletteId ?? null;
   const paletteOptions = useMemo(() => ([
     {
@@ -2154,6 +2156,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
       swatch: palette.light,
     })),
   ]), []);
+  const customSwatch = ((active?.customPalette as CustomPalette | null)?.light) ?? DEFAULT_CUSTOM.light;
 
   // Re-sync when workspace switches
   useEffect(() => {
@@ -2315,8 +2318,55 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
               </button>
             );
           })}
+          {(() => {
+            const isSelected = selectedPaletteId === 'custom';
+            const isLocked = !isPaid;
+            const handleCustomClick = () => {
+              if (!isOwner) return;
+              if (isLocked) {
+                toast('Upgrade to Pro to unlock more palettes');
+                return;
+              }
+              setCustomBuilderOpen(true);
+            };
+
+            return (
+              <button
+                key="custom"
+                type="button"
+                disabled={!isOwner}
+                onClick={handleCustomClick}
+                className={`rounded-xl border p-3 text-left transition-colors ${
+                  isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'
+                } ${!isOwner ? 'cursor-not-allowed opacity-70' : ''}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-foreground">Custom...</span>
+                  <div className="flex items-center gap-2">
+                    {isLocked && (
+                      <Badge variant="secondary" className="text-[10px] uppercase tracking-wide">
+                        Pro
+                      </Badge>
+                    )}
+                    {isSelected && (
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                        <Check className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: customSwatch.primary }} />
+                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: customSwatch.accent1 }} />
+                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: customSwatch.accent2 }} />
+                </div>
+              </button>
+            );
+          })()}
         </div>
       </Card>
+
+      <PaletteBuilder open={customBuilderOpen} onOpenChange={setCustomBuilderOpen} workspaceId={workspaceId} />
 
       {/* ── Danger zone ── */}
       {workspaces.length > 1 && (
