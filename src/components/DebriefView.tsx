@@ -46,7 +46,7 @@ function CopyButton({ getText, label = "Copy", onCopied }: { getText: () => stri
   };
   return (
     <Button variant="ghost" size="sm" onClick={handleCopy} className="text-muted-foreground hover:text-foreground/80">
-      {copied ? <Check className="w-4 h-4 mr-1 text-green-500" /> : <Copy className="w-4 h-4 mr-1" />}
+      {copied ? <Check className="w-4 h-4 mr-1 text-success" /> : <Copy className="w-4 h-4 mr-1" />}
       {copied ? "Copied!" : label}
     </Button>
   );
@@ -570,9 +570,9 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
             </button>
             <button
               onClick={() => setShowTopicsModal(true)}
-              className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-blue-50 hover:border-blue-200 transition-colors text-center"
+              className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-info/10 hover:border-info/20 transition-colors text-center"
             >
-              <LayoutList className="w-6 h-6 text-blue-500" />
+              <LayoutList className="w-6 h-6 text-info" />
               <span className="text-sm font-medium text-foreground/80">Topic Breakdown</span>
               <span className="text-xs text-muted-foreground/60">Structure by topic</span>
             </button>
@@ -580,11 +580,11 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
               onClick={() => aiDebriefEnabled && setShowAIModal(true)}
               className={`flex flex-col items-center gap-2 p-4 border rounded-lg transition-colors text-center ${
                 aiDebriefEnabled
-                  ? "hover:bg-purple-50 hover:border-purple-200"
+                  ? "hover:bg-primary/10 hover:border-primary/20"
                   : "opacity-50 cursor-not-allowed"
               }`}
             >
-              <Sparkles className="w-6 h-6 text-purple-500" />
+              <Sparkles className="w-6 h-6 text-primary" />
               <span className="text-sm font-medium text-foreground/80">AI Debrief</span>
               <span className="text-xs text-muted-foreground/60">Paste notes or transcript</span>
             </button>
@@ -592,10 +592,10 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
               <button
                 onClick={() => void handleFetchTranscript()}
                 disabled={fetchingTranscript}
-                className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-blue-50 hover:border-blue-200 transition-colors text-center disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-info/10 hover:border-info/20 transition-colors text-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {fetchingTranscript
-                  ? <Loader2 className="w-6 h-6 text-blue-500 animate-spin" />
+                  ? <Loader2 className="w-6 h-6 text-info animate-spin" />
                   : <span className="text-2xl leading-none">📹</span>}
                 <span className="text-sm font-medium text-foreground/80">Zoom Transcript</span>
                 <span className="text-xs text-muted-foreground/60">
@@ -728,7 +728,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                   </span>
                   <div className="flex items-center gap-1 flex-shrink-0">
                     {loop.status === "task" ? (
-                      <span className="text-xs text-green-600 flex items-center gap-1">
+                      <span className="text-xs text-success flex items-center gap-1">
                         <Check className="w-3 h-3" /> Task
                       </span>
                     ) : (
@@ -745,7 +745,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 text-xs text-blue-400 hover:text-blue-300"
+                            className="h-7 text-xs text-info hover:text-info/80"
                             onClick={() =>
                               openTaskModal(loop.text, () => {
                                 void markLoopAsTask(loop.id);
@@ -757,7 +757,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                         )}
                         <button
                           onClick={() => void deleteLoop(loop.id)}
-                          className="p-1 rounded text-muted-foreground/30 hover:text-red-400 transition-colors"
+                          className="p-1 rounded text-muted-foreground/30 hover:text-destructive transition-colors"
                           title="Remove"
                         >
                           <X className="w-3 h-3" />
@@ -787,7 +787,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-7 text-xs text-emerald-600 hover:text-emerald-500 hover:bg-emerald-500/10"
+                    className="h-7 text-xs text-success hover:text-success/90 hover:bg-success/10"
                     onClick={() => void sendAllActionsToTasks()}
                   >
                     <CheckSquare className="w-3.5 h-3.5 mr-1" />Send all to Tasks
@@ -813,17 +813,17 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                       return (
                         <div className="flex flex-wrap gap-1 mt-1 text-[11px]">
                           {resolved.assigneeId && (
-                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
+                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-success/10 border border-success/30 text-success">
                               → {resolved.assigneeName}
                             </span>
                           )}
                           {resolved.assigneeMatch && !resolved.assigneeId && (
-                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400">
+                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-warning/10 border border-warning/30 text-warning">
                               → @{resolved.assigneeMatch} (no match)
                             </span>
                           )}
                           {resolved.dueDateLabel && (
-                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400">
+                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-info/10 border border-info/30 text-info">
                               {resolved.dueDateLabel}
                             </span>
                           )}
@@ -833,7 +833,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
                     {item.status === "task" ? (
-                      <span className="text-xs text-green-600 flex items-center gap-1">
+                      <span className="text-xs text-success flex items-center gap-1">
                         <Check className="w-3 h-3" /> Task
                       </span>
                     ) : (
@@ -841,7 +841,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 text-xs text-blue-400 hover:text-blue-300"
+                          className="h-7 text-xs text-info hover:text-info/80"
                           onClick={() => {
                             const resolved = resolveActionItem(item);
                             const userId = resolved.assigneeId ? getMemberUserId(resolved.assigneeId, members) : null;
@@ -866,7 +866,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                         </Button>
                         <button
                           onClick={() => void deleteAction(item.id)}
-                          className="p-1 rounded text-muted-foreground/30 hover:text-red-400 transition-colors"
+                          className="p-1 rounded text-muted-foreground/30 hover:text-destructive transition-colors"
                           title="Remove"
                         >
                           <X className="w-3 h-3" />
@@ -992,7 +992,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
           <div className="flex gap-2 pt-2">
             <Button
               onClick={handleAISubmit}
-              className="flex-1 bg-purple-600 hover:bg-purple-700"
+              className="flex-1 bg-primary hover:bg-primary/90"
               disabled={!aiInput.trim() || aiLoading}
             >
               {aiLoading ? (
