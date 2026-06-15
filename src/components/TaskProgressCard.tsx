@@ -22,10 +22,10 @@ interface TaskProgressCardProps {
 }
 
 const STATUS_ICON = {
-  completed: <Check className="w-3 h-3 text-green-500" />,
-  accepted:  <Clock className="w-3 h-3 text-blue-400" />,
+  completed: <Check className="w-3 h-3 text-success" />,
+  accepted:  <Clock className="w-3 h-3 text-info" />,
   pending:   <Clock className="w-3 h-3 text-muted-foreground/60" />,
-  declined:  <X className="w-3 h-3 text-red-400" />,
+  declined:  <X className="w-3 h-3 text-destructive" />,
 };
 
 const STATUS_LABEL = {
@@ -36,10 +36,10 @@ const STATUS_LABEL = {
 };
 
 const STATUS_COLOR = {
-  completed: 'text-green-600 dark:text-green-400',
-  accepted:  'text-blue-500',
+  completed: 'text-success',
+  accepted:  'text-info',
   pending:   'text-muted-foreground',
-  declined:  'text-red-500',
+  declined:  'text-destructive',
 };
 
 export function TaskProgressCard({ assignees, mode, isCreator }: TaskProgressCardProps) {
@@ -80,7 +80,7 @@ export function TaskProgressCard({ assignees, mode, isCreator }: TaskProgressCar
         <Badge
           className={`text-[10px] px-1.5 py-0 font-medium border-0 ${
             allDone
-              ? 'bg-green-500/15 text-green-600 dark:text-green-400'
+              ? 'bg-success/15 text-success'
               : 'bg-muted text-muted-foreground'
           }`}
         >
@@ -96,7 +96,7 @@ export function TaskProgressCard({ assignees, mode, isCreator }: TaskProgressCar
         {/* Progress bar */}
         <div className="flex-1 h-1 bg-muted rounded-full overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all ${allDone ? 'bg-green-500' : 'bg-primary/50'}`}
+            className={`h-full rounded-full transition-all ${allDone ? 'bg-success' : 'bg-primary/50'}`}
             style={{ width: `${progressPct}%` }}
           />
         </div>
