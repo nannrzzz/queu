@@ -54,3 +54,21 @@ export function tailwindClassToHex(value: string): string | null {
   if (value.startsWith('#')) return value;
   return tailwindToHex[value] ?? null;
 }
+
+/**
+ * Apply or clear the workspace accent on the document root.
+ * Pass a hex string to enable, or null to clear. Sets the --workspace-primary
+ * CSS var AND toggles the `ws-accent` class that globals.css keys on. Keeping
+ * both in sync in one place avoids the var/class drifting apart.
+ */
+export function setWorkspaceAccent(hex: string | null): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (hex) {
+    root.style.setProperty('--workspace-primary', hex);
+    root.classList.add('ws-accent');
+  } else {
+    root.style.removeProperty('--workspace-primary');
+    root.classList.remove('ws-accent');
+  }
+}

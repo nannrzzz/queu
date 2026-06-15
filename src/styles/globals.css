@@ -1,10 +1,30 @@
 @custom-variant dark (&:is(.dark *));
 
-/* Workspace accent — set by JS when user enables workspace color theming.
-   Overrides --primary so Tailwind's bg-primary, text-primary, ring-primary
-   all pick up the active workspace color automatically. */
-:root:has([style*='--workspace-primary']) {
+/* Workspace accent — JS toggles the `ws-accent` class on :root and sets
+   --workspace-primary. We move a coordinated set of tokens (not just --primary)
+   so primary, focus rings, hover/selected fills, and the sidebar all track the
+   workspace color. Soft fills are derived from the accent via color-mix. The
+   default (accent-disabled) theme is untouched — these rules only apply when
+   the `ws-accent` class is present. (Q-20260614-019) */
+.ws-accent {
   --primary: var(--workspace-primary);
+  --ring: var(--workspace-primary);
+  --accent: color-mix(in srgb, var(--workspace-primary) 12%, #FFFFFF);
+  --accent-foreground: color-mix(in srgb, var(--workspace-primary) 70%, #000000);
+  --sidebar-primary: var(--workspace-primary);
+  --sidebar-ring: var(--workspace-primary);
+  --sidebar-accent: color-mix(in srgb, var(--workspace-primary) 12%, #FFFFFF);
+  --sidebar-accent-foreground: color-mix(in srgb, var(--workspace-primary) 70%, #000000);
+}
+.dark.ws-accent {
+  --primary: var(--workspace-primary);
+  --ring: var(--workspace-primary);
+  --accent: color-mix(in srgb, var(--workspace-primary) 28%, #131316);
+  --accent-foreground: #ECECEE;
+  --sidebar-primary: var(--workspace-primary);
+  --sidebar-ring: var(--workspace-primary);
+  --sidebar-accent: color-mix(in srgb, var(--workspace-primary) 28%, #1A1A1D);
+  --sidebar-accent-foreground: #ECECEE;
 }
 
 :root {

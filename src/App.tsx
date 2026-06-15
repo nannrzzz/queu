@@ -39,7 +39,7 @@ import { setPersistedClientUserId } from './lib/clientStateScope';
 import * as Sentry from '@sentry/react';
 import { setSentryUser } from './lib/sentry';
 import { identify } from './lib/posthog';
-import { tailwindClassToHex } from './lib/colors';
+import { setWorkspaceAccent, tailwindClassToHex } from './lib/colors';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -213,11 +213,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     const accentEnabled = localStorage.getItem('queu-accent-enabled') === 'true';
     const ws = workspaces.find((w) => w.id === currentWorkspaceId);
     const hex = (accentEnabled && ws?.color) ? tailwindClassToHex(ws.color) : null;
-    if (hex) {
-      document.documentElement.style.setProperty('--workspace-primary', hex);
-    } else {
-      document.documentElement.style.removeProperty('--workspace-primary');
-    }
+    setWorkspaceAccent(hex);
   }, [currentWorkspaceId, workspaces]);
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =
