@@ -61,6 +61,7 @@ export function LandingPage() {
             <a href="#ai">AI</a>
             <a href="#pricing">Pricing</a>
             <a href="/help">Help</a>
+            <a className="btn btn-ghost btn-nav" href="/sign-in">Sign in</a>
             <a className="btn btn-primary btn-nav" href="/sign-up">Start free</a>
           </div>
         </div>

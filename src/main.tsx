@@ -52,6 +52,15 @@ if (path === '/privacy' || path === '/terms' || path === '/help') {
       </ClerkProvider>
     </ThemeProvider>
   );
+} else if (path === '/sign-in' && PUBLISHABLE_KEY) {
+  renderWithSentry(
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
+        <AuthGate mode="sign-in" />
+        <Toaster position="bottom-right" richColors />
+      </ClerkProvider>
+    </ThemeProvider>
+  );
 } else if (PUBLISHABLE_KEY) {
   renderWithSentry(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
