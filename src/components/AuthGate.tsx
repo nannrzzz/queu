@@ -31,7 +31,9 @@ export function AuthGate({ mode = 'sign-in' }: AuthGateProps) {
           </>
         )}
       </div>
-      {mode === 'sign-up' ? <SignUp routing="hash" /> : <SignIn routing="hash" />}
+      {mode === 'sign-up'
+        ? <SignUp routing="hash" signInUrl="/sign-in" />
+        : <SignIn routing="hash" signUpUrl="/sign-up" />}
     </div>
   );
 }
