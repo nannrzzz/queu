@@ -75,6 +75,8 @@ function mapWorkspaceRow(row: WorkspaceLoadRow, aiEnabled = false): Workspace {
     planStatus: row.plan_status ?? undefined,
     planRenewsAt: row.plan_renews_at ?? null,
     planRenewedAt: row.plan_renewed_at ?? null,
+    paletteId: (row as any).palette_id ?? null,
+    customPalette: (row as any).custom_palette ?? null,
     stripeCustomerId: null, // Quinn Q-20260610-012: not exposed to client
     stripeSubscriptionId: null,
     aiEnabled,
@@ -308,6 +310,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         if (updates.eventLabel !== undefined) dbUpdates.event_label = updates.eventLabel ?? null;
         if (updates.brainDumpDefaultDue !== undefined) dbUpdates.brain_dump_default_due = updates.brainDumpDefaultDue;
         if (updates.homeWidgetLayout !== undefined) dbUpdates.home_widget_layout = updates.homeWidgetLayout;
+        if (updates.paletteId !== undefined) dbUpdates.palette_id = updates.paletteId;
+        if (updates.customPalette !== undefined) dbUpdates.custom_palette = updates.customPalette;
 
         const { error } = await supabase
           .from('workspaces')

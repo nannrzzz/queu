@@ -39,7 +39,8 @@ import { setPersistedClientUserId } from './lib/clientStateScope';
 import * as Sentry from '@sentry/react';
 import { setSentryUser } from './lib/sentry';
 import { identify } from './lib/posthog';
-import { setWorkspaceAccent, tailwindClassToHex } from './lib/colors';
+import { applyPalette } from './lib/colors';
+import { getPalette } from './lib/theme/palettes';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -208,12 +209,10 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     navigate(fallback);
   }, [navigate]);
 
-  // Apply workspace accent color whenever the active workspace changes
+  // Apply workspace palette whenever the active workspace changes
   useEffect(() => {
-    const accentEnabled = localStorage.getItem('queu-accent-enabled') === 'true';
     const ws = workspaces.find((w) => w.id === currentWorkspaceId);
-    const hex = (accentEnabled && ws?.color) ? tailwindClassToHex(ws.color) : null;
-    setWorkspaceAccent(hex);
+    applyPalette(getPalette(ws?.paletteId) ?? null);
   }, [currentWorkspaceId, workspaces]);
 
   const { sync, isLoading: calendarLoading, error: calendarError, lastSynced } =

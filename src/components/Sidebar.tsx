@@ -77,7 +77,7 @@ export function Sidebar({ brainDumpPendingCount = 0, isAdmin = false, onFeedback
     <div className="w-64 h-screen bg-sidebar border-r border-sidebar-border flex flex-col">
       {/* Logo + User info */}
       <div className="p-4 border-b border-sidebar-border">
-        <div className="flex items-center mb-4">
+        <div className="flex items-center justify-center mb-4">
           {/* Wordmark — swap variant by theme so the ink-toned mark reads on light
               tint and the light-toned mark reads on dark night backgrounds. */}
           {/* SVG filenames follow the brand-guide convention: `-light.svg`

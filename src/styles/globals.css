@@ -27,6 +27,36 @@
   --sidebar-accent-foreground: #ECECEE;
 }
 
+/* Palette system (P1) — JS sets mode-specific --ws-*-light/-dark vars + toggles .ws-palette.
+   Superset of .ws-accent: also drives the AI accent tokens.
+   NOTE: selectors are prefixed with :root so they outrank the equal-specificity
+   :root / .dark base token blocks below. Without :root, light-mode --primary loses
+   to the later :root block by source order (the cause of the light-mode no-op bug). */
+:root.ws-palette {
+  --primary: var(--ws-primary-light);
+  --ring: var(--ws-primary-light);
+  --sidebar-primary: var(--ws-primary-light);
+  --sidebar-ring: var(--ws-primary-light);
+  --accent-1: var(--ws-accent1-light);
+  --accent-2: var(--ws-accent2-light);
+  --accent: color-mix(in srgb, var(--ws-primary-light) 12%, #FFFFFF);
+  --accent-foreground: color-mix(in srgb, var(--ws-primary-light) 70%, #000000);
+  --sidebar-accent: color-mix(in srgb, var(--ws-primary-light) 12%, #FFFFFF);
+  --sidebar-accent-foreground: color-mix(in srgb, var(--ws-primary-light) 70%, #000000);
+}
+:root.dark.ws-palette {
+  --primary: var(--ws-primary-dark);
+  --ring: var(--ws-primary-dark);
+  --sidebar-primary: var(--ws-primary-dark);
+  --sidebar-ring: var(--ws-primary-dark);
+  --accent-1: var(--ws-accent1-dark);
+  --accent-2: var(--ws-accent2-dark);
+  --accent: color-mix(in srgb, var(--ws-primary-dark) 28%, #131316);
+  --accent-foreground: #ECECEE;
+  --sidebar-accent: color-mix(in srgb, var(--ws-primary-dark) 28%, #1A1A1D);
+  --sidebar-accent-foreground: #ECECEE;
+}
+
 :root {
   /* Light-mode theme tokens — mapped to the Queu brand guide.
      Tailwind utilities (bg-primary, text-foreground, etc.) resolve to these
