@@ -33,6 +33,7 @@
    :root / .dark base token blocks below. Without :root, light-mode --primary loses
    to the later :root block by source order (the cause of the light-mode no-op bug). */
 :root.ws-palette {
+  --background: var(--ws-neutral-light, #FFFFFF);
   --primary: var(--ws-primary-light);
   --ring: var(--ws-primary-light);
   --sidebar-primary: var(--ws-primary-light);
@@ -45,6 +46,7 @@
   --sidebar-accent-foreground: color-mix(in srgb, var(--ws-primary-light) 70%, #000000);
 }
 :root.dark.ws-palette {
+  --background: var(--ws-neutral-dark, #131316);
   --primary: var(--ws-primary-dark);
   --ring: var(--ws-primary-dark);
   --sidebar-primary: var(--ws-primary-dark);
