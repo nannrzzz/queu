@@ -434,7 +434,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
                 <ProjectAIChatbot onBack={() => goBackOr('/tasks')} />
               )} />
               <Route path="/brain-dump" element={wrap('brain-dump', <BrainDumpPage />)} />
-              <Route path="/admin" element={wrap('admin', <AdminPage />)} />
+              <Route path="/admin" element={isAdmin ? wrap('admin', <AdminPage />) : <Navigate to="/" replace />} />
               <Route path="/weekly-digest" element={wrap(
                 'weekly-digest',
                 <WeeklyDigest
