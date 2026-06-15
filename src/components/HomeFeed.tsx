@@ -190,7 +190,7 @@ function TaskColumn({
                         className={completedPulse === task.id ? 'scale-125 transition-transform duration-150' : 'transition-transform duration-150'}
                       />
                       {completedPulse === task.id && (
-                        <span className="absolute inset-0 rounded-sm animate-ping bg-green-400/40 pointer-events-none" />
+                        <span className="absolute inset-0 rounded-sm animate-ping bg-success/40 pointer-events-none" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -232,7 +232,7 @@ function TaskColumn({
                         ) : (
                           <button
                             className={`flex items-center gap-1 hover:text-primary transition-colors ${
-                              isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-red-500' : ''
+                              isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-destructive' : ''
                             }`}
                             onClick={() => onInlineDate(task.id, task.dueDate)}
                           >
@@ -548,7 +548,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
           <button
             onClick={snoozeAllOverdue}
             title="Push all overdue tasks to tomorrow"
-            className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline"
+            className="text-xs font-medium text-warning hover:underline"
           >
             Snooze overdue +1d
           </button>
@@ -605,17 +605,17 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     <>
       {/* Google Calendar connect nudge — shown when calendar not connected */}
       {!hasGoogleToken && (
-        <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20">
+        <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-info/10 border border-info/20">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="text-base flex-shrink-0">📅</span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">Connect Google Calendar</p>
+              <p className="text-sm font-semibold text-info">Connect Google Calendar</p>
               <p className="text-xs text-muted-foreground">Sync your meetings automatically — takes 10 seconds.</p>
             </div>
           </div>
           <button
             onClick={() => onGoToSettings?.()}
-            className="flex-shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/15 hover:bg-blue-500/25 px-3 py-1.5 rounded-lg transition-colors"
+            className="flex-shrink-0 text-xs font-semibold text-info bg-info/15 hover:bg-info/25 px-3 py-1.5 rounded-lg transition-colors"
           >
             Connect →
           </button>
@@ -624,17 +624,17 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
       {/* Calendar error nudge */}
       {hasGoogleToken && calendarError && (
-        <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+        <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-warning/10 border border-warning/20">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="text-base flex-shrink-0">⚠️</span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">Calendar sync issue</p>
+              <p className="text-sm font-semibold text-warning">Calendar sync issue</p>
               <p className="text-xs text-muted-foreground truncate">{calendarError}</p>
             </div>
           </div>
           <button
             onClick={() => onGoToSettings?.()}
-            className="flex-shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1.5 rounded-lg transition-colors"
+            className="flex-shrink-0 text-xs font-semibold text-warning bg-warning/15 hover:bg-warning/25 px-3 py-1.5 rounded-lg transition-colors"
           >
             Fix →
           </button>
@@ -644,7 +644,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   ) : null;
 
   const preMeetingNudgeWidget: ReactNode = nudgeMeeting ? (
-    <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
+    <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-xl bg-warning/10 border border-warning/20 text-warning">
       <span className="text-sm font-medium">
         ⏰ <span className="font-semibold">{nudgeMeeting.title}</span> starts in ~{nudgeMinutes} min
       </span>
@@ -796,8 +796,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
                   <div className="flex items-center gap-2 mb-2 flex-wrap">
                     <h3 className="font-medium text-foreground">{meeting.title}</h3>
                     {meeting.isPast
-                      ? <Badge className="text-xs bg-purple-100 text-purple-700 border-0">Debrief</Badge>
-                      : <Badge className="text-xs bg-blue-100 text-blue-700 border-0">Prep</Badge>
+                      ? <Badge className="text-xs bg-primary/15 text-primary border-0">Debrief</Badge>
+                      : <Badge className="text-xs bg-info/15 text-info border-0">Prep</Badge>
                     }
                     {meeting.recurrence && meeting.recurrence !== 'none' && (
                       <Badge className="text-xs bg-muted text-muted-foreground border-0 flex items-center gap-1">
@@ -855,7 +855,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 transition-colors border border-blue-500/20"
+                      className="text-xs font-semibold px-2.5 py-1 rounded-full bg-info/10 text-info hover:bg-info/20 transition-colors border border-info/20"
                     >
                       Join
                     </a>

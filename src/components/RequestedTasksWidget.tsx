@@ -150,8 +150,8 @@ function AddToTasksModal({ task, onClose }: AddToTasksModalProps) {
         </DialogHeader>
         <div className="space-y-4 pt-1">
           {task.contextNote && (
-            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
-              <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mb-1">Context from {task.assignedBy?.name}</p>
+            <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
+              <p className="text-xs font-medium text-warning mb-1">Context from {task.assignedBy?.name}</p>
               <p className="text-sm text-foreground/80">{task.contextNote}</p>
             </div>
           )}
@@ -238,13 +238,13 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
           className="w-full flex items-center justify-between mb-2 group"
         >
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-yellow-500/20 rounded-md flex items-center justify-center">
-              <Inbox className="w-3.5 h-3.5 text-yellow-500" />
+            <div className="w-6 h-6 bg-warning/20 rounded-md flex items-center justify-center">
+              <Inbox className="w-3.5 h-3.5 text-warning" />
             </div>
-            <span className="text-sm font-semibold text-yellow-600 dark:text-yellow-400">
+            <span className="text-sm font-semibold text-warning">
               Requested Tasks
             </span>
-            <Badge className="bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 border-0 text-xs px-1.5">
+            <Badge className="bg-warning/20 text-warning border-0 text-xs px-1.5">
               {requested.length}
             </Badge>
           </div>
@@ -260,7 +260,7 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
             {requested.map((task) => (
               <Card
                 key={task.id}
-                className={`p-3 border-l-4 border border-yellow-500/30 bg-yellow-500/5 ${getTaskStatusStripe(task)}`}
+                className={`p-3 border-l-4 border border-warning/30 bg-warning/5 ${getTaskStatusStripe(task)}`}
               >
                 <div className="flex items-start gap-3">
                   {/* Assigner avatar */}
@@ -289,7 +289,7 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
                       )}
                     </div>
                     {task.contextNote && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 italic">
+                      <p className="text-xs text-warning mt-1 italic">
                         "{task.contextNote}"
                       </p>
                     )}
@@ -298,7 +298,7 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
                     <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                       <Button
                         size="sm"
-                        className="h-7 text-xs bg-yellow-500 hover:bg-yellow-600 text-white px-2.5"
+                        className="h-7 text-xs bg-warning hover:bg-warning/90 text-warning-foreground px-2.5"
                         onClick={() => setAddingTask(task)}
                       >
                         <Edit2 className="w-3 h-3 mr-1" />
@@ -307,7 +307,7 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 text-xs px-2.5 border-green-500/40 text-green-600 dark:text-green-400 hover:bg-green-500/10"
+                        className="h-7 text-xs px-2.5 border-success/40 text-success hover:bg-success/10"
                         onClick={() => void handleDone(task)}
                       >
                         <Check className="w-3 h-3 mr-1" />
@@ -316,7 +316,7 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 text-xs px-2.5 text-muted-foreground hover:text-red-500"
+                        className="h-7 text-xs px-2.5 text-muted-foreground hover:text-destructive"
                         onClick={() => setDecliningTask(task)}
                       >
                         <X className="w-3 h-3 mr-1" />

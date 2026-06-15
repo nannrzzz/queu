@@ -33,17 +33,17 @@ interface TaskDetailDrawerProps {
 }
 
 const PRIORITY_COLORS = {
-  high: 'bg-red-500/15 text-red-500 border-red-500/30',
-  medium: 'bg-yellow-500/15 text-yellow-600 dark:text-yellow-400 border-yellow-500/30',
-  low: 'bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/30',
+  high: 'bg-destructive/15 text-destructive border-destructive/30',
+  medium: 'bg-warning/15 text-warning border-warning/30',
+  low: 'bg-success/15 text-success border-success/30',
 };
 
 const STATUS_COLORS: Record<Task['status'], string> = {
-  requested: 'bg-yellow-500/15 text-yellow-600',
+  requested: 'bg-warning/15 text-warning',
   backlog: 'bg-muted text-muted-foreground',
   'not-started': 'bg-muted text-muted-foreground',
-  'in-progress': 'bg-blue-500/15 text-blue-500',
-  completed: 'bg-green-500/15 text-green-600',
+  'in-progress': 'bg-info/15 text-info',
+  completed: 'bg-success/15 text-success',
 };
 
 function Row({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
@@ -133,7 +133,7 @@ export function TaskDetailDrawer({
                 title={isCompleted ? 'Mark incomplete' : 'Mark complete'}
               >
                 {isCompleted
-                  ? <CheckCircle2 className="w-5 h-5 text-green-500" />
+                  ? <CheckCircle2 className="w-5 h-5 text-success" />
                   : <Circle className="w-5 h-5" />
                 }
               </button>
@@ -182,8 +182,8 @@ export function TaskDetailDrawer({
           )}
 
           {task.contextNote && (
-            <div className="mb-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
-              <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mb-1 flex items-center gap-1">
+            <div className="mb-4 p-3 bg-warning/10 border border-warning/20 rounded-lg">
+              <p className="text-xs font-medium text-warning mb-1 flex items-center gap-1">
                 <MessageSquare className="w-3 h-3" /> Context from {task.assignedBy?.name}
               </p>
               <p className="text-sm text-foreground/80">{task.contextNote}</p>
@@ -197,7 +197,7 @@ export function TaskDetailDrawer({
                   type="button"
                   variant="outline"
                   onClick={() => setDueOpen((open) => !open)}
-                  className={`h-7 rounded-full px-2.5 text-xs border-border/70 ${overdue ? 'text-red-500 font-medium' : 'text-foreground'}`}
+                  className={`h-7 rounded-full px-2.5 text-xs border-border/70 ${overdue ? 'text-destructive font-medium' : 'text-foreground'}`}
                 >
                   {task.dueDate
                     ? `${overdue ? '⚠ ' : ''}${displayDate ?? task.dueDate}`
@@ -299,7 +299,7 @@ export function TaskDetailDrawer({
             <Button
               variant="outline"
               size="sm"
-              className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 border-border"
+              className="text-destructive hover:text-destructive hover:bg-destructive/10 border-border"
               onClick={() => setConfirmingDelete(true)}
             >
               <Trash2 className="w-4 h-4" />
