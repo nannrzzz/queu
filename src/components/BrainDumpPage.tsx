@@ -346,7 +346,7 @@ export function BrainDumpPage() {
                     </div>
                     <button
                       type="button"
-                      className="w-full rounded-md px-3 py-2 text-left text-sm text-red-500 hover:bg-red-500/10"
+                      className="w-full rounded-md px-3 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
                       onClick={() => void applyBulkDueDate(null)}
                     >
                       Clear all dates
@@ -539,9 +539,9 @@ function BrainDumpItemCard({
   }, [isEditing, defaultWorkspaceId]);
 
   const priorityColors: Record<string, string> = {
-    high: 'bg-red-500/10 text-red-400 border-red-500/20',
-    medium: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
-    low: 'bg-green-500/10 text-green-400 border-green-500/20',
+    high: 'bg-destructive/10 text-destructive border-destructive/20',
+    medium: 'bg-warning/10 text-warning border-warning/20',
+    low: 'bg-success/10 text-success border-success/20',
   };
 
   const handleSaveEdit = () => {
@@ -564,8 +564,8 @@ function BrainDumpItemCard({
   return (
     <Card className={`p-4 border-l-4 transition-opacity ${
       isSaved
-        ? 'border-l-emerald-500 opacity-50'
-        : item.type === 'task' ? 'border-l-primary' : 'border-l-blue-400'
+        ? 'border-l-success opacity-50'
+        : item.type === 'task' ? 'border-l-primary' : 'border-l-info'
     }`}>
       {isEditing ? (
         <div className="space-y-3">
@@ -691,7 +691,7 @@ function BrainDumpItemCard({
         <div className="flex items-start gap-3">
           <div className="flex-1 min-w-0">
             {!item.committed && !item.review_action && !item.reviewed_at && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-violet-500 mb-1">
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-primary mb-1">
                 <Sparkles className="w-3 h-3" />
                 AI Suggestion
               </span>
@@ -749,7 +749,7 @@ function BrainDumpItemCard({
             <div className="relative">
               <button
                 onClick={() => setShowLinkMenu((v) => !v)}
-                className="p-1.5 rounded text-muted-foreground/60 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                className="p-1.5 rounded text-muted-foreground/60 hover:text-info hover:bg-info/10 transition-colors"
                 title="Link to a meeting as a pre-meeting note"
               >
                 <Link2 className="w-3.5 h-3.5" />
@@ -775,7 +775,7 @@ function BrainDumpItemCard({
             </div>
             {isSaved ? (
               <div className="flex items-center gap-1.5 ml-1">
-                <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium">
+                <span className="text-xs text-success flex items-center gap-1 font-medium">
                   <Check className="w-3 h-3" />Saved
                 </span>
                 <button

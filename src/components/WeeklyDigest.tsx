@@ -120,7 +120,7 @@ export function WeeklyDigest({ onBack, onMeetingSelect }: WeeklyDigestProps) {
           ) : (
             <ul className="space-y-2">
               {overdueTasks.map((t) => (
-                <li key={t.id} className="flex items-start gap-2 text-sm text-red-600 dark:text-red-400">
+                <li key={t.id} className="flex items-start gap-2 text-sm text-destructive">
                   <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
                   <div>
                     <span className="font-medium">{t.title}</span>
@@ -177,7 +177,7 @@ export function WeeklyDigest({ onBack, onMeetingSelect }: WeeklyDigestProps) {
             <ul className="space-y-1.5">
               {completedTasks.map((t) => (
                 <li key={t.id} className="flex items-start gap-2 text-sm text-muted-foreground">
-                  <CheckSquare className="w-4 h-4 mt-0.5 flex-shrink-0 text-green-500" />
+                  <CheckSquare className="w-4 h-4 mt-0.5 flex-shrink-0 text-success" />
                   {t.title}
                 </li>
               ))}
@@ -193,9 +193,9 @@ export function WeeklyDigest({ onBack, onMeetingSelect }: WeeklyDigestProps) {
           onToggle={() => toggleSection('open')}
         >
           <div className="flex gap-4 mb-3">
-            <span className="text-sm font-medium text-red-500">{openByPriority.high} high</span>
-            <span className="text-sm font-medium text-yellow-500">{openByPriority.medium} medium</span>
-            <span className="text-sm font-medium text-green-500">{openByPriority.low} low</span>
+            <span className="text-sm font-medium text-destructive">{openByPriority.high} high</span>
+            <span className="text-sm font-medium text-warning">{openByPriority.medium} medium</span>
+            <span className="text-sm font-medium text-success">{openByPriority.low} low</span>
           </div>
           {openTasks.length === 0 ? (
             <p className="text-sm text-muted-foreground">All clear!</p>
@@ -207,10 +207,10 @@ export function WeeklyDigest({ onBack, onMeetingSelect }: WeeklyDigestProps) {
                     variant="outline"
                     className={`text-xs flex-shrink-0 mt-0.5 ${
                       t.priority === 'high'
-                        ? 'border-red-400 text-red-500'
+                        ? 'border-destructive text-destructive'
                         : t.priority === 'medium'
-                        ? 'border-yellow-400 text-yellow-500'
-                        : 'border-green-400 text-green-500'
+                        ? 'border-warning text-warning'
+                        : 'border-success text-success'
                     }`}
                   >
                     {t.priority}
@@ -240,18 +240,18 @@ interface DigestSectionProps {
 function DigestSection({ title, count, open, onToggle, variant, children }: DigestSectionProps) {
   const isDanger = variant === 'danger' && count > 0;
   return (
-    <Card className={`overflow-hidden ${isDanger ? 'border-red-500/30' : ''}`}>
+    <Card className={`overflow-hidden ${isDanger ? 'border-destructive/30' : ''}`}>
       <button
         className="w-full flex items-center justify-between p-4 text-left hover:bg-muted/30 transition-colors"
         onClick={onToggle}
       >
         <div className="flex items-center gap-2">
-          <span className={`font-medium ${isDanger ? 'text-red-600 dark:text-red-400' : 'text-foreground'}`}>
+          <span className={`font-medium ${isDanger ? 'text-destructive' : 'text-foreground'}`}>
             {title}
           </span>
           <Badge
             variant="secondary"
-            className={`text-xs ${isDanger ? 'bg-red-500/15 text-red-600 dark:text-red-400' : ''}`}
+            className={`text-xs ${isDanger ? 'bg-destructive/15 text-destructive' : ''}`}
           >
             {count}
           </Badge>
