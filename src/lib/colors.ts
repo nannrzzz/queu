@@ -78,7 +78,16 @@ export function setWorkspaceAccent(hex: string | null): void {
 export function applyPalette(palette: Palette | null): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const vars = ['--ws-primary-light', '--ws-primary-dark', '--ws-accent1-light', '--ws-accent1-dark', '--ws-accent2-light', '--ws-accent2-dark'];
+  const vars = [
+    '--ws-primary-light',
+    '--ws-primary-dark',
+    '--ws-accent1-light',
+    '--ws-accent1-dark',
+    '--ws-accent2-light',
+    '--ws-accent2-dark',
+    '--ws-neutral-light',
+    '--ws-neutral-dark',
+  ];
   if (!palette) {
     vars.forEach((v) => root.style.removeProperty(v));
     root.classList.remove('ws-palette');
@@ -91,6 +100,10 @@ export function applyPalette(palette: Palette | null): void {
   root.style.setProperty('--ws-accent1-dark', palette.dark.accent1);
   root.style.setProperty('--ws-accent2-light', palette.light.accent2);
   root.style.setProperty('--ws-accent2-dark', palette.dark.accent2);
+  if (palette.light.neutral) root.style.setProperty('--ws-neutral-light', palette.light.neutral);
+  else root.style.removeProperty('--ws-neutral-light');
+  if (palette.dark.neutral) root.style.setProperty('--ws-neutral-dark', palette.dark.neutral);
+  else root.style.removeProperty('--ws-neutral-dark');
   root.classList.remove('ws-accent');
   root.classList.add('ws-palette');
 }

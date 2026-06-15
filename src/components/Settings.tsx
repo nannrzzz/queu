@@ -2359,6 +2359,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
                   <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: customSwatch.primary }} />
                   <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: customSwatch.accent1 }} />
                   <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: customSwatch.accent2 }} />
+                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: customSwatch.neutral ?? '#FFFFFF' }} />
                 </div>
               </button>
             );

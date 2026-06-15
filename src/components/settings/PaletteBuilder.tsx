@@ -31,6 +31,11 @@ interface SnapshotState {
   customPalette: unknown | null;
 }
 
+const LIGHT_CANVAS_DEFAULT = '#FFFFFF';
+const DARK_CANVAS_DEFAULT = '#131316';
+const LIGHT_FOREGROUND = '#18181B';
+const DARK_FOREGROUND = '#ECECEE';
+
 function isHexColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[\da-fA-F]{6}$/.test(value);
 }
@@ -45,16 +50,20 @@ function asCustomPalette(value: unknown): CustomPalette | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<CustomPalette>;
   if (!isPaletteColors(candidate.light) || !isPaletteColors(candidate.dark)) return null;
+  const lightNeutral = isHexColor(candidate.light.neutral) ? candidate.light.neutral : undefined;
+  const darkNeutral = isHexColor(candidate.dark.neutral) ? candidate.dark.neutral : undefined;
   return {
     light: {
       primary: candidate.light.primary,
       accent1: candidate.light.accent1,
       accent2: candidate.light.accent2,
+      ...(lightNeutral ? { neutral: lightNeutral } : {}),
     },
     dark: {
       primary: candidate.dark.primary,
       accent1: candidate.dark.accent1,
       accent2: candidate.dark.accent2,
+      ...(darkNeutral ? { neutral: darkNeutral } : {}),
     },
   };
 }
@@ -121,19 +130,31 @@ export function PaletteBuilder({ open, onOpenChange, workspaceId }: PaletteBuild
     applyPalette(customToPalette(draft));
   }, [open, draft]);
 
-  const lowContrastWarning = useMemo(() => contrastRatio(draft[mode].primary, '#FFFFFF') < 3, [draft, mode]);
+  const lowPrimaryContrastWarning = useMemo(() => contrastRatio(draft[mode].primary, '#FFFFFF') < 3, [draft, mode]);
+  const lowBackgroundContrastWarning = useMemo(() => {
+    const foreground = mode === 'light' ? LIGHT_FOREGROUND : DARK_FOREGROUND;
+    const backgroundDefault = mode === 'light' ? LIGHT_CANVAS_DEFAULT : DARK_CANVAS_DEFAULT;
+    const background = draft[mode].neutral ?? backgroundDefault;
+    return contrastRatio(foreground, background) < 4.5;
+  }, [draft, mode]);
 
   const updateChannel = (channel: PaletteChannel, raw: string) => {
     if (mode === 'dark') darkTouchedRef.current.add(channel);
     setDraft((prev) => {
       const next = clonePalette(prev);
-      const nextHex = normalizeToHex(raw, next[mode][channel]);
+      const fallback = next[mode][channel] ?? (mode === 'light' ? LIGHT_CANVAS_DEFAULT : DARK_CANVAS_DEFAULT);
+      const nextHex = normalizeToHex(raw, fallback);
       next[mode][channel] = nextHex;
-      if (mode === 'light' && !darkTouchedRef.current.has(channel)) {
+      if (mode === 'light' && channel !== 'neutral' && !darkTouchedRef.current.has(channel)) {
         next.dark[channel] = deriveDark(nextHex);
       }
       return next;
     });
+  };
+
+  const channelValue = (channel: PaletteChannel): string => {
+    if (channel === 'neutral') return draft[mode].neutral ?? (mode === 'light' ? LIGHT_CANVAS_DEFAULT : DARK_CANVAS_DEFAULT);
+    return draft[mode][channel];
   };
 
   const handleDialogChange = (nextOpen: boolean) => {
@@ -188,20 +209,30 @@ export function PaletteBuilder({ open, onOpenChange, workspaceId }: PaletteBuild
             { key: 'primary', label: 'Primary' },
             { key: 'accent1', label: 'AI Agenda' },
             { key: 'accent2', label: 'AI Summary' },
+            { key: 'neutral', label: 'Background' },
           ] as Array<{ key: PaletteChannel; label: string }>).map((entry) => (
             <div key={entry.key} className="rounded-xl border border-border p-4">
               <p className="mb-3 text-sm font-medium text-foreground">{entry.label}</p>
               <ColorWheelPicker
-                value={draft[mode][entry.key]}
+                value={channelValue(entry.key)}
                 onChange={(nextValue) => updateChannel(entry.key, nextValue)}
               />
             </div>
           ))}
 
-          {lowContrastWarning && (
-            <p className="text-xs text-amber-600">
-              Low contrast - white button text may be hard to read on this primary.
-            </p>
+          {(lowPrimaryContrastWarning || lowBackgroundContrastWarning) && (
+            <div className="space-y-1">
+              {lowPrimaryContrastWarning && (
+                <p className="text-xs text-amber-600">
+                  Low contrast - white button text may be hard to read on this primary.
+                </p>
+              )}
+              {lowBackgroundContrastWarning && (
+                <p className="text-xs text-amber-600">
+                  Low contrast - body text may be hard to read on this background.
+                </p>
+              )}
+            </div>
           )}
         </div>
 

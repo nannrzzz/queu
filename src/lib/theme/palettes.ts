@@ -1,4 +1,4 @@
-export interface PaletteColors { primary: string; accent1: string; accent2: string }
+export interface PaletteColors { primary: string; accent1: string; accent2: string; neutral?: string }
 export interface Palette { id: string; name: string; premium: boolean; light: PaletteColors; dark: PaletteColors }
 export interface CustomPalette { light: PaletteColors; dark: PaletteColors }
 
@@ -13,8 +13,8 @@ export const PALETTES: Palette[] = [
 ];
 
 export const DEFAULT_CUSTOM: CustomPalette = {
-  light: { primary: '#7C3AED', accent1: '#4F46E5', accent2: '#9333EA' },
-  dark: { primary: '#A78BFA', accent1: '#818CF8', accent2: '#C084FC' },
+  light: { primary: '#7C3AED', accent1: '#4F46E5', accent2: '#9333EA', neutral: '#FFFFFF' },
+  dark: { primary: '#A78BFA', accent1: '#818CF8', accent2: '#C084FC', neutral: '#131316' },
 };
 
 export function customToPalette(custom: CustomPalette): Palette {
