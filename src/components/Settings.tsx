@@ -1480,14 +1480,14 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
       <Tabs defaultValue="profile" className="space-y-4 md:space-y-6">
         {/* Scrollable tab strip on mobile */}
         <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <TabsList className="grid w-max md:w-full grid-cols-7 max-w-5xl min-w-full">
-          <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="workspace">Workspace</TabsTrigger>
-          <TabsTrigger value="connections">Connections</TabsTrigger>
-          <TabsTrigger value="personalize">Personalize</TabsTrigger>
-          <TabsTrigger value="automations">Automations</TabsTrigger>
-          <TabsTrigger value="api">API</TabsTrigger>
-          <TabsTrigger value="billing">Billing</TabsTrigger>
+        <TabsList className="grid h-auto w-max md:w-full grid-cols-7 max-w-5xl min-w-full gap-1 p-1.5">
+          <TabsTrigger className="py-2.5" value="profile">Profile</TabsTrigger>
+          <TabsTrigger className="py-2.5" value="workspace">Workspace</TabsTrigger>
+          <TabsTrigger className="py-2.5" value="connections">Connections</TabsTrigger>
+          <TabsTrigger className="py-2.5" value="personalize">Personalize</TabsTrigger>
+          <TabsTrigger className="py-2.5" value="automations">Automations</TabsTrigger>
+          <TabsTrigger className="py-2.5" value="api">API</TabsTrigger>
+          <TabsTrigger className="py-2.5" value="billing">Billing</TabsTrigger>
         </TabsList>
         </div>
 
