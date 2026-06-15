@@ -32,6 +32,7 @@ import { usePreferencesStore, type DigestSchedule } from '@/store/usePreferences
 import { useTaskStore } from '@/store/useTaskStore';
 import { emailApi } from '@/lib/api';
 import { defaultLayoutFor, mergeLayout, WIDGET_REGISTRY, type HomeWidgetConfig, type HomeWidgetId } from '@/lib/homeWidgets';
+import { setWorkspaceAccent } from '@/lib/colors';
 import { BillingTab } from '@/components/settings/BillingTab';
 
 const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
@@ -2147,10 +2148,9 @@ function colorToHex(color: string): string {
   return tailwindToHex[color] ?? '#3b82f6';
 }
 
-/** Inject workspace accent color as --workspace-primary CSS var on :root */
+/** Apply workspace accent color on :root via the shared helper */
 function applyWorkspaceAccent(color: string) {
-  const hex = colorToHex(color);
-  document.documentElement.style.setProperty('--workspace-primary', hex);
+  setWorkspaceAccent(colorToHex(color));
 }
 
 interface WorkspaceSettingsTabProps {
@@ -2190,7 +2190,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
     if (accentEnabled && active?.color) {
       applyWorkspaceAccent(active.color);
     } else if (!accentEnabled) {
-      document.documentElement.style.removeProperty('--workspace-primary');
+      setWorkspaceAccent(null);
     }
   }, [accentEnabled, active?.color]);
 
@@ -2233,7 +2233,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
     if (enabled && active?.color) {
       applyWorkspaceAccent(active.color);
     } else {
-      document.documentElement.style.removeProperty('--workspace-primary');
+      setWorkspaceAccent(null);
     }
   };
 
