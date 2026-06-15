@@ -31,6 +31,34 @@ usersRouter.get('/profile', async (req: Request, res: Response) => {
     return;
   }
 
+  // Authorization (Q-20260615-002): only allow profile lookups for the caller
+  // themselves or for users who share at least one workspace with the caller.
+  // Prevents email enumeration across the whole Clerk tenant.
+  if (userId !== auth.userId) {
+    const sb = supabaseAdmin();
+    const { data: myWs } = await sb
+      .from('workspace_members')
+      .select('workspace_id')
+      .eq('user_id', auth.userId)
+      .eq('status', 'active');
+    const myWsIds = (myWs ?? []).map((r) => r.workspace_id);
+    let shared = false;
+    if (myWsIds.length > 0) {
+      const { data: tgt } = await sb
+        .from('workspace_members')
+        .select('workspace_id')
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .in('workspace_id', myWsIds)
+        .limit(1);
+      shared = !!(tgt && tgt.length > 0);
+    }
+    if (!shared) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+  }
+
   const user = await getClerkUser(userId);
   if (!user) {
     res.status(404).json({ error: 'User not found' });
