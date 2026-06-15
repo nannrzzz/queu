@@ -103,6 +103,8 @@ export interface Workspace {
   planRenewedAt?: string | null;
   stripeCustomerId?: string | null;
   stripeSubscriptionId?: string | null;
+  paletteId?: string | null;
+  customPalette?: unknown | null;
   aiEnabled?: boolean;
   aiMessagesThisPeriod?: number;
   /** If true, this workspace is selected automatically on login */

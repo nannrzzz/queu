@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { Palette } from './theme/palettes';
 
 export interface WorkspaceColorOption {
   label: string;
@@ -71,4 +72,25 @@ export function setWorkspaceAccent(hex: string | null): void {
     root.style.removeProperty('--workspace-primary');
     root.classList.remove('ws-accent');
   }
+}
+
+/** Apply a palette by setting mode-specific CSS vars + toggling .ws-palette. null clears (default brand look). */
+export function applyPalette(palette: Palette | null): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const vars = ['--ws-primary-light', '--ws-primary-dark', '--ws-accent1-light', '--ws-accent1-dark', '--ws-accent2-light', '--ws-accent2-dark'];
+  if (!palette) {
+    vars.forEach((v) => root.style.removeProperty(v));
+    root.classList.remove('ws-palette');
+    root.classList.remove('ws-accent'); // retire legacy accent when palette system is in control
+    return;
+  }
+  root.style.setProperty('--ws-primary-light', palette.light.primary);
+  root.style.setProperty('--ws-primary-dark', palette.dark.primary);
+  root.style.setProperty('--ws-accent1-light', palette.light.accent1);
+  root.style.setProperty('--ws-accent1-dark', palette.dark.accent1);
+  root.style.setProperty('--ws-accent2-light', palette.light.accent2);
+  root.style.setProperty('--ws-accent2-dark', palette.dark.accent2);
+  root.classList.remove('ws-accent');
+  root.classList.add('ws-palette');
 }

@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, HelpCircle, Sparkles, ChevronUp, ChevronDown, KeyRound } from 'lucide-react';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
-import { ColorWheelPicker } from './ui/color-wheel-picker';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Input } from './ui/input';
@@ -32,7 +31,8 @@ import { usePreferencesStore, type DigestSchedule } from '@/store/usePreferences
 import { useTaskStore } from '@/store/useTaskStore';
 import { emailApi } from '@/lib/api';
 import { defaultLayoutFor, mergeLayout, WIDGET_REGISTRY, type HomeWidgetConfig, type HomeWidgetId } from '@/lib/homeWidgets';
-import { setWorkspaceAccent } from '@/lib/colors';
+import { applyPalette } from '@/lib/colors';
+import { getPalette, PALETTES } from '@/lib/theme/palettes';
 import { BillingTab } from '@/components/settings/BillingTab';
 
 const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
@@ -2119,40 +2119,6 @@ function BoardTab({ workspaceId, userId }: BoardTabProps) {
 
 // ─── Workspace Settings Tab ───────────────────────────────────────────────────
 
-// Map Tailwind bg-* classes → hex so we can inject CSS custom properties
-const tailwindToHex: Record<string, string> = {
-  'bg-sky-400':     '#38bdf8',
-  'bg-blue-500':    '#3b82f6',
-  'bg-blue-700':    '#1d4ed8',
-  'bg-violet-500':  '#8b5cf6',
-  'bg-purple-500':  '#a855f7',
-  'bg-indigo-500':  '#6366f1',
-  'bg-pink-500':    '#ec4899',
-  'bg-rose-500':    '#f43f5e',
-  'bg-red-500':     '#ef4444',
-  'bg-orange-500':  '#f97316',
-  'bg-amber-500':   '#f59e0b',
-  'bg-yellow-400':  '#facc15',
-  'bg-lime-500':    '#84cc16',
-  'bg-green-500':   '#22c55e',
-  'bg-emerald-500': '#10b981',
-  'bg-teal-500':    '#14b8a6',
-  'bg-cyan-500':    '#06b6d4',
-  'bg-slate-500':   '#64748b',
-  'bg-gray-500':    '#6b7280',
-  'bg-zinc-700':    '#3f3f46',
-};
-
-function colorToHex(color: string): string {
-  if (color.startsWith('#')) return color;
-  return tailwindToHex[color] ?? '#3b82f6';
-}
-
-/** Apply workspace accent color on :root via the shared helper */
-function applyWorkspaceAccent(color: string) {
-  setWorkspaceAccent(colorToHex(color));
-}
-
 interface WorkspaceSettingsTabProps {
   workspaceId: string;
   workspaceName?: string;
@@ -2160,7 +2126,9 @@ interface WorkspaceSettingsTabProps {
 
 function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const { updateWorkspace, deleteWorkspace, currentWorkspace, workspaces, setBrainDumpDefaultDue } = useWorkspaceStore();
-  const { user } = useUserStore();
+  const { user, accountBilling } = useUserStore();
+  const isOwner = useIsWorkspaceOwner(workspaceId);
+  const isPaid = !!accountBilling?.tier && accountBilling.tier !== 'free';
   const active = currentWorkspace();
 
   const [name, setName] = useState(active?.name ?? '');
@@ -2169,11 +2137,23 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const [eventLabel, setEventLabel] = useState(active?.eventLabel ?? '');
   const [brainDumpDefaultDue, setBrainDumpDefaultDueLocal] = useState<NonNullable<Workspace['brainDumpDefaultDue']>>(active?.brainDumpDefaultDue ?? 'this_week');
   const [description, setDescription] = useState(active?.description ?? '');
-  const [accentEnabled, setAccentEnabled] = useState(
-    () => localStorage.getItem('queu-accent-enabled') === 'true'
-  );
   const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const selectedPaletteId = active?.paletteId ?? null;
+  const paletteOptions = useMemo(() => ([
+    {
+      id: null as string | null,
+      name: 'Default',
+      premium: false,
+      swatch: { primary: '#7C3AED', accent1: '#4F46E5', accent2: '#9333EA' },
+    },
+    ...PALETTES.map((palette) => ({
+      id: palette.id,
+      name: palette.name,
+      premium: palette.premium,
+      swatch: palette.light,
+    })),
+  ]), []);
 
   // Re-sync when workspace switches
   useEffect(() => {
@@ -2185,15 +2165,6 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
     setDescription(active?.description ?? '');
   }, [active?.id, active?.brainDumpDefaultDue]);
 
-  // Apply accent color when enabled and workspace changes
-  useEffect(() => {
-    if (accentEnabled && active?.color) {
-      applyWorkspaceAccent(active.color);
-    } else if (!accentEnabled) {
-      setWorkspaceAccent(null);
-    }
-  }, [accentEnabled, active?.color]);
-
   const handleSave = async () => {
     if (!name.trim() || !active?.id || !user.id) return;
     await updateWorkspace(active.id, {
@@ -2202,7 +2173,6 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
       color,
       description: description.trim() || undefined,
     }, user.id);
-    if (accentEnabled) applyWorkspaceAccent(color);
     setSaved(true);
     toast.success('Workspace updated');
     setTimeout(() => setSaved(false), 2000);
@@ -2227,13 +2197,24 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
     setConfirmDelete(false);
   };
 
-  const toggleAccent = (enabled: boolean) => {
-    setAccentEnabled(enabled);
-    localStorage.setItem('queu-accent-enabled', String(enabled));
-    if (enabled && active?.color) {
-      applyWorkspaceAccent(active.color);
-    } else {
-      setWorkspaceAccent(null);
+  const handlePaletteSelect = async (paletteId: string | null, isLocked: boolean) => {
+    if (!active?.id) return;
+    if (isLocked) {
+      toast('Upgrade to Pro to unlock more palettes');
+      return;
+    }
+    if (!isOwner || !user.id) return;
+    if (paletteId === selectedPaletteId) return;
+
+    const previousPaletteId = selectedPaletteId;
+    applyPalette(getPalette(paletteId) ?? null);
+
+    try {
+      await updateWorkspace(active.id, { paletteId: paletteId ?? null }, user.id);
+      toast.success('Theme updated');
+    } catch {
+      applyPalette(getPalette(previousPaletteId) ?? null);
+      toast.error('Failed to update theme');
     }
   };
 
@@ -2290,33 +2271,51 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
         </Button>
       </Card>
 
-      {/* ── Accent color ── */}
+      {/* ── Theme ── */}
       <Card className="p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-semibold text-foreground">Workspace Color</h3>
-            <p className="text-xs text-muted-foreground/70 mt-0.5">Used as the accent color across the app for this workspace</p>
-          </div>
-          {/* Accent toggle */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Apply as accent</span>
-            <button
-              onClick={() => toggleAccent(!accentEnabled)}
-              className={`relative w-9 h-5 rounded-full transition-colors ${
-                accentEnabled ? 'bg-primary' : 'bg-muted'
-              }`}
-            >
-              <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
-                accentEnabled ? 'translate-x-4' : 'translate-x-0'
-              }`} />
-            </button>
-          </div>
+        <div>
+          <h3 className="font-semibold text-foreground">Theme</h3>
+          <p className="text-xs text-muted-foreground/70 mt-0.5">Choose a workspace palette. Changes apply instantly in light and dark mode.</p>
+          {!isOwner && <p className="text-xs text-amber-500 mt-1">(Owner only — view mode)</p>}
         </div>
-
-        <ColorWheelPicker value={color} onChange={setColor} />
-        <p className="text-xs text-muted-foreground/50">
-          Click Save Changes above to apply the new color.
-        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {paletteOptions.map((preset) => {
+            const isSelected = selectedPaletteId === preset.id;
+            const isLocked = preset.premium && !isPaid;
+            return (
+              <button
+                key={preset.id ?? 'default'}
+                type="button"
+                disabled={!isOwner}
+                onClick={() => void handlePaletteSelect(preset.id, isLocked)}
+                className={`rounded-xl border p-3 text-left transition-colors ${
+                  isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'
+                } ${!isOwner ? 'cursor-not-allowed opacity-70' : ''}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-foreground">{preset.name}</span>
+                  <div className="flex items-center gap-2">
+                    {isLocked && (
+                      <Badge variant="secondary" className="text-[10px] uppercase tracking-wide">
+                        Pro
+                      </Badge>
+                    )}
+                    {isSelected && (
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                        <Check className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: preset.swatch.primary }} />
+                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: preset.swatch.accent1 }} />
+                  <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: preset.swatch.accent2 }} />
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </Card>
 
       {/* ── Danger zone ── */}
