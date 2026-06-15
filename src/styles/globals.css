@@ -63,6 +63,11 @@
   --warning-foreground: #FFFFFF;
   --info: #2563EB;
   --info-foreground: #FFFFFF;
+  /* Supplementary brand-accent slots (distinct from --accent muted-hover); palette-ready. accent-1 = indigo / accent-2 = purple */
+  --accent-1: #4F46E5;
+  --accent-1-foreground: #FFFFFF;
+  --accent-2: #9333EA;
+  --accent-2-foreground: #FFFFFF;
 
   --border: #E4E4E7;          /* --q-line */
   --input: transparent;
@@ -130,6 +135,11 @@
   --warning-foreground: #131316;
   --info: #60A5FA;
   --info-foreground: #131316;
+  /* Supplementary brand-accent slots (dark) */
+  --accent-1: #818CF8;
+  --accent-1-foreground: #131316;
+  --accent-2: #C084FC;
+  --accent-2-foreground: #131316;
 
   --border: #2C2C31;          /* --q-line dark */
   --input: #1C1C1F;
@@ -179,6 +189,10 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-accent-1: var(--accent-1);
+  --color-accent-1-foreground: var(--accent-1-foreground);
+  --color-accent-2: var(--accent-2);
+  --color-accent-2-foreground: var(--accent-2-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-input-background: var(--input-background);
