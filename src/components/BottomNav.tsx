@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Home, CheckSquare, FolderOpen, Bot, CalendarDays, Users, Settings, MessageSquare, ShieldAlert, MoreHorizontal, X, HelpCircle } from 'lucide-react';
+import { Home, CheckSquare, FolderOpen, Bot, CalendarDays, Users, Settings, MessageSquare, ShieldAlert, MoreHorizontal, X, HelpCircle, StickyNote, BarChart2 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { useBrainDumpStore } from '@/store/useBrainDumpStore';
@@ -36,7 +36,7 @@ export function BottomNav({ isAdmin = false, onFeedback, onHelp }: BottomNavProp
     return t.dueDate.slice(0, 10) < todayStr;
   }).length;
 
-  const morePaths = ['/friends', '/ai-chat', '/settings', '/admin'];
+  const morePaths = ['/notes', '/friends', '/ai-chat', '/weekly-digest', '/settings', '/admin'];
   const isMoreActive = morePaths.includes(location.pathname);
 
   return (
@@ -60,9 +60,11 @@ export function BottomNav({ isAdmin = false, onFeedback, onHelp }: BottomNavProp
             </div>
             <div className="grid grid-cols-4 gap-3">
               {[
-                { path: '/friends',  label: 'Friends',  icon: Users },
-                { path: '/ai-chat',  label: 'AI',       icon: Bot },
-                { path: '/settings', label: 'Settings', icon: Settings },
+                { path: '/notes',         label: 'Notes',    icon: StickyNote },
+                { path: '/friends',       label: 'Friends',  icon: Users },
+                { path: '/ai-chat',       label: 'AI',       icon: Bot },
+                { path: '/weekly-digest', label: 'Digest',   icon: BarChart2 },
+                { path: '/settings',      label: 'Settings', icon: Settings },
               ].map(({ path, label, icon: Icon }) => (
                 <button
                   key={path}
