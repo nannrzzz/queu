@@ -2130,8 +2130,9 @@ interface WorkspaceSettingsTabProps {
 }
 
 function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
-  const { updateWorkspace, deleteWorkspace, currentWorkspace, workspaces, setBrainDumpDefaultDue } = useWorkspaceStore();
+  const { updateWorkspace, deleteWorkspace, currentWorkspace, workspaces, setBrainDumpDefaultDue, applyPaletteLocal } = useWorkspaceStore();
   const { user, accountBilling } = useUserStore();
+  const { getToken } = useAuth();
   const isOwner = useIsWorkspaceOwner(workspaceId);
   const isPaid = !!accountBilling?.tier && accountBilling.tier !== 'free';
   const active = currentWorkspace();
@@ -2217,7 +2218,29 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
     applyPalette(getPalette(paletteId) ?? null);
 
     try {
-      await updateWorkspace(active.id, { paletteId: paletteId ?? null }, user.id);
+      const clerkToken = await getToken();
+      if (!clerkToken) throw new Error('missing_clerk_token');
+
+      const response = await fetch(`/api/workspace/${active.id}/palette`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${clerkToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ paletteId }),
+      });
+
+      if (response.status === 402) {
+        applyPalette(getPalette(previousPaletteId) ?? null);
+        toast.error('Upgrade to Pro to use premium themes');
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(`palette_update_failed_${response.status}`);
+      }
+
+      applyPaletteLocal(active.id, { paletteId });
       toast.success('Theme updated');
     } catch {
       applyPalette(getPalette(previousPaletteId) ?? null);
@@ -2371,7 +2394,12 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
         </div>
       </Card>
 
-      <PaletteBuilder open={customBuilderOpen} onOpenChange={setCustomBuilderOpen} workspaceId={workspaceId} />
+      <PaletteBuilder
+        open={customBuilderOpen}
+        onOpenChange={setCustomBuilderOpen}
+        workspaceId={workspaceId}
+        accountBilling={accountBilling}
+      />
 
       {/* ── Danger zone ── */}
       {workspaces.length > 1 && (
