@@ -31,12 +31,14 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [selectedDate, setSelectedDate] = useState<Date | null>(today);
+  const [weekAnchor, setWeekAnchor] = useState(today);
   const [view, setView] = useState<CalendarMode>('week');
   const [findOpen, setFindOpen] = useState(false);
 
   const { tasks: allTasks } = useTaskStore();
   const { meetings: allMeetings } = useMeetingStore();
   const selectedProjectId = useUIStore((s) => s.selectedProjectId);
+  const clearProjectFilter = useUIStore((s) => s.clearProjectFilter);
 
   // Pass 74 — left-rail project filter narrows what's shown without
   // touching either store. null = no filter (all projects). 'unassigned' =
@@ -51,7 +53,8 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
     if (selectedProjectId === 'unassigned') return allMeetings.filter((m) => !m.projectId);
     return allMeetings.filter((m) => m.projectId === selectedProjectId);
   }, [allMeetings, selectedProjectId]);
-  const isEmpty = tasks.length === 0 && meetings.length === 0;
+  const allEmpty = allTasks.length === 0 && allMeetings.length === 0;
+  const filteredEmpty = tasks.length === 0 && meetings.length === 0;
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -91,6 +94,17 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
     return map;
   }, [meetings]);
 
+  const allMeetingsByDate = useMemo(() => {
+    const map: Record<string, Meeting[]> = {};
+    allMeetings.forEach((m) => {
+      if (!m.rawStart) return;
+      const d = m.rawStart.slice(0, 10);
+      if (!map[d]) map[d] = [];
+      map[d].push(m);
+    });
+    return map;
+  }, [allMeetings]);
+
   const prevMonth = () => {
     setSelectedDate(null);
     setViewMonth((month) => {
@@ -119,6 +133,26 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
     setSelectedDate(today);
   };
 
+  const goTodayWeek = () => {
+    setWeekAnchor(new Date());
+  };
+
+  const prevWeek = () => {
+    setWeekAnchor((current) => {
+      const prev = new Date(current);
+      prev.setDate(current.getDate() - 7);
+      return prev;
+    });
+  };
+
+  const nextWeek = () => {
+    setWeekAnchor((current) => {
+      const next = new Date(current);
+      next.setDate(current.getDate() + 7);
+      return next;
+    });
+  };
+
   const activeView = view === 'day' ? (
     <DayAgenda
       selectedDate={selectedDate}
@@ -129,6 +163,10 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
     />
   ) : view === 'week' ? (
     <WeekAgenda
+      anchor={weekAnchor}
+      onPrevWeek={prevWeek}
+      onNextWeek={nextWeek}
+      onGoToday={goTodayWeek}
       tasksByDate={tasksByDate}
       meetingsByDate={meetingsByDate}
       onMeetingSelect={onMeetingSelect}
@@ -159,7 +197,7 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
       {syncing ? (
         <Loader2 className="h-3 w-3 animate-spin" />
       ) : syncError ? (
-        <AlertCircle className="h-3 w-3 text-red-500" />
+        <AlertCircle className="h-3 w-3 text-destructive" />
       ) : (
         <RefreshCw className="h-3 w-3" />
       )}
@@ -197,7 +235,7 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
         </div>
       </div>
 
-      {isEmpty ? (
+      {allEmpty ? (
         <Card className="max-w-md mx-auto">
           <EmptyState
             icon={Calendar}
@@ -211,13 +249,27 @@ export function CalendarView({ onMeetingSelect, onSync, syncing, syncError, last
             className="py-8 px-8"
           />
         </Card>
+      ) : filteredEmpty ? (
+        <Card className="max-w-md mx-auto">
+          <EmptyState
+            icon={Calendar}
+            title="No items for this filter"
+            description="Nothing scheduled for the selected project."
+            primaryAction={{
+              label: 'Clear filter',
+              onClick: clearProjectFilter,
+            }}
+            animation="none"
+            className="py-8 px-8"
+          />
+        </Card>
       ) : activeView}
 
       <FindATime
         open={findOpen}
         onOpenChange={setFindOpen}
         selectedDate={selectedDate}
-        meetingsByDate={meetingsByDate}
+        meetingsByDate={allMeetingsByDate}
       />
     </div>
   );

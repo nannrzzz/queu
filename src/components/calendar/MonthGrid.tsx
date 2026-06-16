@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import { MONTH_NAMES, DAY_LABELS, getDaysInMonth, getFirstDayOfMonth, getWeekBounds, isSameDay, sortByRawStart, toDateStr } from './calendarUtils';
 import { MeetingRow, TaskRow } from './AgendaItems';
@@ -31,9 +31,17 @@ export function MonthGrid({
   meetingsByDate,
   onMeetingSelect,
 }: MonthGridProps) {
-  const today = new Date();
+  const [now, setNow] = useState(() => new Date());
+  const today = now;
   const { singular: eventSingular } = useEventLabel();
   const [weekExpanded, setWeekExpanded] = useState(false);
+
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const id = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const daysInMonth = getDaysInMonth(viewYear, viewMonth);
   const firstDay = getFirstDayOfMonth(viewYear, viewMonth);
@@ -68,8 +76,8 @@ export function MonthGrid({
     isSelected
       ? 'bg-primary-foreground/15 text-primary-foreground'
       : isToday
-        ? 'bg-blue-100/60 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
-        : 'bg-blue-100/60 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300';
+        ? 'bg-accent-1/15 text-accent-1'
+        : 'bg-accent text-accent-foreground';
 
   return (
     <div className="space-y-4">
@@ -131,13 +139,13 @@ export function MonthGrid({
 
               <div className="absolute top-1.5 right-1.5 hidden md:block">
                 {dayTasks.length > 0 && (
-                  <span className={`w-1.5 h-1.5 rounded-full block ${isSelected ? 'bg-primary-foreground/70' : hasOverdue ? 'bg-red-400' : 'bg-emerald-400'}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full block ${isSelected ? 'bg-primary-foreground/70' : hasOverdue ? 'bg-destructive' : 'bg-success'}`} />
                 )}
               </div>
 
               <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 md:hidden">
-                {dayMeetings.length > 0 && <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/70' : 'bg-blue-400'}`} />}
-                {dayTasks.length > 0 && <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/70' : hasOverdue ? 'bg-red-400' : 'bg-emerald-400'}`} />}
+                {dayMeetings.length > 0 && <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/70' : 'bg-accent-1'}`} />}
+                {dayTasks.length > 0 && <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-primary-foreground/70' : hasOverdue ? 'bg-destructive' : 'bg-success'}`} />}
               </div>
 
               <div className="hidden md:block mt-1 space-y-0.5 w-full">
