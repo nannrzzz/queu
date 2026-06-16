@@ -790,6 +790,7 @@ function ProfileTab() {
             </div>
           </div>
 
+          <div className="grid gap-4 md:grid-cols-2">
           {/* Display name override */}
           <div>
             <label className="text-sm font-medium mb-2 block">Display Name</label>
@@ -808,6 +809,7 @@ function ProfileTab() {
             <label className="text-sm font-medium mb-2 block">Email</label>
             <Input value={user.email || '—'} disabled className="bg-muted/30" />
           </div>
+          </div>
 
           <Button onClick={handleSave} disabled={!displayName.trim()}>
             <Save className="w-4 h-4 mr-2" />
@@ -823,6 +825,7 @@ function ProfileTab() {
           This helps AI give you more relevant context in meetings
         </p>
         <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label className="text-sm font-medium mb-2 block">Role / Title</label>
             <Input
@@ -838,6 +841,7 @@ function ProfileTab() {
               value={company}
               onChange={(e) => setCompany(e.target.value)}
             />
+          </div>
           </div>
           <div>
             <label className="text-sm font-medium mb-1.5 block">Work style / How I communicate</label>
