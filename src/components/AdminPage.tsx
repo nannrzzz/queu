@@ -169,24 +169,38 @@ export function AdminPage() {
   };
 
   const loadStats = async () => {
-    const [{ count: userCount }, { count: taskCount }, { count: noteCount }, { count: dumpCount }] =
-      await Promise.all([
-        supabase.from('tasks').select('user_id', { count: 'exact', head: true }),
-        supabase.from('tasks').select('*', { count: 'exact', head: true }),
-        supabase.from('notes').select('*', { count: 'exact', head: true }),
-        supabase.from('brain_dump_sessions').select('*', { count: 'exact', head: true }),
-      ]);
+    try {
+      const clerkToken = await getFreshToken();
+      if (!clerkToken) {
+        console.warn('[AdminPage] No Clerk token available for /api/admin/stats');
+        return;
+      }
 
-    // Unique users from tasks
-    const { data: uniqueUsers } = await supabase.from('tasks').select('user_id');
-    const uniqueCount = new Set((uniqueUsers ?? []).map((r) => r.user_id as string)).size;
+      const response = await fetch('/api/admin/stats', {
+        headers: { Authorization: `Bearer ${clerkToken}` },
+      });
 
-    setStats({
-      users: uniqueCount,
-      tasks: taskCount ?? 0,
-      notes: noteCount ?? 0,
-      brainDumps: dumpCount ?? 0,
-    });
+      if (!response.ok) {
+        console.warn('[AdminPage] /api/admin/stats returned', response.status);
+        return;
+      }
+
+      const payload = await response.json() as {
+        users?: number;
+        tasks?: number;
+        notes?: number;
+        brainDumps?: number;
+      };
+
+      setStats({
+        users: payload.users ?? 0,
+        tasks: payload.tasks ?? 0,
+        notes: payload.notes ?? 0,
+        brainDumps: payload.brainDumps ?? 0,
+      });
+    } catch (err) {
+      console.warn('[AdminPage] Failed to load stats', err);
+    }
   };
 
   const updateFeedbackStatus = async (id: string, status: Feedback['status']) => {

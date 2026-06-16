@@ -21,6 +21,7 @@ interface WorkspaceStore {
   addWorkspace: (workspace: Omit<Workspace, 'id'>, userId: string) => Promise<Workspace>;
   addWorkspaceWithGate: (workspace: Omit<Workspace, 'id'>, userId: string) => Promise<Workspace>;
   updateWorkspace: (id: string, updates: Partial<Omit<Workspace, 'id'>>, userId: string) => Promise<void>;
+  applyPaletteLocal: (workspaceId: string, updates: { paletteId: string | null; customPalette?: unknown | null }) => void;
   setBrainDumpDefaultDue: (workspaceId: string, value: NonNullable<Workspace['brainDumpDefaultDue']>) => Promise<void>;
   updateHomeLayout: (workspaceId: string, layout: HomeWidgetConfig[]) => Promise<void>;
   deleteWorkspace: (id: string, userId: string) => Promise<void>;
@@ -328,6 +329,19 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           workspaces: state.workspaces.map((w) =>
             w.id === id ? { ...w, ...updates } : w
           ),
+        }));
+      },
+
+      applyPaletteLocal: (workspaceId, updates) => {
+        set((state) => ({
+          workspaces: state.workspaces.map((workspace) => {
+            if (workspace.id !== workspaceId) return workspace;
+            return {
+              ...workspace,
+              paletteId: updates.paletteId,
+              ...(updates.customPalette !== undefined ? { customPalette: updates.customPalette } : {}),
+            };
+          }),
         }));
       },
 

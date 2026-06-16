@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from '@clerk/clerk-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,6 +15,7 @@ import {
   type CustomPalette,
   type PaletteColors,
 } from '@/lib/theme/palettes';
+import type { AccountBilling } from '@/store/types';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
@@ -21,6 +23,7 @@ interface PaletteBuilderProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceId: string;
+  accountBilling: AccountBilling | null;
 }
 
 type PaletteChannel = keyof PaletteColors;
@@ -85,10 +88,12 @@ function normalizeToHex(raw: string, fallback: string): string {
   return fallback;
 }
 
-export function PaletteBuilder({ open, onOpenChange, workspaceId }: PaletteBuilderProps) {
-  const { workspaces, updateWorkspace } = useWorkspaceStore();
+export function PaletteBuilder({ open, onOpenChange, workspaceId, accountBilling }: PaletteBuilderProps) {
+  const { getToken } = useAuth();
+  const { workspaces, applyPaletteLocal } = useWorkspaceStore();
   const { user } = useUserStore();
   const isOwner = useIsWorkspaceOwner(workspaceId);
+  const isPaid = !!accountBilling?.tier && accountBilling.tier !== 'free';
   const active = workspaces.find((workspace) => workspace.id === workspaceId);
 
   const [snapshot, setSnapshot] = useState<SnapshotState | null>(null);
@@ -164,9 +169,36 @@ export function PaletteBuilder({ open, onOpenChange, workspaceId }: PaletteBuild
 
   const handleSave = async () => {
     if (!active?.id || !user.id) return;
+    if (!isPaid) {
+      toast.error('Upgrade to Pro');
+      return;
+    }
+
     setSaving(true);
     try {
-      await updateWorkspace(active.id, { paletteId: 'custom', customPalette: draft }, user.id);
+      const clerkToken = await getToken();
+      if (!clerkToken) throw new Error('missing_clerk_token');
+
+      const response = await fetch(`/api/workspace/${active.id}/palette`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${clerkToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ paletteId: 'custom', customPalette: draft }),
+      });
+
+      if (response.status === 402) {
+        restoreSnapshot(snapshot);
+        toast.error('Upgrade to Pro to use premium themes');
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(`palette_save_failed_${response.status}`);
+      }
+
+      applyPaletteLocal(active.id, { paletteId: 'custom', customPalette: clonePalette(draft) });
       setSnapshot({ paletteId: 'custom', customPalette: clonePalette(draft) });
       toast.success('Custom theme saved');
       onOpenChange(false);

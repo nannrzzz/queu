@@ -3,11 +3,15 @@ import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { assertWorkspaceMember, assertWorkspaceAdmin, verifyClerkJwt, getClerkUser, resolveActorIdentity } from '../lib/auth.ts';
 import { findClerkUserByEmail } from '../lib/clerk.ts';
-import { canCreateWorkspaceForOwner } from '../lib/accountBilling.ts';
+import { canCreateWorkspaceForOwner, getAccountBilling } from '../lib/accountBilling.ts';
+import { PALETTES } from '../../src/lib/theme/palettes';
 import type { Database } from '../../src/lib/database';
 
 export const workspaceRouter = Router();
 type TaskStatus = Database['public']['Tables']['tasks']['Row']['status'];
+const PRESET_PALETTE_IDS = new Set(PALETTES.map((palette) => palette.id));
+const PREMIUM_PALETTE_IDS = new Set(PALETTES.filter((palette) => palette.premium).map((palette) => palette.id));
+const ALLOWED_PALETTE_IDS = new Set([...PRESET_PALETTE_IDS, 'custom']);
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -73,6 +77,18 @@ async function getWorkspaceInvitePreview(supabase: ReturnType<typeof getSupabase
     status: inv.status,
     inviterName,
   } as const;
+}
+
+function isCustomPaletteMode(value: unknown): value is { primary: string; accent1: string; accent2: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const mode = value as { primary?: unknown; accent1?: unknown; accent2?: unknown };
+  return typeof mode.primary === 'string' && typeof mode.accent1 === 'string' && typeof mode.accent2 === 'string';
+}
+
+function isCustomPaletteShape(value: unknown): value is { light: { primary: string; accent1: string; accent2: string }; dark: { primary: string; accent1: string; accent2: string } } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const palette = value as { light?: unknown; dark?: unknown };
+  return isCustomPaletteMode(palette.light) && isCustomPaletteMode(palette.dark);
 }
 
 interface CreateWorkspaceBody {
@@ -604,6 +620,90 @@ workspaceRouter.post('/decline-invite', async (req: Request, res: Response) => {
   }
 
   await markInviteNotificationRead(supabase, auth.userId, token);
+
+  res.json({ ok: true });
+});
+
+interface UpdateWorkspacePaletteBody {
+  paletteId?: string;
+  customPalette?: unknown;
+}
+
+// ─── POST /api/workspace/:workspaceId/palette ─────────────────────────────────
+// Owner-only palette update with server-side palette-id + tier validation.
+// Body: { paletteId, customPalette? }
+
+workspaceRouter.post('/:workspaceId/palette', async (req: Request, res: Response) => {
+  const { workspaceId } = req.params;
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const supabase = getSupabase();
+  const { data: workspace } = await supabase
+    .from('workspaces')
+    .select('owner_id')
+    .eq('id', workspaceId)
+    .maybeSingle();
+
+  if (!workspace || (workspace as { owner_id?: string }).owner_id !== auth.userId) {
+    res.status(403).json({ error: 'Only the workspace owner can change the theme' });
+    return;
+  }
+
+  const { paletteId, customPalette } = req.body as UpdateWorkspacePaletteBody;
+  if (typeof paletteId !== 'string' || !ALLOWED_PALETTE_IDS.has(paletteId)) {
+    res.status(400).json({ error: 'Unknown palette' });
+    return;
+  }
+
+  const isPremiumPalette = paletteId === 'custom' || PREMIUM_PALETTE_IDS.has(paletteId);
+  if (isPremiumPalette) {
+    const accountBilling = await getAccountBilling(auth.userId);
+    const isPaid = !!accountBilling.tier && accountBilling.tier !== 'free';
+    if (!isPaid) {
+      res.status(402).json({
+        error: 'Upgrade to Pro to use premium themes',
+        code: 'feature_locked_palette',
+        feature: 'palette',
+      });
+      return;
+    }
+  }
+
+  if (paletteId === 'custom') {
+    if (!isCustomPaletteShape(customPalette)) {
+      res.status(400).json({ error: 'Invalid custom palette' });
+      return;
+    }
+
+    const { error } = await supabase
+      .from('workspaces')
+      .update({ palette_id: 'custom', custom_palette: customPalette })
+      .eq('id', workspaceId)
+      .eq('owner_id', auth.userId);
+
+    if (error) {
+      res.status(500).json({ error: 'Failed to update palette' });
+      return;
+    }
+
+    res.json({ ok: true });
+    return;
+  }
+
+  const { error } = await supabase
+    .from('workspaces')
+    .update({ palette_id: paletteId })
+    .eq('id', workspaceId)
+    .eq('owner_id', auth.userId);
+
+  if (error) {
+    res.status(500).json({ error: 'Failed to update palette' });
+    return;
+  }
 
   res.json({ ok: true });
 });
