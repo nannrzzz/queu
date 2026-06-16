@@ -514,7 +514,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       <WhatsNewPopup />
       {showTaskBurn && (
         <Suspense fallback={null}>
-          <TaskBurn open onClose={() => setShowTaskBurn(false)} />
+          <TaskBurn open onClose={() => setShowTaskBurn(false)} onNavigate={handleNavigate} />
         </Suspense>
       )}
       <CommandPalette
