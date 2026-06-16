@@ -769,7 +769,7 @@ function ProfileTab() {
   };
 
   return (
-    <div className="space-y-6 max-w-lg">
+    <div className="space-y-6">
       <Card className="p-6">
         <h3 className="font-medium text-foreground mb-4">Profile</h3>
         <div className="space-y-4">
@@ -790,6 +790,7 @@ function ProfileTab() {
             </div>
           </div>
 
+          <div className="grid gap-4 md:grid-cols-2">
           {/* Display name override */}
           <div>
             <label className="text-sm font-medium mb-2 block">Display Name</label>
@@ -808,6 +809,7 @@ function ProfileTab() {
             <label className="text-sm font-medium mb-2 block">Email</label>
             <Input value={user.email || '—'} disabled className="bg-muted/30" />
           </div>
+          </div>
 
           <Button onClick={handleSave} disabled={!displayName.trim()}>
             <Save className="w-4 h-4 mr-2" />
@@ -823,6 +825,7 @@ function ProfileTab() {
           This helps AI give you more relevant context in meetings
         </p>
         <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label className="text-sm font-medium mb-2 block">Role / Title</label>
             <Input
@@ -838,6 +841,7 @@ function ProfileTab() {
               value={company}
               onChange={(e) => setCompany(e.target.value)}
             />
+          </div>
           </div>
           <div>
             <label className="text-sm font-medium mb-1.5 block">Work style / How I communicate</label>
@@ -1095,7 +1099,7 @@ function IntegrationsTab() {
   }
 
   return (
-    <div className="space-y-6 max-w-lg">
+    <div className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold text-foreground">Integrations</h2>
         <p className="text-sm text-muted-foreground">Connect third-party services to enhance your meeting workflow</p>
@@ -1198,7 +1202,7 @@ function CustomizeTab() {
   };
 
   return (
-    <div className="space-y-6 max-w-lg">
+    <div className="space-y-6">
       <div>
         <h3 className="text-base font-semibold text-foreground mb-1">Customization</h3>
         <p className="text-sm text-muted-foreground">Adjust how Queu looks and behaves for you.</p>
@@ -2222,7 +2226,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   };
 
   return (
-    <div className="space-y-6 max-w-lg">
+    <div className="grid gap-6 lg:grid-cols-2 items-start">
       {/* ── Name, type, terminology ── */}
       <Card className="p-6 space-y-4">
         <h3 className="font-semibold text-foreground">Workspace Settings</h3>
@@ -2371,7 +2375,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
 
       {/* ── Danger zone ── */}
       {workspaces.length > 1 && (
-        <Card className="p-6 border-destructive/30">
+        <Card className="p-6 border-destructive/30 lg:col-span-2">
           <h3 className="font-semibold text-foreground mb-1">Delete Workspace</h3>
           <p className="text-sm text-muted-foreground mb-4">
             Permanently deletes <strong>{active?.name}</strong> and all its data. This cannot be undone.
@@ -2796,7 +2800,7 @@ function AutomationsTab({ workspaceId }: { workspaceId: string }) {
   if (loading) return <div className="flex items-center justify-center py-12"><div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>;
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold">Automations</h2>
