@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { freshAuthHeaders } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import { reportStoreLoadError } from './storeErrors';
 import type { HomeWidgetConfig } from '@/lib/homeWidgets';
 import type { Json } from '@/lib/database';
 import { createScopedStorage } from '@/lib/clientStateScope';
@@ -14,6 +15,10 @@ interface WorkspaceStore {
   workspaces: Workspace[];
   currentWorkspaceId: string;
   isLoaded: boolean; // true once we've fetched from Supabase
+  // Q-20260616 (endless-spinner fix): records a startup load failure so the
+  // UI can show a retry screen instead of hanging on the spinner forever.
+  loadError: string | null;
+  clearLoadError: () => void;
   currentWorkspace: () => Workspace | undefined;
   setCurrentWorkspace: (id: string) => void;
   // Supabase-backed operations — all require userId
@@ -99,6 +104,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       workspaces: [],
       currentWorkspaceId: '',
       isLoaded: false,
+      loadError: null,
+
+      clearLoadError: () => set({ loadError: null }),
 
       currentWorkspace: () => {
         const { workspaces, currentWorkspaceId } = get();
@@ -132,7 +140,13 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           .order('created_at', { ascending: true });
 
         if (ownedError) {
-          console.error('[workspaces] load error (owned):', ownedError.message);
+          // Endless-spinner fix: previously this bailed with a bare `return`,
+          // leaving `isLoaded === false` forever. Any startup fetch failure
+          // (DNS blip, offline, flaky mobile data) then hung App.tsx on the
+          // loading spinner with no recovery. Now we flip `isLoaded` and record
+          // the error so the UI can render a retry screen. Mirrors useTaskStore.
+          const message = reportStoreLoadError({ store: 'useWorkspaceStore', op: 'loadFromSupabase', error: ownedError });
+          set({ isLoaded: true, loadError: message });
           return;
         }
 
@@ -201,6 +215,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         set((state) => ({
           workspaces,
           isLoaded: true,
+          loadError: null,
           // Keep currentWorkspaceId if it still exists, otherwise use first
           currentWorkspaceId:
             workspaces.find((w) => w.id === state.currentWorkspaceId)?.id ??

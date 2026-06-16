@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useTheme } from 'next-themes';
-import { Sun, Moon } from 'lucide-react';
+import { Sun, Moon, WifiOff } from 'lucide-react';
 import { useAuth, useUser, useSession } from '@clerk/clerk-react';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
@@ -164,7 +164,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const { user } = useUserStore();
   const isAdmin = ADMIN_USER_IDS.has(user.id);
 
-  const { workspaces, currentWorkspaceId, isLoaded: workspacesLoaded } = useWorkspaceStore();
+  const { workspaces, currentWorkspaceId, isLoaded: workspacesLoaded, loadError: workspaceLoadError } = useWorkspaceStore();
 
   const routeForScreen = useCallback((screen: string, meetingId?: string): string | null => {
     switch (screen) {
@@ -298,6 +298,33 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // Startup fetch failed (DNS blip, offline, flaky network). Previously the
+  // store bailed without flipping `isLoaded`, hanging the spinner forever; now
+  // we surface a real retry screen instead of either an infinite spinner or a
+  // misleading "create your first workspace" onboarding.
+  if (workspaceLoadError) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background px-6 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10">
+          <WifiOff className="h-6 w-6 text-amber-600" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold text-foreground">Can’t reach the server</h2>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            We couldn’t load your workspaces. This is usually a network or connection hiccup — your data is safe.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        >
+          Retry
+        </button>
       </div>
     );
   }
