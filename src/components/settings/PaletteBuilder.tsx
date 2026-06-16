@@ -135,13 +135,18 @@ export function PaletteBuilder({ open, onOpenChange, workspaceId, accountBilling
     applyPalette(customToPalette(draft));
   }, [open, draft]);
 
-  const lowPrimaryContrastWarning = useMemo(() => contrastRatio(draft[mode].primary, '#FFFFFF') < 3, [draft, mode]);
-  const lowBackgroundContrastWarning = useMemo(() => {
+  const primaryContrast = useMemo(() => contrastRatio(draft[mode].primary, '#FFFFFF'), [draft, mode]);
+  const backgroundContrast = useMemo(() => {
     const foreground = mode === 'light' ? LIGHT_FOREGROUND : DARK_FOREGROUND;
     const backgroundDefault = mode === 'light' ? LIGHT_CANVAS_DEFAULT : DARK_CANVAS_DEFAULT;
     const background = draft[mode].neutral ?? backgroundDefault;
-    return contrastRatio(foreground, background) < 4.5;
+    return contrastRatio(foreground, background);
   }, [draft, mode]);
+  const lowPrimaryContrastWarning = primaryContrast < 3;
+  const lowBackgroundContrastWarning = backgroundContrast < 4.5;
+  // Q-20260616-003: contrast warnings now BLOCK Save (were advisory only).
+  // An owner could previously ship a 1.5:1 workspace that teammates can't override.
+  const hasContrastWarning = lowPrimaryContrastWarning || lowBackgroundContrastWarning;
 
   const updateChannel = (channel: PaletteChannel, raw: string) => {
     if (mode === 'dark') darkTouchedRef.current.add(channel);
@@ -171,6 +176,11 @@ export function PaletteBuilder({ open, onOpenChange, workspaceId, accountBilling
     if (!active?.id || !user.id) return;
     if (!isPaid) {
       toast.error('Upgrade to Pro');
+      return;
+    }
+    // Q-20260616-003: refuse to persist a low-contrast palette.
+    if (hasContrastWarning) {
+      toast.error('Fix the contrast warning before saving — text would be hard to read.');
       return;
     }
 
@@ -252,18 +262,19 @@ export function PaletteBuilder({ open, onOpenChange, workspaceId, accountBilling
             </div>
           ))}
 
-          {(lowPrimaryContrastWarning || lowBackgroundContrastWarning) && (
-            <div className="space-y-1">
+          {hasContrastWarning && (
+            <div className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
               {lowPrimaryContrastWarning && (
                 <p className="text-xs text-amber-600">
-                  Low contrast - white button text may be hard to read on this primary.
+                  Low contrast ({primaryContrast.toFixed(1)}:1) - white button text may be hard to read on this primary. Needs at least 3:1.
                 </p>
               )}
               {lowBackgroundContrastWarning && (
                 <p className="text-xs text-amber-600">
-                  Low contrast - body text may be hard to read on this background.
+                  Low contrast ({backgroundContrast.toFixed(1)}:1) - body text may be hard to read on this background. Needs at least 4.5:1.
                 </p>
               )}
+              <p className="text-[11px] text-amber-700/80">Saving is disabled until contrast is fixed.</p>
             </div>
           )}
         </div>
@@ -272,7 +283,7 @@ export function PaletteBuilder({ open, onOpenChange, workspaceId, accountBilling
           <Button type="button" variant="outline" onClick={() => handleDialogChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button type="button" onClick={() => void handleSave()} disabled={saving}>
+          <Button type="button" onClick={() => void handleSave()} disabled={saving || hasContrastWarning}>
             Save
           </Button>
         </div>

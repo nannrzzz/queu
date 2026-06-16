@@ -686,11 +686,9 @@ function AuthenticatedApp() {
       });
     })()
       .then((r) => r.json())
-      .then((data: unknown) => {
-        const result = data as { meetingTitle?: string; meetingId?: string };
-        if (result.meetingTitle) {
-          console.log('[AcceptInvite] Joined meeting:', result.meetingTitle);
-        }
+      .then(() => {
+        // Q-20260616-009: removed the stray [AcceptInvite] console.log
+        // (the only console.log in src/). Errors are still reported below.
       })
       .catch((err: unknown) => {
         console.error('[AcceptInvite] Failed to accept meeting invite:', err);
