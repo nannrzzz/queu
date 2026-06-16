@@ -24,3 +24,7 @@ server-test.log
 *.log
 
 .vercel
+
+# Capacitor native projects (generated via npx cap add; regenerated per-machine)
+/android
+/ios
