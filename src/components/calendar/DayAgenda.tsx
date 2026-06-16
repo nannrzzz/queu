@@ -14,9 +14,9 @@ interface DayAgendaProps {
 function NowDivider({ now }: { now: Date }) {
   return (
     <div className="flex items-center gap-2 px-1">
-      <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-      <span className="flex-1 h-px bg-red-500/40" />
-      <span className="text-[10px] font-semibold text-red-500 tracking-wide whitespace-nowrap">
+      <span className="w-1.5 h-1.5 rounded-full bg-destructive" />
+      <span className="flex-1 h-px bg-destructive/40" />
+      <span className="text-[10px] font-semibold text-destructive tracking-wide whitespace-nowrap">
         Now · {now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
       </span>
     </div>

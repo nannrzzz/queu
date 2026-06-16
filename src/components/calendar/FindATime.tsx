@@ -198,8 +198,8 @@ export function FindATime({ open, onOpenChange, selectedDate, meetingsByDate }: 
                       <span className="truncate text-sm font-medium text-foreground">{label}</span>
                       <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
                         slots.length === 0
-                          ? 'bg-red-500/10 text-red-500'
-                          : 'bg-emerald-500/10 text-emerald-600'
+                          ? 'bg-destructive/10 text-destructive'
+                          : 'bg-success/10 text-success'
                       }`}>
                         {slots.length === 0 ? 'Fully booked' : `${slots.length} open`}
                       </span>
