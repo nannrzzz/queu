@@ -328,7 +328,7 @@ calendarRouter.post('/events', async (
   }
 });
 
-function mapGoogleEvent(event: GoogleCalendarEvent, now: Date, tz = 'UTC') {
+export function mapGoogleEvent(event: GoogleCalendarEvent, now: Date, tz = 'UTC') {
   const startRaw = event.start?.dateTime ?? event.start?.date ?? '';
   const startDate = parseEventStart(event, now);
   const isPast = startDate < now;
@@ -380,13 +380,13 @@ function mapGoogleEvent(event: GoogleCalendarEvent, now: Date, tz = 'UTC') {
   };
 }
 
-function parseEventStart(event: GoogleCalendarEvent, fallback: Date): Date {
+export function parseEventStart(event: GoogleCalendarEvent, fallback: Date): Date {
   if (event.start?.dateTime) return new Date(event.start.dateTime);
   if (event.start?.date) return new Date(`${event.start.date}T12:00:00Z`);
   return fallback;
 }
 
-function formatDateLabel(date: Date, now: Date, tz = 'UTC'): string {
+export function formatDateLabel(date: Date, now: Date, tz = 'UTC'): string {
   // Get YYYY-MM-DD in the user's timezone for both dates
   const targetYmd = date.toLocaleDateString('en-CA', { timeZone: tz });
   const todayYmd = now.toLocaleDateString('en-CA', { timeZone: tz });
