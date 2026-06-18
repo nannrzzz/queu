@@ -8,6 +8,7 @@ import { createRateLimit } from '../lib/rateLimit.ts';
 import { buildOpenAiTools, runToolCall } from '../lib/aiTools.ts';
 import { getUserTier } from '../lib/mcp.ts';
 import type { McpContext } from '../lib/mcp.ts';
+import { runDebriefExtraction } from '../lib/debrief.ts';
 
 export const aiRouter = Router();
 
@@ -531,43 +532,7 @@ aiRouter.post(
     if (!(await gateAi(workspaceId, res))) return;
 
     try {
-      const openai = getOpenAI();
-      const completion = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: [
-          {
-            role: 'system',
-            content: withQueuVoiceJson(`You are Queu's meeting debrief assistant. Given meeting notes or a transcript, extract structured information.
-
-Return ONLY valid JSON with this exact structure:
-{
-  "topics": [{"id": "uuid", "title": "string", "summary": "string", "outcome": "string"}],
-  "broadSummary": "string",
-  "openLoops": [{"id": "uuid", "text": "string", "status": "open"}],
-  "actionItems": [{"id": "uuid", "text": "string", "status": "open", "assigneeHint": "string|null", "dueDateHint": "string|null"}]
-}
-
-Guidelines:
-- topics: each distinct subject discussed, with what was said and what was decided/concluded
-- broadSummary: 2-3 sentence high-level summary suitable for sharing with people not in the meeting
-- openLoops: questions raised or issues discussed where NO clear decision or resolution was reached
-- actionItems: clear next steps or tasks that were explicitly or implicitly assigned. The text field should be cleaned of assignee/date phrases (move those to the hint fields).
-- assigneeHint: extract the person responsible if explicitly mentioned ("Sara to send doc" → "Sara"). Use the bare first name if possible. null if unclear.
-- dueDateHint: extract the date phrase if mentioned in natural language ("by Friday", "tomorrow", "next week", "in 3 days"). Pass through the raw phrase — do NOT convert to ISO. null if no date mentioned.
-- Use short readable UUIDs like "t1", "t2", "l1", "l2", "a1", "a2" for ids
-- No commentary, no markdown, only the JSON object`),
-          },
-          {
-            role: 'user',
-            content: `Meeting: ${meetingTitle}\nDate: ${meetingDate}\n\nNotes/Transcript:\n${input}`,
-          },
-        ],
-        temperature: 0.3,
-        max_tokens: 2048,
-      });
-
-      const raw = completion.choices[0]?.message?.content ?? '{}';
-      const parsed = JSON.parse(raw) as unknown;
+      const parsed = await runDebriefExtraction(meetingTitle, meetingDate, input);
       res.json(parsed);
     } catch (err) {
       console.error('[ai/debrief]', err);

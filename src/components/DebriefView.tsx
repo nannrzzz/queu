@@ -66,6 +66,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
 
   const [debrief, setDebrief] = useState<MeetingDebrief | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedActionIds, setSelectedActionIds] = useState<Set<string>>(new Set());
 
   // Modal states
   const [showNotesModal, setShowNotesModal] = useState(false);
@@ -114,6 +115,8 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
           userId: data.user_id as string,
           workspaceId: data.workspace_id as string,
           entryType: data.entry_type as MeetingDebrief["entryType"],
+          status: (data.status as MeetingDebrief['status']) ?? 'manual',
+          source: (data.source as MeetingDebrief['source']) ?? 'user',
           rawInput: (data.raw_input as string | null) ?? undefined,
           topics: (data.topics as unknown as DebriefTopic[]) ?? [],
           broadSummary: (data.broad_summary as string) ?? "",
@@ -141,6 +144,16 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
     () => members.map((m) => ({ id: m.id, name: m.name })),
     [members]
   );
+  const isPendingReview = debrief?.status === 'pending_review';
+  const pendingSelectedCount = selectedActionIds.size;
+
+  useEffect(() => {
+    if (!debrief || debrief.status !== 'pending_review') {
+      setSelectedActionIds(new Set());
+      return;
+    }
+    setSelectedActionIds(new Set(debrief.actionItems.map((item) => item.id)));
+  }, [debrief?.id, debrief?.status]);
 
   function getMemberUserId(memberId: string, list: Array<{ id: string; user_id: string }>): string | null {
     return list.find((m) => m.id === memberId)?.user_id ?? null;
@@ -168,6 +181,8 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
       user_id: updated.userId,
       workspace_id: updated.workspaceId,
       entry_type: updated.entryType,
+      status: updated.status,
+      source: updated.source,
       raw_input: updated.rawInput ?? null,
       topics: updated.topics as unknown as Json,
       broad_summary: updated.broadSummary,
@@ -189,6 +204,8 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
       userId: user.id,
       workspaceId,
       entryType,
+      status: 'manual',
+      source: 'user',
       topics: [],
       broadSummary: "",
       openLoops: [],
@@ -371,6 +388,56 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
     const updated = { ...debrief, actionItems: debrief.actionItems.map((a) => ({ ...a, status: 'task' as const })) };
     await saveDebrief(updated);
     toast.success(`${pending.length} action item${pending.length !== 1 ? 's' : ''} sent to Tasks`);
+  }
+
+  function togglePendingAction(id: string) {
+    setSelectedActionIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function approvePendingDebrief() {
+    if (!debrief) return;
+    const selected = debrief.actionItems.filter((item) => selectedActionIds.has(item.id));
+    if (selected.length === 0) return;
+
+    await Promise.all(selected.map((item) => {
+      const resolved = resolveActionItem(item);
+      const assigneeUserId = resolved.assigneeId ? getMemberUserId(resolved.assigneeId, members) : null;
+      return addTask(
+        {
+          title: resolved.cleanTitle || item.text,
+          assignedBy: { name: user.name, avatar: user.avatar },
+          dueDate: resolved.dueDate ?? '',
+          priority: 'medium',
+          status: 'not-started',
+          meetingId,
+          workspaceId,
+          ...(assigneeUserId ? { assigneeUserId } : {}),
+        },
+        user.id,
+        workspaceId
+      );
+    }));
+
+    const updated: MeetingDebrief = {
+      ...debrief,
+      status: 'approved',
+      actionItems: debrief.actionItems.map((item) =>
+        selectedActionIds.has(item.id) ? { ...item, status: 'task' as const } : item
+      ),
+    };
+    await saveDebrief(updated);
+    toast.success(`Added ${selected.length} task${selected.length !== 1 ? 's' : ''}`);
+  }
+
+  async function dismissPendingDebrief() {
+    if (!debrief) return;
+    await saveDebrief({ ...debrief, status: 'dismissed' });
+    toast.success('Debrief dismissed');
   }
 
   // ─── Task creation dialog ────────────────────────────────────────────────────
@@ -610,6 +677,61 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
       {/* Output sections */}
       {debrief && (
         <div className="space-y-4">
+          {isPendingReview && (
+            <Card className="p-5 border-info/30 bg-info/5">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <div>
+                  <h2 className="font-semibold text-foreground">Review Auto-Debrief</h2>
+                  <p className="text-xs text-muted-foreground">Select action items to turn into tasks. Nothing is created until you approve.</p>
+                </div>
+                <Badge variant="secondary" className="bg-info/15 text-info border border-info/30">Pending Review</Badge>
+              </div>
+
+              {!!debrief.broadSummary && (
+                <p className="text-sm text-foreground/80 mb-4">{debrief.broadSummary}</p>
+              )}
+
+              <div className="space-y-2">
+                {debrief.actionItems.length === 0 && (
+                  <p className="text-sm text-muted-foreground/70 italic">No action items were extracted.</p>
+                )}
+                {debrief.actionItems.map((item) => (
+                  <label key={`pending-${item.id}`} className="flex items-start gap-3 p-2 rounded-md border border-border/60 bg-card">
+                    <input
+                      type="checkbox"
+                      checked={selectedActionIds.has(item.id)}
+                      onChange={() => togglePendingAction(item.id)}
+                      className="mt-1"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-foreground/90">{item.text}</p>
+                      {(item.assigneeHint || item.dueDateHint) && (
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {[item.assigneeHint ? `Assignee: ${item.assigneeHint}` : '', item.dueDateHint ? `Due: ${item.dueDateHint}` : '']
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </p>
+                      )}
+                    </div>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex gap-2 pt-4">
+                <Button
+                  onClick={() => void approvePendingDebrief()}
+                  className="flex-1"
+                  disabled={pendingSelectedCount === 0}
+                >
+                  Add {pendingSelectedCount} Task{pendingSelectedCount === 1 ? '' : 's'}
+                </Button>
+                <Button variant="outline" onClick={() => void dismissPendingDebrief()}>
+                  Dismiss
+                </Button>
+              </div>
+            </Card>
+          )}
+
           {/* ① Topics */}
           {(debrief.entryType === "topics" || debrief.entryType === "ai") && debrief.topics.length > 0 && (
             <Card className="p-5">
@@ -783,7 +905,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                       .join("\n")
                   }
                 />
-                {debrief.actionItems.some((a) => a.status !== 'task') && (
+                {!isPendingReview && debrief.actionItems.some((a) => a.status !== 'task') && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -793,9 +915,11 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                     <CheckSquare className="w-3.5 h-3.5 mr-1" />Send all to Tasks
                   </Button>
                 )}
-                <Button variant="ghost" size="sm" onClick={() => setShowAddActionModal(true)}>
-                  <Plus className="w-4 h-4 mr-1" /> Add
-                </Button>
+                {!isPendingReview && (
+                  <Button variant="ghost" size="sm" onClick={() => setShowAddActionModal(true)}>
+                    <Plus className="w-4 h-4 mr-1" /> Add
+                  </Button>
+                )}
               </div>
             </div>
             {debrief.actionItems.length === 0 && (
@@ -836,6 +960,8 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                       <span className="text-xs text-success flex items-center gap-1">
                         <Check className="w-3 h-3" /> Task
                       </span>
+                    ) : isPendingReview ? (
+                      <span className="text-xs text-muted-foreground">Pending review</span>
                     ) : (
                       <>
                         <Button

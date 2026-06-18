@@ -161,6 +161,8 @@ export interface MeetingDebrief {
   userId: string;
   workspaceId: string;
   entryType: "notes" | "topics" | "ai";
+  status: 'manual' | 'pending_review' | 'approved' | 'dismissed';
+  source: 'user' | 'auto_zoom';
   rawInput?: string;
   topics: DebriefTopic[];
   broadSummary: string;
