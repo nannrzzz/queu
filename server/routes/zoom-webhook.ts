@@ -199,7 +199,9 @@ async function processRecordingCompleted(body: ZoomWebhookBody): Promise<void> {
   const meetingDate = meeting?.date_label || getPreferredMeetingDate(object?.start_time);
   const extracted = await runDebriefExtraction(meetingTitle, meetingDate, transcript);
 
-  const { error: upsertError } = await supabaseAdmin
+  const { error: upsertError } = await (supabaseAdmin as unknown as {
+    from: (t: string) => { upsert: (v: Record<string, unknown>, o?: { onConflict?: string }) => Promise<{ error: { message: string } | null }> };
+  })
     .from('meeting_debrief')
     .upsert({
       meeting_id: meetingId,

@@ -499,6 +499,7 @@ interface MeetingDebriefRow {
   broad_summary: string | null;
   open_loops: Json[] | null;
   action_items: Json[] | null;
+  created_at: string;
   updated_at: string;
 }
 
