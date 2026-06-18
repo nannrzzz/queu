@@ -93,6 +93,8 @@ interface TaskColumnProps {
   title: string;
   tasks: Task[];
   isLoaded: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   bucket: 'today' | 'week';
   todayStr: string;
   pinnedTaskIds: string[];
@@ -114,7 +116,7 @@ interface TaskColumnProps {
 }
 
 function TaskColumn({
-  title, tasks, isLoaded, bucket, todayStr, pinnedTaskIds, completedPulse,
+  title, tasks, isLoaded, loadError, onRetry, bucket, todayStr, pinnedTaskIds, completedPulse,
   expandedTaskId, inlineDateTaskId, inlineDateDraft,
   onToggle, onExpand, onInlineDate, onInlineSave, onInlineCancel, onInlineDateDraftChange,
   onPin, onMeetingSelect, getMeeting, onAddTask, onViewAll,
@@ -162,6 +164,8 @@ function TaskColumn({
       <div className="flex-1">
         <DataState
           isLoaded={isLoaded}
+          error={loadError}
+          onRetry={onRetry}
           isEmpty={shown.length === 0}
           empty={(
             <div className="flex flex-col items-center justify-center py-4 rounded-xl border border-dashed border-border/50 text-center gap-2">
@@ -305,8 +309,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
-  const { meetings: allStoreMeetings, isLoaded: isMeetingsLoaded, getUpcoming, getPast, getMeeting } = useMeetingStore();
-  const { tasks, isLoaded: isTasksLoaded, addTask, toggleTaskStatus, updateTask } = useTaskStore();
+  const { meetings: allStoreMeetings, isLoaded: isMeetingsLoaded, loadError: meetingsLoadError, loadFromSupabase: reloadMeetings, getUpcoming, getPast, getMeeting } = useMeetingStore();
+  const { tasks, isLoaded: isTasksLoaded, loadError: tasksLoadError, loadFromSupabase: reloadTasks, addTask, toggleTaskStatus, updateTask } = useTaskStore();
   const { pendingCount, loadPending } = useBrainDumpStore();
   const { user } = useUserStore();
   const { currentWorkspace, currentWorkspaceId } = useWorkspaceStore();
@@ -766,6 +770,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
       <DataState
         isLoaded={isMeetingsLoaded}
+        error={meetingsLoadError}
+        onRetry={() => { if (user.id) void reloadMeetings(user.id); }}
         isEmpty={meetings.length === 0}
         empty={(
           <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-muted/40 border border-border/50">
@@ -877,6 +883,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         title="Due Today"
         tasks={projectScopedTasks}
         isLoaded={isTasksLoaded}
+        loadError={tasksLoadError}
+        onRetry={() => { if (user.id) void reloadTasks(); }}
         bucket="today"
         todayStr={todayStr}
         pinnedTaskIds={pinnedTaskIds}
@@ -902,6 +910,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       title="Due Today"
       tasks={projectScopedTasks}
       isLoaded={isTasksLoaded}
+      loadError={tasksLoadError}
+      onRetry={() => { if (user.id) void reloadTasks(); }}
       bucket="today"
       todayStr={todayStr}
       pinnedTaskIds={pinnedTaskIds}
@@ -930,6 +940,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         title="Due This Week"
         tasks={projectScopedTasks}
         isLoaded={isTasksLoaded}
+        loadError={tasksLoadError}
+        onRetry={() => { if (user.id) void reloadTasks(); }}
         bucket="week"
         todayStr={todayStr}
         pinnedTaskIds={pinnedTaskIds}
@@ -955,6 +967,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       title="Due This Week"
       tasks={projectScopedTasks}
       isLoaded={isTasksLoaded}
+      loadError={tasksLoadError}
+      onRetry={() => { if (user.id) void reloadTasks(); }}
       bucket="week"
       todayStr={todayStr}
       pinnedTaskIds={pinnedTaskIds}

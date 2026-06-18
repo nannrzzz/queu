@@ -30,7 +30,7 @@ interface AllTasksViewProps {
 }
 
 export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }: AllTasksViewProps) {
-  const { tasks, isLoaded: isTasksLoaded, updateTask, toggleTaskStatus, deleteTask } = useTaskStore();
+  const { tasks, isLoaded: isTasksLoaded, loadError: tasksLoadError, loadFromSupabase: reloadTasks, updateTask, toggleTaskStatus, deleteTask } = useTaskStore();
   const { getMeeting } = useMeetingStore();
   const { user } = useUserStore();
   const selectedProjectId = useUIStore((state) => state.selectedProjectId);
@@ -272,6 +272,8 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
         <div className="px-2 py-4 md:px-6 md:py-5">
           <DataState
             isLoaded={isTasksLoaded}
+            error={tasksLoadError}
+            onRetry={() => void reloadTasks()}
             isEmpty={!hasTasks}
             empty={(
               <EmptyState
@@ -314,6 +316,8 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
             allTasks={nonRequestedTasks}
             filteredTasks={sortedFilteredTasks}
             isLoaded={isTasksLoaded}
+            loadError={tasksLoadError}
+            onRetry={() => void reloadTasks()}
             isPersonal={isPersonal}
             workspaceId={wsId}
             bulkMode={bulkMode}

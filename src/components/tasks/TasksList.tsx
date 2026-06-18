@@ -36,6 +36,8 @@ export function TasksList({
   allTasks,
   filteredTasks,
   isLoaded = true,
+  loadError = null,
+  onRetry,
   isPersonal,
   workspaceId,
   bulkMode,
@@ -57,6 +59,8 @@ export function TasksList({
   allTasks: Task[];
   filteredTasks: Task[];
   isLoaded?: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   isPersonal: boolean;
   workspaceId: string;
   bulkMode: boolean;
@@ -292,6 +296,8 @@ export function TasksList({
   return (
     <DataState
       isLoaded={isLoaded}
+      error={loadError}
+      onRetry={onRetry}
       isEmpty={allTasks.length === 0}
       empty={(
         <div className="px-4 py-4 space-y-3">
