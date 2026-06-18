@@ -1,9 +1,13 @@
 import { Router, type Request, type Response } from 'express';
 import OpenAI from 'openai';
+import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { withQueuVoice, withQueuVoiceJson } from '../lib/queuVoice.ts';
 import { requireAuth, requireMember } from '../lib/auth.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import { createRateLimit } from '../lib/rateLimit.ts';
+import { buildOpenAiTools, runToolCall } from '../lib/aiTools.ts';
+import { getUserTier } from '../lib/mcp.ts';
+import type { McpContext } from '../lib/mcp.ts';
 
 export const aiRouter = Router();
 
@@ -190,6 +194,7 @@ function sanitizeDailyBrief(raw: unknown): DailyBriefResult['brief'] {
 aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, string>, object, ChatRequestBody>, res: Response) => {
   const { messages, context } = req.body;
   const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId ?? context?.workspaceId;
+  const userId = (req as Request & { authUserId?: string }).authUserId;
   if (!messages?.length) {
     res.status(400).json({ error: 'messages array required' });
     return;
@@ -198,16 +203,78 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
     res.status(400).json({ error: 'workspaceId required' });
     return;
   }
+  if (!userId) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
   if (!(await gateAi(workspaceId, res))) return;
 
   try {
-    const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [{ role: 'system', content: withQueuVoice(buildSystemPrompt(context)) }, ...messages],
-      temperature: 0.7,
-      max_tokens: 1024,
+    const tier = await getUserTier(userId);
+    const openai = getOpenAI();
+    const tools = buildOpenAiTools();
+    const toolContext: McpContext = {
+      userId,
+      defaultWorkspaceId: workspaceId,
+      tokenId: 'in-app-chat',
+      scope: undefined,
+      tier,
+      getAccessibleWorkspaces: async () => [{ id: workspaceId, name: '', role: 'owner' }],
+    };
+    const chatMessages: ChatCompletionMessageParam[] = [
+      {
+        role: 'system',
+        content: withQueuVoice(
+          `${buildSystemPrompt(context)}\n\nYou can take actions (create/update tasks, schedule meetings, search) and should confirm what you did in plain language, e.g. "Created 3 tasks: ...".`
+        ),
+      },
+      ...messages.map((message) => ({ role: message.role, content: message.content }) as ChatCompletionMessageParam),
+    ];
+
+    let lastAssistantReply = 'No response generated.';
+    for (let iteration = 0; iteration < 5; iteration += 1) {
+      const completion = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: chatMessages,
+        tools,
+        tool_choice: 'auto',
+        temperature: 0.7,
+        max_tokens: 1024,
+      });
+
+      const assistantMessage = completion.choices[0]?.message;
+      if (!assistantMessage) break;
+      if (assistantMessage.content?.trim()) {
+        lastAssistantReply = assistantMessage.content;
+      }
+
+      const toolCalls = assistantMessage.tool_calls ?? [];
+      if (toolCalls.length === 0) {
+        res.json({ reply: lastAssistantReply });
+        return;
+      }
+
+      chatMessages.push({
+        role: 'assistant',
+        content: assistantMessage.content ?? null,
+        tool_calls: toolCalls,
+      });
+
+      for (const toolCall of toolCalls) {
+        const toolReply = await runToolCall(toolCall.function.name, toolCall.function.arguments, toolContext);
+        chatMessages.push({
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: toolReply,
+        });
+      }
+    }
+
+    res.json({
+      reply: lastAssistantReply.trim()
+        ? lastAssistantReply
+        : 'I hit a tool-iteration limit while working on that. Please try again with a narrower request.',
     });
-    res.json({ reply: completion.choices[0]?.message?.content ?? 'No response generated.' });
   } catch (err) {
     console.error('[AI /chat]', err);
     res.status(500).json({ error: 'AI request failed' });

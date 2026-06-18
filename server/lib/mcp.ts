@@ -123,6 +123,12 @@ export function getRegisteredTools(): McpToolDefinition[] {
   return Array.from(tools.values()).map((t) => t.def);
 }
 
+export async function callRegisteredTool(name: string, args: unknown, ctx: McpContext): Promise<unknown> {
+  const tool = tools.get(name);
+  if (!tool) throw new Error(`unknown tool: ${name}`);
+  return tool.handler(args, ctx);
+}
+
 export function hashToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
