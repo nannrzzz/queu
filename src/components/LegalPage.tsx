@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import DOMPurify from 'dompurify';
 import privacyPolicyMd from '../legal/privacy-policy.md?raw';
 import termsOfServiceMd from '../legal/terms-of-service.md?raw';
 import helpMd from '../legal/help.md?raw';
@@ -7,8 +8,12 @@ const PRIVACY_POLICY = privacyPolicyMd;
 const TERMS_OF_SERVICE = termsOfServiceMd;
 const HELP = helpMd;
 
-function renderMarkdown(text: string): string {
-  return text
+// Renders BUILD-BUNDLED legal/help markdown (imported via ?raw) to HTML.
+// Inputs are trusted (committed .md files, no user input), but we still pass the
+// output through DOMPurify as defense-in-depth so this never becomes an XSS sink
+// if someone later reuses it. `class` is allowed because the templates style with it.
+function renderBundledLegalMarkdown(text: string): string {
+  const html = text
     .replace(/^# (.+)$/gm, '<h1 class="text-3xl font-bold text-foreground mb-2 mt-8 first:mt-0">$1</h1>')
     .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold text-foreground mt-8 mb-3">$1</h2>')
     .replace(/^### (.+)$/gm, '<h3 class="text-base font-semibold text-foreground mt-5 mb-2">$1</h3>')
@@ -24,6 +29,10 @@ function renderMarkdown(text: string): string {
     .replace(/(<li.+<\/li>\n?)+/g, (match) => `<ul class="space-y-1 my-3">${match}</ul>`)
     .replace(/\n\n/g, '</p><p class="text-muted-foreground leading-relaxed mb-4">')
     .replace(/^(?!<[h|u|t|h|l|p|a])(.+)$/gm, '<p class="text-muted-foreground leading-relaxed mb-4">$1</p>');
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ['h1','h2','h3','h4','h5','h6','p','a','strong','em','ul','ol','li','hr','table','thead','tbody','tr','td','th','br','blockquote','code','pre'],
+    ALLOWED_ATTR: ['href','target','rel','class'],
+  });
 }
 
 interface LegalPageProps {
@@ -62,7 +71,7 @@ export function LegalPage({ page }: LegalPageProps) {
       <main className="max-w-3xl mx-auto px-6 py-12">
         <div
           className="prose-queu"
-          dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }}
+          dangerouslySetInnerHTML={{ __html: renderBundledLegalMarkdown(content) }}
         />
       </main>
 

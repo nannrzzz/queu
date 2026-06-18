@@ -297,7 +297,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   if (!workspacesLoaded) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+        <Spinner size="lg" label="Loading" />
       </div>
     );
   }
@@ -806,7 +806,7 @@ function AuthenticatedApp() {
   if (!isLoaded) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+        <Spinner size="lg" label="Loading" />
       </div>
     );
   }

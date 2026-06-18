@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import Spinner from '@/components/ui/Spinner';
+import { bestEffort } from '@/lib/bestEffort';
 import {
   Brain, Plus, Zap, CheckSquare, StickyNote, ChevronDown, ChevronUp,
   Loader2, Check, Trash2, Edit2, ListChecks, Link2, Sparkles,
@@ -90,7 +92,7 @@ export function BrainDumpPage() {
             sourceId: item.id,
             suggestion: item.title,
             action: 'accepted',
-          }).catch(() => {});
+          }).catch(bestEffort('[BrainDump] suggestion analytics'));
         }
       } catch { /* continue */ }
       setCommittingIds((s) => { const n = new Set(s); n.delete(id); return n; });
@@ -123,7 +125,7 @@ export function BrainDumpPage() {
           sourceId: item.id,
           suggestion: item.title,
           action: 'accepted',
-        }).catch(() => {});
+        }).catch(bestEffort('[BrainDump] suggestion analytics'));
       }
       // Mark as saved locally (stays visible but greyed)
       setSavedIds((s) => new Set(s).add(itemId));
@@ -171,7 +173,7 @@ export function BrainDumpPage() {
           sourceId: item.id,
           suggestion: item.title,
           action: 'accepted',
-        }).catch(() => {});
+        }).catch(bestEffort('[BrainDump] suggestion analytics'));
       }
       toast.success(`Saved ${allPending.length} item${allPending.length !== 1 ? 's' : ''}!`);
     } catch {
@@ -233,7 +235,7 @@ export function BrainDumpPage() {
         sourceId: item.id,
         suggestion: item.title,
         action: 'rejected',
-      }).catch(() => {});
+      }).catch(bestEffort('[BrainDump] suggestion analytics'));
     }
     await deleteItem(itemId, user.id);
     toast('Item removed');
@@ -244,7 +246,7 @@ export function BrainDumpPage() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-6 h-6 text-primary animate-spin" />
+        <Spinner size="lg" label="Loading brain dump" />
       </div>
     );
   }
@@ -555,9 +557,9 @@ function BrainDumpItemCard({
           sourceId: item.id,
           suggestion: originalTitle,
           action: 'edited',
-        }).catch(() => {});
+        }).catch(bestEffort('[BrainDump] suggestion analytics'));
       }
-    }).catch(() => {});
+    }).catch(bestEffort('[BrainDump] suggestion analytics'));
     onEditDone();
   };
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { bestEffort } from '@/lib/bestEffort';
 import {
   ArrowLeft, Copy, Check, CheckSquare, Edit2, Plus, X, Sparkles, FileText, LayoutList, Send, Loader2,
 } from "lucide-react";
@@ -312,7 +313,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
         sourceId: id,
         suggestion: action.text,
         action: 'rejected',
-      }).catch(() => {});
+      }).catch(bestEffort('[Debrief] side-effect'));
     }
     const updated = { ...debrief, actionItems: debrief.actionItems.filter((a) => a.id !== id) };
     await saveDebrief(updated);
@@ -382,7 +383,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
           sourceId: a.id,
           suggestion: a.text,
           action: 'accepted',
-        }).catch(() => {});
+        }).catch(bestEffort('[Debrief] side-effect'));
       });
     }));
     const updated = { ...debrief, actionItems: debrief.actionItems.map((a) => ({ ...a, status: 'task' as const })) };
@@ -982,7 +983,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                                   sourceId: item.id,
                                   suggestion: item.text,
                                   action: 'accepted',
-                                }).catch(() => {});
+                                }).catch(bestEffort('[Debrief] side-effect'));
                               },
                               { assigneeUserId: userId, dueDate: resolved.dueDate ?? '' }
                             );

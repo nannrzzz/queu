@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { bestEffort } from '@/lib/bestEffort';
 import { useAuth } from '@clerk/clerk-react';
 import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, HelpCircle, Sparkles, ChevronUp, ChevronDown, KeyRound } from 'lucide-react';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
@@ -1065,7 +1066,7 @@ function IntegrationsTab() {
       // Refresh status immediately
       zoom.getStatus(user.id)
         .then((status) => setZoomStatus(status))
-        .catch(() => {});
+        .catch(bestEffort('[Settings] status load'));
     } else if (zoomParam === 'error') {
       toast.error('Zoom connection failed. Please try again.');
     }

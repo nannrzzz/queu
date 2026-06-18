@@ -2,6 +2,7 @@
 // supabase/migrations/20260513_pass53_notes_project_category.sql to be run
 // in production. project_id and category columns will be null until then.
 import { useEffect, useMemo, useState } from 'react';
+import Spinner from '@/components/ui/Spinner';
 import { FileText, Pin, Plus, Search, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
@@ -343,7 +344,7 @@ export function NotesView({ openCreateOnMount }: NotesViewProps = {}) {
 
       {isLoading && (
         <div className="flex items-center justify-center py-16">
-          <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <Spinner size="lg" label="Loading notes" />
         </div>
       )}
 
