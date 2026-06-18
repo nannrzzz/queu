@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import OpenAI from 'openai';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import { withQueuVoice, withQueuVoiceJson } from '../lib/queuVoice.ts';
+import { withQueuVoice, withQueuVoiceJson, withQueuVoiceChat } from '../lib/queuVoice.ts';
 import { requireAuth, requireMember } from '../lib/auth.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import { createRateLimit } from '../lib/rateLimit.ts';
@@ -329,8 +329,8 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
     const chatMessages: ChatCompletionMessageParam[] = [
       {
         role: 'system',
-        content: withQueuVoice(
-          `${buildSystemPrompt(context)}\n\nYou can take actions (create/update tasks, schedule meetings, search) and should confirm what you did in plain language, e.g. "Created 3 tasks: ...".`
+        content: withQueuVoiceChat(
+          `${buildSystemPrompt(context)}\n\nYou can take real actions with tools: create/update/complete tasks, schedule meetings, and search the workspace. Use them when the user asks you to do something — don't just describe what you'd do.\nAfter acting, confirm crisply what you did and reference the items by name (e.g. "Done — created 3 tasks: Draft Q3 plan, Email Sara, Book the room.").\nIf a request is ambiguous (missing a due date, unclear which workspace/project), ask one short clarifying question instead of guessing.\nFormatting: this chat renders Markdown, so a short bulleted list is fine when you're listing several items. Keep replies tight — lead with the answer, skip preamble, no walls of text.`
         ),
       },
       ...messages.map((message) => ({ role: message.role, content: message.content }) as ChatCompletionMessageParam),
