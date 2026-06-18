@@ -50,8 +50,8 @@ export function BottomNav({ isAdmin = false, onFeedback, onHelp }: BottomNavProp
           >
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm font-semibold text-foreground">More</span>
-              <button onClick={() => setMoreOpen(false)} className="text-muted-foreground hover:text-foreground p-1">
-                <X className="w-4 h-4" />
+              <button onClick={() => setMoreOpen(false)} aria-label="Close more menu" className="text-muted-foreground hover:text-foreground p-1">
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
             {/* Workspace switcher — mobile only */}
