@@ -492,6 +492,8 @@ interface MeetingDebriefRow {
   user_id: string;
   workspace_id: string;
   entry_type: 'notes' | 'topics' | 'ai';
+  status: string;
+  source: string;
   raw_input: string | null;
   topics: Json[] | null;
   broad_summary: string | null;
