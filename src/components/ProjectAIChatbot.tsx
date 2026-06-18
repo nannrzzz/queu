@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
 import { ai, type ChatMessage, type ChatContext } from '@/lib/api';
+import { renderChatMarkdown } from '@/lib/chatMarkdown';
 import { aiEnabledForWorkspace } from '@/lib/plan';
 import { UpgradePrompt } from '@/components/billing/UpgradePrompt';
 import { useUserStore } from '@/store/useUserStore';
@@ -166,12 +167,12 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
             </div>
           </div>
 
-          <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-0 p-4">
+          <Card className="bg-gradient-to-r from-blue-600 to-purple-600 border-0 p-4 text-white">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="font-medium text-foreground">{projectInfo.name}</h3>
-              <Badge variant="secondary" className="bg-blue-500 text-white">{projectInfo.category}</Badge>
+              <h3 className="font-semibold text-white">{projectInfo.name}</h3>
+              <Badge variant="secondary" className="bg-white/20 text-white border-0">{projectInfo.category}</Badge>
             </div>
-            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+            <div className="flex items-center gap-4 text-sm text-white/80">
               <div className="flex items-center gap-1">
                 <FileText className="w-4 h-4" />
                 <span>{projectInfo.taskCount} open tasks</span>
@@ -201,7 +202,14 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
 
               <div className={`flex-1 max-w-lg ${msg.role === 'user' ? 'flex flex-col items-end' : ''}`}>
                 <Card className={`p-4 ${msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-card shadow-sm'}`}>
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+                  {msg.role === 'user' ? (
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+                  ) : (
+                    <div
+                      className="prose prose-sm dark:prose-invert max-w-none text-sm leading-relaxed text-foreground [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_ul]:my-1 [&_ul]:pl-4 [&_ol]:my-1 [&_ol]:pl-4 [&_li]:my-0.5 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:my-1 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:my-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:my-1 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_pre]:my-2 [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:overflow-x-auto [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-2 [&_blockquote]:italic"
+                      dangerouslySetInnerHTML={{ __html: renderChatMarkdown(msg.content) }}
+                    />
+                  )}
                 </Card>
               </div>
             </div>
