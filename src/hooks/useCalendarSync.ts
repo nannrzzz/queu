@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { calendar, type CalendarEvent } from '@/lib/api';
+import { ai, calendar, type CalendarEvent } from '@/lib/api';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -98,6 +98,9 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
 
       // Also apply rules client-side for any meetings the server may have missed
       await applyRules(mapped);
+      if (wsId) {
+        void ai.autoPrep(wsId).catch(() => {});
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to sync calendar.';
       console.error('[useCalendarSync]', err);

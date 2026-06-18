@@ -104,6 +104,10 @@ interface BriefResult {
   };
 }
 
+interface AutoPrepRequestBody {
+  workspaceId?: string;
+}
+
 interface DailyBriefRequestBody {
   workspaceId: string;
   userName: string;
@@ -125,6 +129,32 @@ interface DailyBriefResult {
     focusBlock: string;
     bullets: string[];
   };
+}
+
+interface AutoPrepMeetingRow {
+  id: string;
+  title: string;
+  raw_start: string | null;
+  attendees: unknown;
+  project_id: string | null;
+  brief_generated_at: string | null;
+}
+
+interface AutoPrepTaskRow {
+  title: string;
+  due_date: string | null;
+  assignee_name: string | null;
+}
+
+interface AutoPrepPastMeetingRow {
+  title: string;
+  raw_start: string | null;
+  debrief_summary: string | null;
+}
+
+interface AutoPrepProjectRow {
+  name: string;
+  description: string | null;
 }
 
 function emptyBrief(): BriefResult['brief'] {
@@ -165,6 +195,80 @@ function normalizeBrief(raw: unknown): BriefResult['brief'] {
     attendeeFocus: sanitizeAttendeeFocus(obj.attendeeFocus),
     suggestedAgenda: sanitizeStringArray(obj.suggestedAgenda),
   };
+}
+
+const BRIEF_FRESH_TTL_MS = 24 * 60 * 60 * 1000;
+const AUTO_PREP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const AUTO_PREP_MEETING_LIMIT = 10;
+
+function isFreshBriefGeneratedAt(iso?: string | null): boolean {
+  if (!iso) return false;
+  const ageMs = Date.now() - new Date(iso).getTime();
+  return ageMs >= 0 && ageMs < BRIEF_FRESH_TTL_MS;
+}
+
+function mapMeetingAttendees(attendees: unknown): BriefRequestBody['attendees'] {
+  if (!Array.isArray(attendees)) return [];
+  const mapped = attendees
+    .map((entry) => {
+      if (typeof entry === 'string') {
+        const name = entry.trim();
+        return name ? { name } : null;
+      }
+      if (!entry || typeof entry !== 'object') return null;
+      const row = entry as { name?: unknown; email?: unknown };
+      const name = typeof row.name === 'string' ? row.name.trim() : '';
+      const email = typeof row.email === 'string' ? row.email.trim() : '';
+      if (!name) return null;
+      return email ? { name, email } : { name };
+    })
+    .filter((entry): entry is { name: string; email?: string } => Boolean(entry));
+
+  const deduped = new Map<string, { name: string; email?: string }>();
+  for (const attendee of mapped) {
+    const key = `${attendee.name.toLowerCase()}|${attendee.email?.toLowerCase() ?? ''}`;
+    if (!deduped.has(key)) {
+      deduped.set(key, attendee);
+    }
+  }
+  return Array.from(deduped.values());
+}
+
+async function generateBriefData(input: Omit<BriefRequestBody, 'workspaceId'>): Promise<BriefResult['brief']> {
+  const prompt = [
+    'You are Queu\'s Smart Brief generator.',
+    'Return ONLY a valid JSON object with this exact structure:',
+    '{"brief":{"keyContext":["string"],"openLoops":["string"],"attendeeFocus":[{"name":"string","focus":"string"}],"suggestedAgenda":["string"]}}',
+    'Keep it concise, practical, and meeting-ready. Do not include markdown, code fences, or commentary.',
+    '',
+    `Meeting title: ${input.meetingTitle}`,
+    `Meeting date: ${input.meetingDate}`,
+    `Attendees: ${JSON.stringify(input.attendees)}`,
+    `Past meetings: ${JSON.stringify(input.pastMeetings)}`,
+    `Open tasks: ${JSON.stringify(input.openTasks)}`,
+    `Project context: ${input.projectContext ?? ''}`,
+  ].join('\n');
+
+  const completion = await getOpenAI().chat.completions.create({
+    model: 'gpt-4o-mini',
+    messages: [
+      { role: 'system', content: withQueuVoiceJson('You are Queu\'s Smart Brief generator. Output the JSON schema only. Field values are plain text — no markdown.') },
+      { role: 'user', content: prompt },
+    ],
+    temperature: 0.4,
+    max_tokens: 1024,
+    response_format: { type: 'json_object' },
+  });
+
+  const raw = completion.choices[0]?.message?.content ?? '{}';
+  let parsed: unknown = {};
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = {};
+  }
+
+  return normalizeBrief((parsed as { brief?: unknown })?.brief ?? parsed);
 }
 
 function emptyDailyBrief(): DailyBriefResult['brief'] {
@@ -390,46 +494,174 @@ aiRouter.post('/brief', requireMember(), async (req: Request<Record<string, stri
   }
   if (!(await gateAi(workspaceId, res))) return;
 
-  const prompt = [
-    'You are Queu\'s Smart Brief generator.',
-    'Return ONLY a valid JSON object with this exact structure:',
-    '{"brief":{"keyContext":["string"],"openLoops":["string"],"attendeeFocus":[{"name":"string","focus":"string"}],"suggestedAgenda":["string"]}}',
-    'Keep it concise, practical, and meeting-ready. Do not include markdown, code fences, or commentary.',
-    '',
-    `Meeting title: ${meetingTitle}`,
-    `Meeting date: ${meetingDate}`,
-    `Attendees: ${JSON.stringify(attendees)}`,
-    `Past meetings: ${JSON.stringify(pastMeetings)}`,
-    `Open tasks: ${JSON.stringify(openTasks)}`,
-    `Project context: ${projectContext ?? ''}`,
-  ].join('\n');
-
   try {
-    const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: withQueuVoiceJson('You are Queu\'s Smart Brief generator. Output the JSON schema only. Field values are plain text — no markdown.') },
-        { role: 'user', content: prompt },
-      ],
-      temperature: 0.4,
-      max_tokens: 1024,
-      response_format: { type: 'json_object' },
+    const brief = await generateBriefData({
+      meetingTitle,
+      meetingDate,
+      attendees,
+      pastMeetings,
+      openTasks,
+      projectContext,
     });
-
-    const raw = completion.choices[0]?.message?.content ?? '{}';
-    let parsed: unknown = {};
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      parsed = {};
-    }
-
-    const brief = normalizeBrief((parsed as { brief?: unknown })?.brief ?? parsed);
     res.json({ brief });
   } catch (err) {
     console.error('[AI /brief]', err);
     res.status(500).json({ error: 'Brief generation failed' });
   }
+});
+
+aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, string>, object, AutoPrepRequestBody>, res: Response) => {
+  const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId;
+  const userId = (req as Request & { authUserId?: string }).authUserId;
+
+  if (!workspaceId) {
+    res.status(400).json({ error: 'workspaceId required' });
+    return;
+  }
+  if (!userId) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  if (!(await gateAi(workspaceId, res))) return;
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const staleBeforeIso = new Date(now.getTime() - BRIEF_FRESH_TTL_MS).toISOString();
+  const windowEndIso = new Date(now.getTime() + AUTO_PREP_WINDOW_MS).toISOString();
+
+  const { data: meetingRows, error: meetingsError } = await (supabaseAdmin as any)
+    .from('meetings')
+    .select('id, title, raw_start, attendees, project_id, brief_generated_at')
+    .eq('workspace_id', workspaceId)
+    .gte('raw_start', nowIso)
+    .lte('raw_start', windowEndIso)
+    .or(`brief_generated_at.is.null,brief_generated_at.lt.${staleBeforeIso}`)
+    .order('raw_start', { ascending: true })
+    .limit(AUTO_PREP_MEETING_LIMIT);
+
+  if (meetingsError) {
+    console.error('[AI /auto-prep] meetings query failed', { workspaceId, error: meetingsError.message });
+    res.status(500).json({ error: 'Auto prep failed' });
+    return;
+  }
+
+  const meetings = (meetingRows ?? []) as AutoPrepMeetingRow[];
+  const meetingsToGenerate: AutoPrepMeetingRow[] = [];
+  let skipped = 0;
+  for (const meeting of meetings) {
+    if (isFreshBriefGeneratedAt(meeting.brief_generated_at)) {
+      skipped += 1;
+      continue;
+    }
+    meetingsToGenerate.push(meeting);
+    if (meetingsToGenerate.length >= AUTO_PREP_MEETING_LIMIT) break;
+  }
+  if (meetingsToGenerate.length === 0) {
+    res.json({ generated: 0, skipped });
+    return;
+  }
+
+  let openTasks: BriefRequestBody['openTasks'] = [];
+  const { data: taskRows, error: tasksError } = await (supabaseAdmin as any)
+    .from('tasks')
+    .select('title, due_date, assignee_name')
+    .eq('workspace_id', workspaceId)
+    .neq('status', 'completed')
+    .order('updated_at', { ascending: false })
+    .limit(10);
+  if (tasksError) {
+    console.error('[AI /auto-prep] open tasks query failed', { workspaceId, error: tasksError.message });
+  } else {
+    openTasks = ((taskRows ?? []) as AutoPrepTaskRow[]).map((task) => ({
+      title: task.title,
+      assignee: task.assignee_name ?? undefined,
+      dueDate: task.due_date ?? undefined,
+    }));
+  }
+
+  let pastMeetings: BriefRequestBody['pastMeetings'] = [];
+  const { data: pastMeetingRows, error: pastMeetingsError } = await (supabaseAdmin as any)
+    .from('meetings')
+    .select('title, raw_start, debrief_summary')
+    .eq('workspace_id', workspaceId)
+    .lt('raw_start', nowIso)
+    .not('debrief_summary', 'is', null)
+    .order('raw_start', { ascending: false })
+    .limit(3);
+  if (pastMeetingsError) {
+    console.error('[AI /auto-prep] past meetings query failed', { workspaceId, error: pastMeetingsError.message });
+  } else {
+    pastMeetings = ((pastMeetingRows ?? []) as AutoPrepPastMeetingRow[]).map((meeting) => ({
+      title: meeting.title,
+      date: meeting.raw_start ?? '',
+      debrief: typeof meeting.debrief_summary === 'string' && meeting.debrief_summary.trim().length > 0
+        ? meeting.debrief_summary.trim()
+        : undefined,
+    }));
+  }
+
+  const projectContextCache = new Map<string, string | undefined>();
+  let generated = 0;
+
+  for (const meeting of meetingsToGenerate) {
+    try {
+      let projectContext: string | undefined;
+      if (meeting.project_id) {
+        if (projectContextCache.has(meeting.project_id)) {
+          projectContext = projectContextCache.get(meeting.project_id);
+        } else {
+          const { data: projectRow, error: projectError } = await (supabaseAdmin as any)
+            .from('projects')
+            .select('name, description')
+            .eq('id', meeting.project_id)
+            .maybeSingle();
+          if (projectError) {
+            console.error('[AI /auto-prep] project lookup failed', {
+              workspaceId,
+              projectId: meeting.project_id,
+              error: projectError.message,
+            });
+          } else {
+            const project = projectRow as AutoPrepProjectRow | null;
+            if (project?.name) {
+              projectContext = `${project.name}${project.description ? ` — ${project.description}` : ''}`;
+            }
+          }
+          projectContextCache.set(meeting.project_id, projectContext);
+        }
+      }
+
+      const brief = await generateBriefData({
+        meetingTitle: meeting.title,
+        meetingDate: meeting.raw_start ?? '',
+        attendees: mapMeetingAttendees(meeting.attendees),
+        pastMeetings,
+        openTasks,
+        projectContext,
+      });
+
+      const { error: updateError } = await (supabaseAdmin as any)
+        .from('meetings')
+        .update({
+          brief_data: brief,
+          brief_generated_at: new Date().toISOString(),
+        })
+        .eq('id', meeting.id)
+        .eq('workspace_id', workspaceId);
+
+      if (updateError) throw updateError;
+      generated += 1;
+    } catch (err) {
+      skipped += 1;
+      console.error('[AI /auto-prep] meeting prep failed', {
+        workspaceId,
+        meetingId: meeting.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  res.json({ generated, skipped });
 });
 
 aiRouter.post('/daily-brief', requireMember(), async (req: Request<Record<string, string>, object, DailyBriefRequestBody>, res: Response) => {

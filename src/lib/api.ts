@@ -224,6 +224,9 @@ export const ai = {
       };
     }>('/ai/brief', input),
 
+  autoPrep: (workspaceId: string) =>
+    post<{ generated: number; skipped: number }>('/ai/auto-prep', { workspaceId }),
+
   dailyBrief: (input: {
     userName: string;
     todayDate: string;
