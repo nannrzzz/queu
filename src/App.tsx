@@ -41,6 +41,8 @@ import { setSentryUser } from './lib/sentry';
 import { identify } from './lib/posthog';
 import { applyPalette } from './lib/colors';
 import { customToPalette, getPalette, type CustomPalette } from './lib/theme/palettes';
+import { useNativeAuth } from './lib/nativeAuth';
+import { isNativePlatform } from './lib/platform';
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
@@ -561,9 +563,20 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
 }
 
 function AuthenticatedApp() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const native = isNativePlatform();
+  const { isLoaded: clerkIsLoaded, isSignedIn: clerkIsSignedIn } = useAuth();
   const { user } = useUser();
   const { session } = useSession();
+  const nativeAuth = useNativeAuth();
+  const nativeUser = nativeAuth.user;
+  const isLoaded = native ? nativeAuth.isLoaded : clerkIsLoaded;
+  const isSignedIn = native ? nativeAuth.isSignedIn : clerkIsSignedIn;
+  const activeUserId = native ? nativeUser?.id : user?.id;
+  const activeEmail = native ? nativeUser?.emailAddress ?? undefined : user?.primaryEmailAddress?.emailAddress;
+  const activeName = native
+    ? [nativeUser?.firstName, nativeUser?.lastName].filter((part): part is string => Boolean(part?.trim())).join(' ') || nativeUser?.username || undefined
+    : user?.fullName ?? undefined;
+  const activeAvatar = native ? nativeUser?.imageUrl ?? '' : user?.imageUrl;
   const { setUser } = useUserStore();
   const { loadFromSupabase: loadTasksFromSupabase } = useTaskStore();
   const { loadFromSupabase: loadWorkspacesFromSupabase, setCurrentWorkspace: switchWorkspace } = useWorkspaceStore();
@@ -573,6 +586,9 @@ function AuthenticatedApp() {
   const cachedTokenRef = useRef<{ token: string; expiresAt: number } | null>(null);
   const getGoogleToken = useCallback(async (): Promise<string | null> => {
     try {
+      if (native) {
+        return await nativeAuth.getToken();
+      }
       if (!session) return null;
       const now = Date.now();
       if (cachedTokenRef.current && cachedTokenRef.current.expiresAt > now) {
@@ -586,23 +602,91 @@ function AuthenticatedApp() {
       console.error('[getGoogleToken]', e);
       return null;
     }
-  }, [session]);
+  }, [native, nativeAuth, session]);
 
   useEffect(() => {
-    if (!session || !user) {
+    if (!isSignedIn || !activeUserId) {
       setSentryUser(null);
       return;
     }
 
-    const email = user.primaryEmailAddress?.emailAddress;
-    const name = user.fullName ?? undefined;
-    setSentryUser({ id: user.id, email });
-    identify(user.id, { email, name });
-  }, [session, user]);
+    setSentryUser({ id: activeUserId, email: activeEmail });
+    identify(activeUserId, { email: activeEmail, name: activeName });
+  }, [activeEmail, activeName, activeUserId, isSignedIn]);
 
   // Keep Supabase token in sync with Clerk session so RLS auth.uid() works.
   // After setting the token, immediately load user data so RLS resolves correctly.
   useEffect(() => {
+    if (!isSignedIn || !activeUserId) {
+      setSupabaseToken(null);
+      setApiClerkToken(null);
+      setApiClerkTokenGetter(null);
+      return;
+    }
+
+    if (native) {
+      setApiClerkTokenGetter(async () => {
+        try {
+          return (await nativeAuth.getToken()) ?? getApiClerkToken();
+        } catch {
+          return getApiClerkToken();
+        }
+      });
+
+      const init = async () => {
+        let token: string | null = null;
+        try {
+          token = await nativeAuth.getToken();
+        } catch (err) {
+          console.error('[Queu] Failed to get auth token from native bridge:', err);
+        }
+
+        if (!token) {
+          console.warn('[Queu] Native auth returned a null token — RLS writes will be blocked until a valid token is obtained.');
+        }
+
+        setSupabaseToken(token);
+        if (token) setApiClerkToken(token);
+
+        const existingUserId = useUserStore.getState().user.id;
+        if (existingUserId && existingUserId !== activeUserId) {
+          clearPersistedClientState(existingUserId);
+        }
+        setPersistedClientUserId(activeUserId);
+        await rehydratePersistedClientState();
+
+        setUser({
+          id: activeUserId,
+          name: activeName ?? 'User',
+          email: activeEmail ?? '',
+          avatar: activeAvatar,
+        });
+        await loadWorkspacesFromSupabase(activeUserId);
+        if (defaultWorkspaceId) {
+          const exists = useWorkspaceStore.getState().workspaces.find((w) => w.id === defaultWorkspaceId);
+          if (exists) switchWorkspace(defaultWorkspaceId);
+        }
+        void loadTasksFromSupabase();
+        void loadBrainDumpPending(activeUserId);
+      };
+
+      void init();
+
+      const interval = setInterval(() => {
+        void nativeAuth.getToken().then((t) => {
+          if (t) {
+            setSupabaseToken(t);
+            setApiClerkToken(t);
+          }
+        });
+      }, 50_000);
+
+      return () => {
+        clearInterval(interval);
+        setApiClerkTokenGetter(null);
+      };
+    }
+
     if (!session || !user) {
       setSupabaseToken(null);
       setApiClerkToken(null);
@@ -691,11 +775,27 @@ function AuthenticatedApp() {
       clearInterval(rawInterval);
       setApiClerkTokenGetter(null);
     };
-  }, [session, user]);
+  }, [
+    activeAvatar,
+    activeEmail,
+    activeName,
+    activeUserId,
+    defaultWorkspaceId,
+    isSignedIn,
+    loadBrainDumpPending,
+    loadTasksFromSupabase,
+    loadWorkspacesFromSupabase,
+    native,
+    nativeAuth,
+    session,
+    setUser,
+    switchWorkspace,
+    user,
+  ]);
 
   // Accept meeting invite token from URL
   useEffect(() => {
-    if (!user) return;
+    if (!activeUserId) return;
     const params = new URLSearchParams(window.location.search);
     const inviteToken = params.get('invite_token');
     if (!inviteToken) return;
@@ -724,13 +824,13 @@ function AuthenticatedApp() {
         });
         toast.error('Couldn’t accept meeting invite. Try opening the link again.');
       });
-  }, [user]);
+  }, [activeUserId]);
 
   // Accept workspace invite token from URL — handles both:
   //   a) Existing users who click an invite link while already signed in
   //   b) New users who just signed up via Clerk (token stashed in sessionStorage)
   useEffect(() => {
-    if (!user) return;
+    if (!activeUserId) return;
     const params = new URLSearchParams(window.location.search);
     const wsToken =
       params.get('workspace_invite_token') ??
@@ -801,7 +901,7 @@ function AuthenticatedApp() {
         });
         toast.error('Couldn’t accept workspace invite. Try opening the link again.');
       });
-  }, [user]);
+  }, [activeUserId]);
 
   if (!isLoaded) {
     return (
