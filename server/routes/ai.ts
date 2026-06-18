@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import OpenAI from 'openai';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { withQueuVoice, withQueuVoiceJson, withQueuVoiceChat } from '../lib/queuVoice.ts';
@@ -23,6 +23,18 @@ export const aiRouter = Router();
 // attacker could pollute a victim's bucket with crafted-but-invalid tokens.
 aiRouter.use(requireAuth);
 aiRouter.use(createRateLimit({ windowMs: 60_000, max: 30, name: 'ai' }));
+const AI_MAX_INPUT_CHARS = 24000; // ~6k tokens of user input text across AI endpoints.
+const AI_MAX_INPUT_ENVELOPE_CHARS = AI_MAX_INPUT_CHARS + 4000;
+
+// Use JSON envelope length as a simple, robust cap across all /api/ai/* bodies.
+aiRouter.use((req: Request, res: Response, next: NextFunction) => {
+  const bodyLength = JSON.stringify(req.body ?? {}).length;
+  if (bodyLength > AI_MAX_INPUT_ENVELOPE_CHARS) {
+    res.status(413).json({ error: 'Input too large. Trim your request and try again.' });
+    return;
+  }
+  next();
+});
 
 // Lazy init — dotenv must run before this is called
 function getOpenAI() {
