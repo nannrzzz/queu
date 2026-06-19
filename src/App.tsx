@@ -6,6 +6,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 're
 import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
+import { TrialBanner } from './components/billing/TrialBanner';
 import { HomeFeed } from './components/HomeFeed';
 import { NotificationBell } from './components/NotificationBell';
 import { Onboarding } from './components/Onboarding';
@@ -360,6 +361,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       </div>
 
       <div className="flex-1 flex flex-col overflow-hidden">
+        <TrialBanner />
+
         {/* Top header */}
         <div className="bg-background border-b border-border p-3 md:p-4">
           <div className="flex items-center justify-between gap-2">
