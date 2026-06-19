@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { supabase } from '@/lib/supabase';
 import type { Meeting } from '@/store/types';
 import { scopedClientKey } from '@/lib/clientStateScope';
+import { bestEffort } from '@/lib/bestEffort';
 
 const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
 
@@ -99,7 +100,7 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
       // Also apply rules client-side for any meetings the server may have missed
       await applyRules(mapped);
       if (wsId) {
-        void ai.autoPrep(wsId).catch(() => {});
+        void ai.autoPrep(wsId).catch(bestEffort('[useCalendarSync] autoPrep'));
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to sync calendar.';
