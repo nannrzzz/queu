@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, Building, CreditCard, Sparkles, UserCheck, Users } from 'lucide-react';
+import { Activity, Building, CreditCard, DollarSign, Sparkles, UserCheck, Users } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { Button } from './ui/button';
@@ -24,6 +24,7 @@ interface AdminAnalyticsResponse {
     professional: number;
   };
   planStatus: Record<string, number>;
+  mrr: number | null;
   signupsSeries: Array<{ date: string; count: number }>;
   usageSeries: Array<{ date: string; tasks: number; notes: number; meetings: number }>;
 }
@@ -98,6 +99,10 @@ export function AdminAnalytics() {
 
   const posthogUrl = import.meta.env.VITE_POSTHOG_PROJECT_URL || 'https://us.posthog.com';
   const signupsTotal = Math.max(0, data.totals.signups);
+  const mrrDisplay = data.mrr?.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) ?? null;
+  const arrDisplay = data.mrr != null
+    ? (data.mrr * 12).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+    : null;
   const planRows = [
     { label: 'Free', count: data.plans.free, barClass: 'bg-muted-foreground/40' },
     { label: 'Pro', count: data.plans.pro, barClass: 'bg-blue-600/80' },
@@ -159,21 +164,36 @@ export function AdminAnalytics() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="p-5">
           <h3 className="text-sm font-semibold text-foreground mb-4">Plans</h3>
-          <div className="space-y-3">
-            {planRows.map((row) => {
-              const widthPct = signupsTotal > 0 ? (row.count / signupsTotal) * 100 : 0;
-              return (
-                <div key={row.label}>
-                  <div className="flex items-center justify-between text-sm mb-1">
-                    <span className="text-foreground">{row.label}</span>
-                    <span className="text-muted-foreground">{row.count}</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-muted overflow-hidden">
-                    <div className={`h-2 rounded-full ${row.barClass}`} style={{ width: `${widthPct}%` }} />
-                  </div>
+          <div className="space-y-4">
+            {data.mrr != null ? (
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-2xl font-bold text-foreground">${mrrDisplay}</p>
+                  <p className="text-xs text-muted-foreground mt-1">MRR</p>
+                  <p className="text-xs text-muted-foreground mt-1">${arrDisplay} ARR</p>
                 </div>
-              );
-            })}
+                <DollarSign className="w-4 h-4 text-muted-foreground mt-1" />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Connect Stripe to see revenue.</p>
+            )}
+
+            <div className="border-t border-border pt-4 space-y-3">
+              {planRows.map((row) => {
+                const widthPct = signupsTotal > 0 ? (row.count / signupsTotal) * 100 : 0;
+                return (
+                  <div key={row.label}>
+                    <div className="flex items-center justify-between text-sm mb-1">
+                      <span className="text-foreground">{row.label}</span>
+                      <span className="text-muted-foreground">{row.count}</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-muted overflow-hidden">
+                      <div className={`h-2 rounded-full ${row.barClass}`} style={{ width: `${widthPct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="mt-4 text-xs text-muted-foreground">

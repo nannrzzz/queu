@@ -1,9 +1,18 @@
 import { Router, type Request, type Response } from 'express';
 import { createClerkClient, verifyToken } from '@clerk/backend';
+import Stripe from 'stripe';
 import { ADMIN_USER_IDS } from '../lib/admins.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 
 export const adminRouter = Router();
+let adminStripeClient: Stripe | null = null;
+
+function getAdminStripeClient(): Stripe | null {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) return null;
+  if (!adminStripeClient) adminStripeClient = new Stripe(secretKey);
+  return adminStripeClient;
+}
 
 async function verifyAdminToken(authHeader: string | undefined): Promise<string | null> {
   if (!authHeader?.startsWith('Bearer ')) return null;
@@ -12,6 +21,39 @@ async function verifyAdminToken(authHeader: string | undefined): Promise<string 
     const verified = await verifyToken(token, { secretKey: process.env.CLERK_SECRET_KEY });
     return verified.sub ?? null;
   } catch {
+    return null;
+  }
+}
+
+// Real MRR from Stripe: sum of active subscriptions' monthly-normalized
+// amounts (includes seats + add-ons). Returns dollars, or null if Stripe
+// isn't configured / the call fails (so analytics still renders without it).
+async function computeStripeMrr(): Promise<number | null> {
+  const stripe = getAdminStripeClient();
+  if (!stripe) return null;
+  try {
+    let totalCents = 0;
+    // Beta scale: one page (100) is plenty. If active subs exceed 100,
+    // paginate with starting_after using the last item's id.
+    const subs = await stripe.subscriptions.list({ status: 'active', limit: 100 });
+    for (const sub of subs.data) {
+      for (const item of sub.items.data) {
+        const price = item.price;
+        const unitAmount = price.unit_amount ?? 0; // cents
+        const quantity = item.quantity ?? 1;
+        const interval = price.recurring?.interval ?? 'month';
+        const intervalCount = price.recurring?.interval_count ?? 1;
+        let monthlyCents = unitAmount * quantity;
+        if (interval === 'year') monthlyCents = monthlyCents / (12 * intervalCount);
+        else if (interval === 'week') monthlyCents = (monthlyCents * 52) / 12 / intervalCount;
+        else if (interval === 'day') monthlyCents = (monthlyCents * 365) / 12 / intervalCount;
+        else monthlyCents = monthlyCents / intervalCount; // month
+        totalCents += monthlyCents;
+      }
+    }
+    return Math.round(totalCents) / 100;
+  } catch (err) {
+    console.error('[admin/analytics] Stripe MRR failed', err instanceof Error ? err.message : String(err));
     return null;
   }
 }
@@ -155,6 +197,7 @@ adminRouter.get('/analytics', async (req: Request, res: Response) => {
       taskUsageResult,
       noteUsageResult,
       meetingUsageResult,
+      mrr,
     ] = await Promise.all([
       supabaseAdmin.from('tasks').select('*', { count: 'exact', head: true }),
       supabaseAdmin.from('notes').select('*', { count: 'exact', head: true }),
@@ -166,6 +209,7 @@ adminRouter.get('/analytics', async (req: Request, res: Response) => {
       supabaseAdmin.from('tasks').select('created_at').gte('created_at', usageStartIso),
       supabaseAdmin.from('notes').select('created_at').gte('created_at', usageStartIso),
       supabaseAdmin.from('meetings').select('created_at').gte('created_at', usageStartIso),
+      computeStripeMrr(),
     ]);
 
     const firstError =
@@ -245,6 +289,7 @@ adminRouter.get('/analytics', async (req: Request, res: Response) => {
       payingCustomers,
       plans,
       planStatus,
+      mrr,
       signupsSeries,
       usageSeries,
     });
