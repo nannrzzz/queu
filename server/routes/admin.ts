@@ -95,3 +95,161 @@ adminRouter.get('/stats', async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Failed to fetch admin stats' });
   }
 });
+
+adminRouter.get('/analytics', async (req: Request, res: Response) => {
+  const requestingUserId = await verifyAdminToken(req.headers['authorization']);
+  if (!requestingUserId || !ADMIN_USER_IDS.has(requestingUserId)) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (!secretKey) {
+    res.status(500).json({ error: 'CLERK_SECRET_KEY not configured' });
+    return;
+  }
+
+  try {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const signupsDates = Array.from({ length: 90 }, (_, index) =>
+      new Date(nowMs - (89 - index) * dayMs).toISOString().slice(0, 10)
+    );
+    const usageDates = Array.from({ length: 30 }, (_, index) =>
+      new Date(nowMs - (29 - index) * dayMs).toISOString().slice(0, 10)
+    );
+
+    const clerk = createClerkClient({ secretKey });
+    const { data: clerkUsers } = await clerk.users.getUserList({ limit: 500, offset: 0 });
+
+    const signups = clerkUsers.length;
+    const activeUsers7dCutoff = nowMs - 7 * dayMs;
+    const activeUsers30dCutoff = nowMs - 30 * dayMs;
+
+    const signupsMap = new Map<string, number>(signupsDates.map((date) => [date, 0]));
+    let activeUsers7d = 0;
+    let activeUsers30d = 0;
+
+    for (const user of clerkUsers) {
+      const createdDate = new Date(user.createdAt).toISOString().slice(0, 10);
+      if (signupsMap.has(createdDate)) {
+        signupsMap.set(createdDate, (signupsMap.get(createdDate) ?? 0) + 1);
+      }
+
+      if (typeof user.lastSignInAt === 'number') {
+        if (user.lastSignInAt >= activeUsers7dCutoff) activeUsers7d += 1;
+        if (user.lastSignInAt >= activeUsers30dCutoff) activeUsers30d += 1;
+      }
+    }
+
+    const usageStartIso = new Date(nowMs - 30 * dayMs).toISOString();
+
+    const [
+      tasksResult,
+      notesResult,
+      brainDumpsResult,
+      meetingsResult,
+      workspacesResult,
+      aiWorkspacesResult,
+      billingResult,
+      taskUsageResult,
+      noteUsageResult,
+      meetingUsageResult,
+    ] = await Promise.all([
+      supabaseAdmin.from('tasks').select('*', { count: 'exact', head: true }),
+      supabaseAdmin.from('notes').select('*', { count: 'exact', head: true }),
+      supabaseAdmin.from('brain_dump_sessions').select('*', { count: 'exact', head: true }),
+      supabaseAdmin.from('meetings').select('*', { count: 'exact', head: true }),
+      supabaseAdmin.from('workspaces').select('*', { count: 'exact', head: true }),
+      (supabaseAdmin as any).from('workspace_ai_state').select('*', { count: 'exact', head: true }).eq('ai_enabled', true),
+      (supabaseAdmin as any).from('account_billing').select('tier, plan_status'),
+      supabaseAdmin.from('tasks').select('created_at').gte('created_at', usageStartIso),
+      supabaseAdmin.from('notes').select('created_at').gte('created_at', usageStartIso),
+      supabaseAdmin.from('meetings').select('created_at').gte('created_at', usageStartIso),
+    ]);
+
+    const firstError =
+      tasksResult.error ??
+      notesResult.error ??
+      brainDumpsResult.error ??
+      meetingsResult.error ??
+      workspacesResult.error ??
+      aiWorkspacesResult.error ??
+      billingResult.error ??
+      taskUsageResult.error ??
+      noteUsageResult.error ??
+      meetingUsageResult.error;
+
+    if (firstError) {
+      throw firstError;
+    }
+
+    const billingRows = (billingResult.data ?? []) as Array<{ tier: string | null; plan_status: string | null }>;
+    const payingRows = billingRows.filter((row) => row.tier !== 'free');
+    const payingCustomers = payingRows.length;
+    const plans = {
+      free: Math.max(0, signups - payingCustomers),
+      pro: billingRows.filter((row) => row.tier === 'pro').length,
+      professional: billingRows.filter((row) => row.tier === 'professional').length,
+    };
+    const planStatus: Record<string, number> = {};
+    for (const row of payingRows) {
+      const status = typeof row.plan_status === 'string' && row.plan_status.length > 0 ? row.plan_status : 'unknown';
+      planStatus[status] = (planStatus[status] ?? 0) + 1;
+    }
+
+    // JS-side bucketing is fine at beta scale; if row counts grow, move this to SQL date_trunc aggregation.
+    const usageMap = new Map<string, { tasks: number; notes: number; meetings: number }>(
+      usageDates.map((date) => [date, { tasks: 0, notes: 0, meetings: 0 }])
+    );
+
+    const addUsageRows = (
+      rows: Array<{ created_at: string | null }> | null,
+      key: 'tasks' | 'notes' | 'meetings'
+    ) => {
+      for (const row of rows ?? []) {
+        if (!row.created_at) continue;
+        const date = new Date(row.created_at).toISOString().slice(0, 10);
+        const bucket = usageMap.get(date);
+        if (bucket) bucket[key] += 1;
+      }
+    };
+
+    addUsageRows((taskUsageResult.data ?? []) as Array<{ created_at: string | null }>, 'tasks');
+    addUsageRows((noteUsageResult.data ?? []) as Array<{ created_at: string | null }>, 'notes');
+    addUsageRows((meetingUsageResult.data ?? []) as Array<{ created_at: string | null }>, 'meetings');
+
+    const signupsSeries = signupsDates.map((date) => ({
+      date,
+      count: signupsMap.get(date) ?? 0,
+    }));
+    const usageSeries = usageDates.map((date) => ({
+      date,
+      tasks: usageMap.get(date)?.tasks ?? 0,
+      notes: usageMap.get(date)?.notes ?? 0,
+      meetings: usageMap.get(date)?.meetings ?? 0,
+    }));
+
+    res.json({
+      totals: {
+        signups,
+        activeUsers7d,
+        activeUsers30d,
+        workspaces: workspacesResult.count ?? 0,
+        aiWorkspaces: aiWorkspacesResult.count ?? 0,
+        tasks: tasksResult.count ?? 0,
+        notes: notesResult.count ?? 0,
+        brainDumps: brainDumpsResult.count ?? 0,
+        meetings: meetingsResult.count ?? 0,
+      },
+      payingCustomers,
+      plans,
+      planStatus,
+      signupsSeries,
+      usageSeries,
+    });
+  } catch (err) {
+    console.error('[admin/analytics]', err);
+    res.status(500).json({ error: 'Failed to fetch admin analytics' });
+  }
+});

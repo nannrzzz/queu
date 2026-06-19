@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3, Mail } from 'lucide-react';
+import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3, TrendingUp, Mail } from 'lucide-react';
 import { useUserStore } from '@/store/useUserStore';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { supabase } from '@/lib/supabase';
 import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { toast } from 'sonner';
+import { AdminAnalytics } from './AdminAnalytics';
 
 interface Feedback {
   id: string;
@@ -61,7 +62,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export function AdminPage() {
-  const [tab, setTab] = useState<'feedback' | 'users' | 'flags' | 'stats'>('feedback');
+  const [tab, setTab] = useState<'feedback' | 'users' | 'flags' | 'stats' | 'analytics'>('feedback');
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [clerkUsers, setClerkUsers] = useState<ClerkUser[]>([]);
@@ -240,6 +241,7 @@ export function AdminPage() {
     { id: 'users', label: 'Users', icon: Users },
     { id: 'flags', label: 'Feature Flags', icon: ToggleRight },
     { id: 'stats', label: 'Stats', icon: BarChart3 },
+    { id: 'analytics', label: 'Analytics', icon: TrendingUp },
   ] as const;
 
   return (
@@ -473,6 +475,8 @@ export function AdminPage() {
               ))}
             </div>
           )}
+
+          {tab === 'analytics' && <AdminAnalytics />}
         </>
       )}
     </div>
