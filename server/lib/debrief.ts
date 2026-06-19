@@ -23,6 +23,11 @@ export async function runDebriefExtraction(
   meetingDate: string,
   input: string
 ): Promise<DebriefResult> {
+  const MAX_DEBRIEF_INPUT_CHARS = 64_000;
+  const safeInput = input.length > MAX_DEBRIEF_INPUT_CHARS
+    ? input.slice(0, MAX_DEBRIEF_INPUT_CHARS)
+    : input;
+
   const completion = await getOpenAI().chat.completions.create({
     model: 'gpt-4o-mini',
     messages: [
@@ -50,13 +55,19 @@ Guidelines:
       },
       {
         role: 'user',
-        content: `Meeting: ${meetingTitle}\nDate: ${meetingDate}\n\nNotes/Transcript:\n${input}`,
+        content: `Meeting: ${meetingTitle}\nDate: ${meetingDate}\n\nNotes/Transcript:\n${safeInput}`,
       },
     ],
     temperature: 0.3,
     max_tokens: 2048,
+    response_format: { type: 'json_object' },
   });
 
   const raw = completion.choices[0]?.message?.content ?? '{}';
-  return JSON.parse(raw) as DebriefResult;
+  try {
+    return JSON.parse(raw) as DebriefResult;
+  } catch (err) {
+    console.error('[debrief] JSON parse failed', err instanceof Error ? err.message : String(err));
+    return { topics: [], broadSummary: '', openLoops: [], actionItems: [] };
+  }
 }

@@ -65,8 +65,17 @@ async function gateAi(workspaceId: string, res: Response): Promise<boolean> {
     return false;
   }
 
-  void (supabaseAdmin as any).rpc('increment_ai_messages', { p_workspace_id: workspaceId });
   return true;
+}
+
+// Q-20260619-001: bill the actual number of OpenAI calls a request makes,
+// not one flat +1 per HTTP request. Fire-and-forget; never block the response.
+function countAiMessages(workspaceId: string, count: number): void {
+  if (count <= 0) return;
+  void (supabaseAdmin as any).rpc('increment_ai_messages_by', {
+    p_workspace_id: workspaceId,
+    p_count: count,
+  });
 }
 
 interface ChatRequestBody {
@@ -212,6 +221,7 @@ function normalizeBrief(raw: unknown): BriefResult['brief'] {
 const BRIEF_FRESH_TTL_MS = 24 * 60 * 60 * 1000;
 const AUTO_PREP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const AUTO_PREP_MEETING_LIMIT = 10;
+const AUTO_PREP_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 
 function isFreshBriefGeneratedAt(iso?: string | null): boolean {
   if (!iso) return false;
@@ -361,6 +371,7 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
 
       const assistantMessage = completion.choices[0]?.message;
       if (!assistantMessage) break;
+      countAiMessages(workspaceId, 1);
       if (assistantMessage.content?.trim()) {
         lastAssistantReply = assistantMessage.content;
       }
@@ -377,12 +388,22 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
         tool_calls: toolCalls,
       });
 
-      for (const toolCall of toolCalls) {
+      const runnableToolCalls = toolCalls.slice(0, 10);
+      for (const toolCall of runnableToolCalls) {
         const toolReply = await runToolCall(toolCall.function.name, toolCall.function.arguments, toolContext);
         chatMessages.push({
           role: 'tool',
           tool_call_id: toolCall.id,
           content: toolReply,
+        });
+      }
+
+      const droppedToolCalls = toolCalls.slice(10);
+      for (const droppedToolCall of droppedToolCalls) {
+        chatMessages.push({
+          role: 'tool',
+          tool_call_id: droppedToolCall.id,
+          content: JSON.stringify({ error: 'Too many tool calls in one turn — split into smaller requests.' }),
         });
       }
     }
@@ -413,6 +434,7 @@ aiRouter.post(
       return;
     }
     if (!(await gateAi(workspaceId, res))) return;
+    countAiMessages(workspaceId, 1);
 
     const prompt = `Summarize the following pre-meeting activity for "${meetingTitle}" into three short sections in plain text:
 Key discussion points (1-3 lines)
@@ -462,6 +484,7 @@ aiRouter.post(
       return;
     }
     if (!(await gateAi(workspaceId, res))) return;
+    countAiMessages(workspaceId, 1);
 
     const prompt = `Extract action items from these meeting notes. Return JSON with field "actions" as array of {title, assignee, dueDate}. Titles are short, action-oriented, plain text (no markdown).\n\nNotes:\n${text}`;
 
@@ -505,6 +528,7 @@ aiRouter.post('/brief', requireMember(), async (req: Request<Record<string, stri
     return;
   }
   if (!(await gateAi(workspaceId, res))) return;
+  countAiMessages(workspaceId, 1);
 
   try {
     const brief = await generateBriefData({
@@ -535,6 +559,24 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
     return;
   }
   if (!(await gateAi(workspaceId, res))) return;
+  const { data: autoPrepState, error: autoPrepStateError } = await (supabaseAdmin as any)
+    .from('workspace_ai_state')
+    .select('last_auto_prep_at')
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+  if (autoPrepStateError) {
+    console.error('[AI /auto-prep] cooldown lookup failed', { workspaceId, error: autoPrepStateError.message });
+  }
+
+  const lastAutoPrepAt = autoPrepState?.last_auto_prep_at;
+  const lastAutoPrepMs =
+    typeof lastAutoPrepAt === 'string'
+      ? new Date(lastAutoPrepAt).getTime()
+      : Number.NaN;
+  if (Number.isFinite(lastAutoPrepMs) && Date.now() - lastAutoPrepMs < AUTO_PREP_COOLDOWN_MS) {
+    res.json({ generated: 0, skipped: 0, cooldown: true });
+    return;
+  }
 
   const now = new Date();
   const nowIso = now.toISOString();
@@ -673,6 +715,13 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
     }
   }
 
+  countAiMessages(workspaceId, generated);
+  if (meetingsToGenerate.length > 0) {
+    void (supabaseAdmin as any)
+      .from('workspace_ai_state')
+      .update({ last_auto_prep_at: new Date().toISOString() })
+      .eq('workspace_id', workspaceId);
+  }
   res.json({ generated, skipped });
 });
 
@@ -696,6 +745,7 @@ aiRouter.post('/daily-brief', requireMember(), async (req: Request<Record<string
     return;
   }
   if (!(await gateAi(workspaceId, res))) return;
+  countAiMessages(workspaceId, 1);
 
   const briefInput = {
     userName,
@@ -774,6 +824,7 @@ aiRouter.post(
       return;
     }
     if (!(await gateAi(workspaceId, res))) return;
+    countAiMessages(workspaceId, 1);
 
     try {
       const parsed = await runDebriefExtraction(meetingTitle, meetingDate, input);
@@ -807,6 +858,7 @@ aiRouter.post('/agenda', requireMember(), async (req: Request<Record<string, str
     return;
   }
   if (!(await gateAi(workspaceId, res))) return;
+  countAiMessages(workspaceId, 1);
 
   const duration = durationMinutes ?? 60;
   const attendeeList = attendees.length > 0 ? attendees.join(', ') : 'the team';
