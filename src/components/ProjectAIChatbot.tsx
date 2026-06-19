@@ -122,11 +122,11 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       <div className="min-h-screen bg-muted/30 flex flex-col">
         <div className="bg-card shadow-sm">
           <div className="px-4 py-4 flex items-center gap-3">
-            <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
-              <ArrowLeft className="w-5 h-5" />
+            <Button variant="ghost" size="sm" onClick={onBack} aria-label="Back" className="rounded-full w-10 h-10 p-0">
+              <ArrowLeft className="w-5 h-5" aria-hidden="true" />
             </Button>
             <div>
-              <h1 className="font-bold text-foreground">Queu AI Assistant</h1>
+              <h2 className="font-bold text-foreground">Queu AI Assistant</h2>
               <p className="text-sm text-muted-foreground">AI is currently locked for this workspace.</p>
             </div>
           </div>
@@ -151,8 +151,8 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       <div className="bg-card shadow-sm">
         <div className="px-4 py-4">
           <div className="flex items-center gap-3 mb-4">
-            <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
-              <ArrowLeft className="w-5 h-5" />
+            <Button variant="ghost" size="sm" onClick={onBack} aria-label="Back" className="rounded-full w-10 h-10 p-0">
+              <ArrowLeft className="w-5 h-5" aria-hidden="true" />
             </Button>
             <div className="flex-1">
               <div className="flex items-center gap-2">
@@ -160,7 +160,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                   <Bot className="w-5 h-5 text-white" />
                 </div>
                 <div>
-                  <h1 className="font-bold text-foreground">Queu AI Assistant</h1>
+                  <h2 className="font-bold text-foreground">Queu AI Assistant</h2>
                   <p className="text-sm text-muted-foreground">Powered by GPT-4o mini</p>
                 </div>
               </div>
@@ -184,7 +184,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
 
       {/* Messages */}
       <div className="flex-1 px-4 py-6 overflow-y-auto">
-        <div className="space-y-4 max-w-3xl mx-auto">
+        <div className="space-y-4 max-w-3xl mx-auto" role="log" aria-live="polite" aria-atomic="false" aria-label="Chat messages">
           {messages.map((msg, i) => (
             <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
               <Avatar className="w-8 h-8 flex-shrink-0">
@@ -223,7 +223,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                 </div>
               </Avatar>
               <Card className="bg-card shadow-sm p-4">
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1" role="status" aria-label="AI is responding">
                   <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
                   <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
                   <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
@@ -269,10 +269,11 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
             <Button
               size="sm"
               onClick={() => sendMessage(input)}
+              aria-label="Send message"
               disabled={!input.trim() || isLoading}
               className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full w-8 h-8 p-0"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4" aria-hidden="true" />
             </Button>
           </div>
         </div>

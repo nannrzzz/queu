@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { Inbox, Check, X, Edit2, ChevronDown, ChevronUp, User } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -124,6 +124,7 @@ function AddToTasksModal({ task, onClose }: AddToTasksModalProps) {
   const [priority, setPriority] = useState<Task['priority']>(task.priority ?? 'medium');
   const [status, setStatus] = useState<Task['status']>(task.status === 'requested' ? 'not-started' : task.status);
   const [saving, setSaving] = useState(false);
+  const titleId = useId();
 
   const handleAccept = async () => {
     setSaving(true);
@@ -156,8 +157,9 @@ function AddToTasksModal({ task, onClose }: AddToTasksModalProps) {
             </div>
           )}
           <div>
-            <label className="text-sm font-medium mb-1.5 block">Title</label>
+            <label htmlFor={titleId} className="text-sm font-medium mb-1.5 block">Title</label>
             <Input
+              id={titleId}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               autoFocus

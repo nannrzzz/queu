@@ -589,6 +589,7 @@ function BrainDumpItemCard({
 
           <Input
             value={localTitle}
+            aria-label="Title"
             onChange={(e) => setLocalTitle(e.target.value)}
             placeholder="Title"
             className="text-sm"
@@ -597,6 +598,7 @@ function BrainDumpItemCard({
 
           <Input
             value={localDesc}
+            aria-label="Description (optional)"
             onChange={(e) => setLocalDesc(e.target.value)}
             placeholder="Description (optional)"
             className="text-sm"
@@ -736,17 +738,19 @@ function BrainDumpItemCard({
                 setLocalDesc(item.description ?? '');
                 onEdit();
               }}
+              aria-label="Edit"
               className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground hover:bg-muted transition-colors"
               title="Edit"
             >
-              <Edit2 className="w-3.5 h-3.5" />
+              <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <button
               onClick={onDelete}
+              aria-label="Discard"
               className="p-1.5 rounded text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-colors"
               title="Discard"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <div className="relative">
               <button

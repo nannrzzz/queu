@@ -217,19 +217,21 @@ function MeetingHero({ meetingId, onBack, onEdit }: { meetingId: string; onBack:
         <div className="flex items-start gap-3 mb-5">
           <Button
             variant="ghost" size="sm" onClick={onBack}
+            aria-label="Back"
             className="rounded-full w-9 h-9 p-0 flex-shrink-0 mt-0.5 hover:bg-muted"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </Button>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold text-foreground leading-tight flex-1 min-w-0">{meeting.title}</h1>
               <button
                 onClick={onEdit}
+                aria-label="Edit meeting"
                 className="flex-shrink-0 p-1.5 rounded-lg text-muted-foreground/50 hover:text-foreground hover:bg-muted transition-colors"
                 title="Edit meeting"
               >
-                <Pencil className="w-4 h-4" />
+                <Pencil className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
             <div className="flex items-center gap-3 mt-1.5 text-sm text-muted-foreground flex-wrap">

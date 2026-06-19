@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { Calendar, Clock, AlignLeft, Repeat, Pencil, Video, Briefcase, FolderOpen } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
@@ -60,6 +60,7 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
   const [selectedProjectId, setSelectedProjectId] = useState('_none');
   const [projects, setProjects] = useState<DbProject[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const titleId = useId();
 
   // Pre-fill from existing meeting when modal opens
   useEffect(() => {
@@ -217,10 +218,11 @@ export function EditMeetingModal({ meetingId, open, onClose }: EditMeetingModalP
         <div className="space-y-4 pt-1 overflow-y-auto flex-1 pr-1">
           {/* Title */}
           <div>
-            <label className="text-sm font-medium text-foreground/80 mb-1.5 block">
+            <label htmlFor={titleId} className="text-sm font-medium text-foreground/80 mb-1.5 block">
               Title <span className="text-red-500">*</span>
             </label>
             <Input
+              id={titleId}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               autoFocus

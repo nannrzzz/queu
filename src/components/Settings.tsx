@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useId } from 'react';
 import { bestEffort } from '@/lib/bestEffort';
 import { useAuth } from '@clerk/clerk-react';
 import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, HelpCircle, Sparkles, ChevronUp, ChevronDown, KeyRound } from 'lucide-react';
@@ -755,6 +755,11 @@ function ProfileTab() {
   const [company, setCompany] = useState(user.company ?? '');
   const [workStyle, setWorkStyle] = useState(user.workStyle ?? '');
   const [saved, setSaved] = useState(false);
+  const displayNameId = useId();
+  const emailId = useId();
+  const roleId = useId();
+  const companyId = useId();
+  const workStyleId = useId();
 
   const handleSave = () => {
     if (!displayName.trim()) return;
@@ -794,8 +799,9 @@ function ProfileTab() {
           <div className="grid gap-4 md:grid-cols-2">
           {/* Display name override */}
           <div>
-            <label className="text-sm font-medium mb-2 block">Display Name</label>
+            <label htmlFor={displayNameId} className="text-sm font-medium mb-2 block">Display Name</label>
             <Input
+              id={displayNameId}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSave()}
@@ -807,8 +813,8 @@ function ProfileTab() {
 
           {/* Email — read only */}
           <div>
-            <label className="text-sm font-medium mb-2 block">Email</label>
-            <Input value={user.email || '—'} disabled className="bg-muted/30" />
+            <label htmlFor={emailId} className="text-sm font-medium mb-2 block">Email</label>
+            <Input id={emailId} value={user.email || '—'} disabled className="bg-muted/30" />
           </div>
           </div>
 
@@ -828,16 +834,18 @@ function ProfileTab() {
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <label className="text-sm font-medium mb-2 block">Role / Title</label>
+            <label htmlFor={roleId} className="text-sm font-medium mb-2 block">Role / Title</label>
             <Input
+              id={roleId}
               placeholder="e.g. COO, Product Manager"
               value={role}
               onChange={(e) => setRole(e.target.value)}
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Company</label>
+            <label htmlFor={companyId} className="text-sm font-medium mb-2 block">Company</label>
             <Input
+              id={companyId}
               placeholder="e.g. Acme Inc"
               value={company}
               onChange={(e) => setCompany(e.target.value)}
@@ -845,7 +853,7 @@ function ProfileTab() {
           </div>
           </div>
           <div>
-            <label className="text-sm font-medium mb-1.5 block">Work style / How I communicate</label>
+            <label htmlFor={workStyleId} className="text-sm font-medium mb-1.5 block">Work style / How I communicate</label>
             <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[10px] font-medium text-purple-600 dark:text-purple-400 mb-1.5">
               <Sparkles className="w-3 h-3" /> AI Context
             </span>
@@ -853,6 +861,7 @@ function ProfileTab() {
               The AI uses this to match your tone and give better answers. Be direct — describe how you think and communicate.
             </p>
             <Textarea
+              id={workStyleId}
               rows={3}
               placeholder={'Examples:\n• "Direct. Give me the bottom line first, details after."\n• "I\'m a COO — I think in systems and tradeoffs."\n• "Skip the preamble. Just tell me what to do next."'}
               value={workStyle}
