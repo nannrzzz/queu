@@ -506,6 +506,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
         extra_workspace_pack: String(normalizedExtraWorkspacePack),
       },
       subscription_data: {
+        trial_period_days: 14,
         metadata: {
           workspace_id: workspaceId,
           user_id: auth.userId,
@@ -890,6 +891,98 @@ async function handleSubscriptionDeleted(event: Stripe.Event): Promise<void> {
   });
 }
 
+async function handleTrialWillEnd(event: Stripe.Event, stripe: Stripe): Promise<void> {
+  try {
+    const subscription = event.data.object as Stripe.Subscription;
+    const customerId = asStringId(subscription.customer);
+    if (!customerId) {
+      console.warn('[stripe] trial_will_end: missing customer id', { eventId: event.id, subscriptionId: subscription.id });
+      return;
+    }
+
+    const customer = await stripe.customers.retrieve(customerId);
+    if (!customer || customer.deleted) return;
+
+    const email = (customer as Stripe.Customer).email;
+    const name = (customer as Stripe.Customer).name ?? '';
+    if (!email) {
+      console.warn('[stripe] trial_will_end: customer has no email', { customerId });
+      return;
+    }
+
+    let monthlyCents = 0;
+    for (const item of subscription.items.data) {
+      const unit = item.price.unit_amount ?? 0;
+      const qty = item.quantity ?? 1;
+      const interval = item.price.recurring?.interval ?? 'month';
+      const ic = item.price.recurring?.interval_count ?? 1;
+      let cents = unit * qty;
+      if (interval === 'year') cents = cents / (12 * ic);
+      else cents = cents / ic;
+      monthlyCents += cents;
+    }
+    const amount = (Math.round(monthlyCents) / 100).toLocaleString('en-US', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    });
+
+    const endDate = subscription.trial_end
+      ? new Date(subscription.trial_end * 1000).toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+        })
+      : 'soon';
+
+    let billingUrl = 'https://queu.app/settings?tab=billing';
+    try {
+      const appUrl = getAppUrl();
+      if (!appUrl) {
+        console.warn('[stripe] trial_will_end: app URL missing, using fallback billing URL');
+      } else {
+        billingUrl = `${appUrl}/settings?tab=billing`;
+      }
+    } catch (err) {
+      console.warn('[stripe] trial_will_end: failed to resolve app URL, using fallback billing URL', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) {
+      console.warn('[stripe] trial_will_end: RESEND_API_KEY not set; skipping email');
+      return;
+    }
+
+    const firstName = name ? name.split(' ')[0] : 'there';
+    const subject = 'Your Queu Pro trial ends in 3 days';
+    const html = `<!DOCTYPE html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1a1a1a;line-height:1.6;">
+      <p>Hi ${firstName},</p>
+      <p>Your 14-day Queu Pro trial ends on <strong>${endDate}</strong>. On that day your card will be charged <strong>$${amount}/mo</strong> and your Pro features (AI assistant, auto-prep, briefings) keep working - no action needed to continue.</p>
+      <p>If Queu Pro isn't for you, you can cancel anytime before then with no charge:</p>
+      <p><a href="${billingUrl}" style="display:inline-block;background:#7C3AED;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;">Manage billing</a></p>
+      <p style="color:#666;font-size:13px;">Questions? Just reply to this email.</p>
+      <p style="color:#666;font-size:13px;">- The Queu team</p>
+    </body></html>`;
+
+    const resendResponse = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: 'Queu <invites@queu.app>', to: [email], subject, html }),
+    });
+
+    if (!resendResponse.ok) {
+      const errBody = await resendResponse.text();
+      console.error('[stripe] trial_will_end: resend send failed', { status: resendResponse.status, body: errBody });
+      return;
+    }
+
+    console.log('[stripe] trial_will_end reminder sent', { customerId, endDate });
+  } catch (err) {
+    console.error('[stripe] handleTrialWillEnd failed', err instanceof Error ? err.message : String(err));
+  }
+}
+
 async function handleInvoicePaymentStatus(event: Stripe.Event, status: PlanStatus): Promise<void> {
   const invoice = event.data.object as Stripe.Invoice;
   const subscriptionId = getInvoiceSubscriptionId(invoice);
@@ -986,6 +1079,9 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
         break;
       case 'customer.subscription.deleted':
         await handleSubscriptionDeleted(event);
+        break;
+      case 'customer.subscription.trial_will_end':
+        await handleTrialWillEnd(event, stripe);
         break;
       case 'invoice.payment_failed':
         await handleInvoicePaymentStatus(event, 'past_due');
