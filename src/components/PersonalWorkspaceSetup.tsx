@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { Sparkles, Building, Home, ChevronRight } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -44,6 +44,7 @@ export function PersonalWorkspaceSetup({ open, workspaceId, onComplete }: Person
   const [color, setColor] = useState('bg-violet-500');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const workspaceNameId = useId();
 
   const handleSave = async () => {
     if (!name.trim() || !workspaceId) return;
@@ -93,8 +94,9 @@ export function PersonalWorkspaceSetup({ open, workspaceId, onComplete }: Person
             <div className="space-y-4 pt-1">
               {/* Name */}
               <div>
-                <label className="text-sm font-medium mb-1.5 block">Workspace name</label>
+                <label htmlFor={workspaceNameId} className="text-sm font-medium mb-1.5 block">Workspace name</label>
                 <Input
+                  id={workspaceNameId}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="My Workspace"

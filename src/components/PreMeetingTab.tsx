@@ -450,8 +450,8 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
         <div className="bg-card shadow-sm sticky top-0 z-10 border-b border-border/50">
           <div className="px-4 py-4 space-y-3">
             <div className="flex items-center gap-3">
-              <Button variant="ghost" size="sm" onClick={onBack} className="rounded-full w-10 h-10 p-0">
-                <ArrowLeft className="w-5 h-5" />
+              <Button variant="ghost" size="sm" onClick={onBack} aria-label="Back" className="rounded-full w-10 h-10 p-0">
+                <ArrowLeft className="w-5 h-5" aria-hidden="true" />
               </Button>
               <div className="flex-1 min-w-0">
                 <h1 className="font-bold text-foreground truncate">{meetingTitle}</h1>

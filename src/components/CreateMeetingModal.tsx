@@ -642,10 +642,11 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
                 type="button"
                 variant="outline"
                 size="icon"
+                aria-label="Add attendee"
                 onClick={addAttendee}
                 disabled={!attendeeEmail.includes('@')}
               >
-                <UserPlus className="w-4 h-4" />
+                <UserPlus className="w-4 h-4" aria-hidden="true" />
               </Button>
             </div>
           </div>

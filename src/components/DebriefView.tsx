@@ -530,8 +530,8 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
       {/* Header — hidden when embedded in MeetingView */}
       {!hideHeader && (
       <div className="flex items-start gap-4">
-        <Button variant="ghost" size="sm" onClick={onBack} className="mt-1">
-          <ArrowLeft className="w-4 h-4" />
+        <Button variant="ghost" size="sm" onClick={onBack} aria-label="Back" className="mt-1">
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         </Button>
         <div className="flex-1">
           <div className="flex items-center gap-3 flex-wrap">
@@ -1180,6 +1180,7 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
           <DialogHeader><DialogTitle>Create Task</DialogTitle></DialogHeader>
           <Input
             value={taskTitle}
+            aria-label="Task title"
             onChange={(e) => setTaskTitle(e.target.value)}
             placeholder="Task title"
             onKeyDown={(e) => e.key === "Enter" && handleCreateTask()}
