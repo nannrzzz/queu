@@ -228,6 +228,7 @@ export const ai = {
     post<{ generated: number; skipped: number }>('/ai/auto-prep', { workspaceId }),
 
   dailyBrief: (input: {
+    workspaceId: string;
     userName: string;
     todayDate: string;
     meetingsToday: Array<{ title: string; time: string; attendees?: string[] }>;

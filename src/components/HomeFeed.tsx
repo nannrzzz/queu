@@ -435,10 +435,15 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     }
   })();
 
+  // Workspace scope first: 'all' shows every workspace's tasks; 'current' restricts
+  // to the active workspace (legacy/unscoped tasks with no workspaceId stay visible).
+  const scopedTasks = workspaceScope === 'all'
+    ? tasks
+    : tasks.filter((t) => t.workspaceId === currentWorkspaceId || t.workspaceId == null);
   // Base task list — members only see tasks assigned to them
   const memberVisibleTasks = canSeeAll
-    ? tasks
-    : tasks.filter((t) =>
+    ? scopedTasks
+    : scopedTasks.filter((t) =>
         t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
         t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase()
       );

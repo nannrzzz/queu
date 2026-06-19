@@ -3,6 +3,7 @@ import { Loader2, RefreshCw, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ai } from '@/lib/api';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useTaskStore } from '@/store/useTaskStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { scopedClientKey } from '@/lib/clientStateScope';
@@ -70,6 +71,11 @@ function buildRequest(userName: string) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayIso = today.toISOString().slice(0, 10);
+  const wsState = useWorkspaceStore.getState();
+  const workspaceId =
+    wsState.currentWorkspaceId
+    || wsState.workspaces[0]?.id
+    || '';
   const allMeetings = useMeetingStore.getState().meetings;
   const allTasks = useTaskStore.getState().tasks;
 
@@ -96,6 +102,7 @@ function buildRequest(userName: string) {
   return {
     todayIso,
     payload: {
+      workspaceId,
       userName,
       todayDate: getTodayDateLabel(),
       meetingsToday,
@@ -145,6 +152,12 @@ export function DailyBriefCard({ userName }: DailyBriefCardProps) {
 
   const generateBrief = async () => {
     const { todayIso, payload, isEmpty } = buildRequest(userName);
+
+    if (!payload.workspaceId) {
+      setBrief(null);
+      setStatus('quiet');
+      return;
+    }
 
     if (isEmpty) {
       window.speechSynthesis?.cancel?.();

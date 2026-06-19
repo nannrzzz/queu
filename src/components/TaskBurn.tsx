@@ -215,11 +215,16 @@ export function TaskBurn({ open, onClose, onNavigate }: TaskBurnProps) {
   useEffect(() => {
     if (!open) return;
     const ws = currentWorkspace();
+    // Honor the home page's workspace scope toggle. 'all' burns across every
+    // workspace; 'current' (default) restricts to the active workspace.
+    const scope = (typeof window !== 'undefined'
+      ? window.localStorage.getItem('queu-homefeed-workspace-scope')
+      : null) === 'all' ? 'all' : 'current';
     const todayStr = new Date().toISOString().slice(0, 10);
     const queue = tasks
       .filter((t) => {
         if (t.status === 'completed') return false;
-        if (ws?.id && t.workspaceId && t.workspaceId !== ws.id) return false;
+        if (scope === 'current' && ws?.id && t.workspaceId && t.workspaceId !== ws.id) return false;
         if (!t.dueDate || t.dueDate === 'No due date') return false;
         if (!/^\d{4}-\d{2}-\d{2}/.test(t.dueDate)) return false;
         return t.dueDate.slice(0, 10) <= todayStr;
