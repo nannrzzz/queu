@@ -161,7 +161,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                 </div>
                 <div>
                   <h2 className="font-bold text-foreground">Queu AI Assistant</h2>
-                  <p className="text-sm text-muted-foreground">Powered by GPT-4o mini</p>
+                  <p className="text-sm text-muted-foreground">Powered by AI</p>
                 </div>
               </div>
             </div>

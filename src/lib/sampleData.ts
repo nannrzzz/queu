@@ -110,7 +110,7 @@ export async function injectSampleData(
           },
           {
             title: '✅ Sample Task: Invite a teammate',
-            description: 'Go to Settings → Workspace, or tap Friends, to invite someone. They\'ll get an email with a link to join your workspace.',
+            description: 'Go to Settings → Workspace, or tap Members, to invite someone. They\'ll get an email with a link to join your workspace.',
             priority: 'low' as const,
             due_date: nextWeek.toISOString().slice(0, 10),
           },
