@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { withQueuVoiceJson } from './queuVoice.ts';
+import { AI_MODELS } from './aiModels.ts';
 
 export interface DebriefResult {
   topics: Array<{ id: string; title: string; summary: string; outcome: string }>;
@@ -29,7 +30,7 @@ export async function runDebriefExtraction(
     : input;
 
   const completion = await getOpenAI().chat.completions.create({
-    model: 'gpt-4o-mini',
+    model: AI_MODELS.beefy,
     messages: [
       {
         role: 'system',
@@ -59,7 +60,7 @@ Guidelines:
       },
     ],
     temperature: 0.3,
-    max_tokens: 2048,
+    max_completion_tokens: 2048,
     response_format: { type: 'json_object' },
   });
 

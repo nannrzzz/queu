@@ -9,6 +9,7 @@ import { buildOpenAiTools, runToolCall } from '../lib/aiTools.ts';
 import { getUserTier } from '../lib/mcp.ts';
 import type { McpContext } from '../lib/mcp.ts';
 import { runDebriefExtraction } from '../lib/debrief.ts';
+import { AI_MODELS } from '../lib/aiModels.ts';
 
 export const aiRouter = Router();
 
@@ -272,13 +273,13 @@ async function generateBriefData(input: Omit<BriefRequestBody, 'workspaceId'>): 
   ].join('\n');
 
   const completion = await getOpenAI().chat.completions.create({
-    model: 'gpt-4o-mini',
+    model: AI_MODELS.beefy,
     messages: [
       { role: 'system', content: withQueuVoiceJson('You are Queu\'s Smart Brief generator. Output the JSON schema only. Field values are plain text — no markdown.') },
       { role: 'user', content: prompt },
     ],
     temperature: 0.4,
-    max_tokens: 1024,
+    max_completion_tokens: 1024,
     response_format: { type: 'json_object' },
   });
 
@@ -361,12 +362,12 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
     let lastAssistantReply = 'No response generated.';
     for (let iteration = 0; iteration < 5; iteration += 1) {
       const completion = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
+        model: AI_MODELS.basic,
         messages: chatMessages,
         tools,
         tool_choice: 'auto',
         temperature: 0.7,
-        max_tokens: 1024,
+        max_completion_tokens: 1024,
       });
 
       const assistantMessage = completion.choices[0]?.message;
@@ -450,7 +451,7 @@ ${activities.map((a, i) => `${i + 1}. ${a}`).join('\n')}`;
 
     try {
       const completion = await getOpenAI().chat.completions.create({
-        model: 'gpt-4o-mini',
+        model: AI_MODELS.beefy,
         messages: [
           {
             role: 'system',
@@ -461,7 +462,7 @@ ${activities.map((a, i) => `${i + 1}. ${a}`).join('\n')}`;
           { role: 'user', content: prompt },
         ],
         temperature: 0.5,
-        max_tokens: 512,
+        max_completion_tokens: 512,
       });
       res.json({ summary: completion.choices[0]?.message?.content ?? '' });
     } catch (err) {
@@ -494,13 +495,13 @@ aiRouter.post(
 
     try {
       const completion = await getOpenAI().chat.completions.create({
-        model: 'gpt-4o-mini',
+        model: AI_MODELS.basic,
         messages: [
           { role: 'system', content: withQueuVoiceJson('You extract concrete action items from meeting notes. Title each one in 80 chars or less, verb-first.') },
           { role: 'user', content: prompt },
         ],
         temperature: 0.2,
-        max_tokens: 512,
+        max_completion_tokens: 512,
         response_format: { type: 'json_object' },
       });
       const parsed = JSON.parse(completion.choices[0]?.message?.content ?? '{"actions":[]}');
@@ -772,7 +773,7 @@ aiRouter.post('/daily-brief', requireMember(), async (req: Request<Record<string
 
   try {
     const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: AI_MODELS.beefy,
       messages: [
         {
           role: 'system',
@@ -795,7 +796,7 @@ Style:
         { role: 'user', content: prompt },
       ],
       temperature: 0.5,
-      max_tokens: 600,
+      max_completion_tokens: 600,
       response_format: { type: 'json_object' },
     });
 
@@ -887,13 +888,13 @@ aiRouter.post('/agenda', requireMember(), async (req: Request<Record<string, str
 
   try {
     const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: AI_MODELS.beefy,
       messages: [
         { role: 'system', content: withQueuVoice('You write tight, time-boxed meeting agendas. Founding-engineer energy — no fluff.') },
         { role: 'user', content: prompt },
       ],
       temperature: 0.4,
-      max_tokens: 600,
+      max_completion_tokens: 600,
     });
     res.json({ agenda: completion.choices[0]?.message?.content ?? '' });
   } catch (err) {

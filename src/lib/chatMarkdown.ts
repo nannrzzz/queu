@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify';
 /**
  * Lightweight, dependency-free Markdown → safe HTML for AI chat bubbles.
  *
- * The AI Assistant (gpt-4o-mini) leaks Markdown (**bold**, lists, `code`, ###)
+ * The AI Assistant model can leak Markdown (**bold**, lists, `code`, ###)
  * even when told not to — models drift to it for structure, especially while
  * listing tasks mid tool-call. Rather than fight the model, we render the
  * Markdown properly so it reads cleanly, then sanitize with DOMPurify (already

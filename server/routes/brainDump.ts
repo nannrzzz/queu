@@ -6,6 +6,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { assertWorkspaceMember, requireAuth, verifyClerkJwt } from '../lib/auth.ts';
 import { createRateLimit } from '../lib/rateLimit.ts';
+import { AI_MODELS } from '../lib/aiModels.ts';
 import type { Database } from '../../src/lib/database';
 
 export const brainDumpRouter = Router();
@@ -167,7 +168,7 @@ brainDumpRouter.post('/extract', async (req: Request, res: Response) => {
       : '';
 
     const completion = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: AI_MODELS.basic,
       temperature: 0.2,
       response_format: { type: 'json_object' },
       messages: [
