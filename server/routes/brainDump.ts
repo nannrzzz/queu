@@ -105,6 +105,8 @@ brainDumpRouter.post(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('[brain-dump/transcribe]', message);
+      const { captureException } = await import('@sentry/node');
+      captureException(err, { tags: { route: 'brain-dump/transcribe' } });
       res.status(500).json({ error: 'Failed to transcribe audio' });
     }
   }
@@ -230,6 +232,8 @@ Rules:
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[brain-dump/extract]', message);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'brain-dump/extract' }, extra: { workspaceId } });
     res.status(500).json({ error: 'Failed to extract brain dump items' });
   }
 });
@@ -295,6 +299,8 @@ brainDumpRouter.post('/session', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[brain-dump/session]', message);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'brain-dump/session' }, extra: { userId, workspaceId } });
     res.status(500).json({ error: 'Failed to save brain dump session' });
   }
 });
@@ -321,6 +327,8 @@ brainDumpRouter.get('/pending', async (req: Request, res: Response) => {
     res.json({ sessions: data ?? [] });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'brain-dump/pending' }, extra: { userId: auth.userId } });
     res.status(500).json({ error: 'Failed to load brain dump sessions' });
   }
 });
@@ -347,6 +355,8 @@ brainDumpRouter.patch('/item/:id', async (req: Request, res: Response) => {
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'brain-dump/item-update' }, extra: { itemId: id, userId: auth.userId } });
     res.status(500).json({ error: 'Failed to update brain dump item' });
   }
 });
@@ -431,6 +441,8 @@ brainDumpRouter.post('/commit', async (req: Request, res: Response) => {
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'brain-dump/commit' }, extra: { itemId, userId } });
     res.status(500).json({ error: 'Failed to commit brain dump item' });
   }
 });
@@ -453,6 +465,8 @@ brainDumpRouter.delete('/item/:id', async (req: Request, res: Response) => {
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'brain-dump/item-delete' }, extra: { itemId: id, userId: auth.userId } });
     res.status(500).json({ error: 'Failed to delete brain dump item' });
   }
 });
@@ -498,6 +512,8 @@ brainDumpRouter.post('/audit', async (req: Request, res: Response) => {
     res.json({ ok: true });
   } catch (err) {
     console.error('[brain-dump/audit]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'brain-dump/audit' }, extra: { userId, workspaceId } });
     res.json({ ok: false });
   }
 });

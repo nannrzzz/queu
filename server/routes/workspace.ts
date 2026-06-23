@@ -415,6 +415,8 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[workspace/invite]', message);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'workspace/invite' }, extra: { workspaceId, inviterId: auth.userId, email: normalizedEmail } });
     res.status(500).json({ error: 'Invite email failed' });
   }
 });

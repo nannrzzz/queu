@@ -196,7 +196,9 @@ router.get(["/connect", "/auth-url"], async (req: Request, res: Response) => {
   let state: string;
   try {
     state = await storeZoomState(auth.userId);
-  } catch {
+  } catch (err: unknown) {
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'zoom/connect' }, extra: { userId: auth.userId } });
     res.status(500).json({ error: 'Failed to prepare Zoom authorization' });
     return;
   }
@@ -289,6 +291,8 @@ router.get("/callback", async (req: Request, res: Response) => {
     res.redirect(`${frontendUrl}/settings?tab=integrations&zoom=connected`);
   } catch (err) {
     console.error("[zoom/callback]", err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'zoom/callback' } });
     const frontendUrl = process.env.FRONTEND_URL ?? "http://localhost:3000";
     res.redirect(`${frontendUrl}/settings?tab=integrations&zoom=error`);
   }
@@ -348,10 +352,16 @@ router.get("/transcript/:meetingId", async (req: Request, res: Response) => {
   } catch (err) {
     if (err && typeof err === 'object' && 'status' in err && 'message' in err) {
       const typed = err as ZoomTranscriptFetchError;
+      if (typed.status >= 500) {
+        const { captureException } = await import('@sentry/node');
+        captureException(err, { tags: { route: 'zoom/transcript' }, extra: { meetingId, userId: auth.userId, status: typed.status } });
+      }
       res.status(typed.status).json({ error: typed.message });
       return;
     }
     console.error("[zoom/transcript]", err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'zoom/transcript' }, extra: { meetingId, userId: auth.userId } });
     res.status(500).json({ error: "Internal error fetching transcript" });
   }
 });

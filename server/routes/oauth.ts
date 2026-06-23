@@ -494,6 +494,8 @@ oauthRouter.get('/oauth/authorize', async (req, res) => {
   try {
     workspaces = await loadUserWorkspaces(userId);
   } catch (err) {
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'oauth/authorize' }, extra: { userId, clientId } });
     return jsonError(res, 500, 'server_error', err instanceof Error ? err.message : String(err));
   }
 
@@ -770,6 +772,8 @@ async function handleAuthorizationCodeGrant(req: Request, res: Response, body: R
       scope: tokenSet.scope,
     });
   } catch (err) {
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'oauth/token' }, extra: { clientId } });
     return jsonError(res, 500, 'server_error', err instanceof Error ? err.message : String(err));
   }
 }
