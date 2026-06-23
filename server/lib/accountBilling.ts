@@ -34,7 +34,7 @@ const DEFAULT_FREE: Omit<AccountBilling, 'user_id'> = {
 };
 
 export async function getAccountBilling(userId: string): Promise<AccountBilling> {
-  const { data } = await (supabaseAdmin as any)
+  const { data } = await supabaseAdmin
     .from('account_billing')
     .select('*')
     .eq('user_id', userId)
@@ -51,14 +51,14 @@ export async function getAccountBilling(userId: string): Promise<AccountBilling>
  * needs the lookup.
  */
 export async function getAiEnabledWorkspaceIds(userId: string): Promise<Set<string>> {
-  const { data: owned } = await (supabaseAdmin as any)
+  const { data: owned } = await supabaseAdmin
     .from('workspaces')
     .select('id')
     .eq('owner_id', userId);
   const ownedIds = (owned ?? []).map((row: { id: string }) => row.id);
   if (ownedIds.length === 0) return new Set();
 
-  const { data: state } = await (supabaseAdmin as any)
+  const { data: state } = await supabaseAdmin
     .from('workspace_ai_state')
     .select('workspace_id')
     .eq('ai_enabled', true)
@@ -68,7 +68,7 @@ export async function getAiEnabledWorkspaceIds(userId: string): Promise<Set<stri
 }
 
 export async function countOwnedWorkspaces(userId: string): Promise<number> {
-  const { count } = await (supabaseAdmin as any)
+  const { count } = await supabaseAdmin
     .from('workspaces')
     .select('id', { count: 'exact', head: true })
     .eq('owner_id', userId);

@@ -70,7 +70,7 @@ export function ProjectMembersPanel({
       avatar: r.avatar as string | null,
     })));
     setProjMembers(
-      ((pmRes.data ?? []) as ProjectMemberRow[]).map((r) => {
+      ((pmRes.data ?? []) as unknown as ProjectMemberRow[]).map((r) => {
         const workspaceMember = Array.isArray((r as { workspace_members?: unknown }).workspace_members)
           ? ((r as { workspace_members?: Array<{ name: string; avatar: string | null }> }).workspace_members?.[0] ?? null)
           : ((r as { workspace_members?: { name: string; avatar: string | null } | null }).workspace_members ?? null);
@@ -88,7 +88,7 @@ export function ProjectMembersPanel({
       color: r.color as string,
     })));
     setProjGroups(
-      ((pgRes.data ?? []) as ProjectGroupRow[]).map((r) => {
+      ((pgRes.data ?? []) as unknown as ProjectGroupRow[]).map((r) => {
         const workspaceGroup = Array.isArray((r as { workspace_groups?: unknown }).workspace_groups)
           ? ((r as { workspace_groups?: Array<{ name: string; color: string }> }).workspace_groups?.[0] ?? null)
           : ((r as { workspace_groups?: { name: string; color: string } | null }).workspace_groups ?? null);

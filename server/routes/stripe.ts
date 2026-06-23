@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import Stripe from 'stripe';
 import { getClerkUser, verifyClerkJwt } from '../lib/auth.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
+import type { Json } from '../../src/lib/database';
 
 export const stripeRouter = Router();
 
@@ -203,7 +204,7 @@ function mergeDefined<T extends object>(base: T, patch: Partial<T>): T {
 }
 
 async function getAccountBillingByUserId(userId: string): Promise<AccountBillingRow | null> {
-  const { data, error } = await (supabaseAdmin as any)
+  const { data, error } = await supabaseAdmin
     .from('account_billing')
     .select('*')
     .eq('user_id', userId)
@@ -214,7 +215,7 @@ async function getAccountBillingByUserId(userId: string): Promise<AccountBilling
 }
 
 async function getAccountBillingBySubscriptionId(subscriptionId: string): Promise<AccountBillingRow | null> {
-  const { data, error } = await (supabaseAdmin as any)
+  const { data, error } = await supabaseAdmin
     .from('account_billing')
     .select('*')
     .eq('stripe_subscription_id', subscriptionId)
@@ -225,7 +226,7 @@ async function getAccountBillingBySubscriptionId(subscriptionId: string): Promis
 }
 
 async function getAccountBillingByCustomerId(customerId: string): Promise<AccountBillingRow | null> {
-  const { data, error } = await (supabaseAdmin as any)
+  const { data, error } = await supabaseAdmin
     .from('account_billing')
     .select('*')
     .eq('stripe_customer_id', customerId)
@@ -251,16 +252,21 @@ async function upsertAccountBilling(userId: string, patch: Partial<AccountBillin
     merged.created_at = merged.updated_at;
   }
 
-  const { error } = await (supabaseAdmin as any)
+  // supabase-js's generated Insert type is `Partial<Row> & Record<string,
+  // unknown>`; a concrete, fully-populated Row literal fails the index-signature
+  // check on the single-object overload. Spreading into a plain object satisfies
+  // Record<string, unknown> while keeping the value identical at runtime. This
+  // is the typed replacement for the old `(supabaseAdmin as any)` cast.
+  const { error } = await supabaseAdmin
     .from('account_billing')
-    .upsert(merged, { onConflict: 'user_id' });
+    .upsert({ ...merged }, { onConflict: 'user_id' });
 
   if (error) throw new Error(error.message);
   return merged;
 }
 
 async function getLegacyOwnerBySubscriptionId(subscriptionId: string): Promise<string | null> {
-  const { data, error } = await (supabaseAdmin as any)
+  const { data, error } = await supabaseAdmin
     .from('workspaces')
     .select('owner_id')
     .eq('stripe_subscription_id', subscriptionId)
@@ -271,7 +277,7 @@ async function getLegacyOwnerBySubscriptionId(subscriptionId: string): Promise<s
 }
 
 async function getLegacyOwnerByCustomerId(customerId: string): Promise<string | null> {
-  const { data, error } = await (supabaseAdmin as any)
+  const { data, error } = await supabaseAdmin
     .from('workspaces')
     .select('owner_id')
     .eq('stripe_customer_id', customerId)
@@ -306,7 +312,7 @@ async function resolveBillingUserId(subscriptionId: string | null, customerId: s
 }
 
 async function getPrimaryOwnedWorkspaceId(ownerId: string): Promise<string | null> {
-  const { data, error } = await (supabaseAdmin as any)
+  const { data, error } = await supabaseAdmin
     .from('workspaces')
     .select('id')
     .eq('owner_id', ownerId)
@@ -324,7 +330,7 @@ async function setPrimaryWorkspaceAiEnabled(ownerId: string, enabled: boolean): 
 
   // set_workspace_ai_enabled is defined in the 20260610 migration; Supabase
   // type-gen runs post-merge so cast to any for now.
-  const { error } = await (supabaseAdmin as any).rpc('set_workspace_ai_enabled', {
+  const { error } = await supabaseAdmin.rpc('set_workspace_ai_enabled', {
     p_workspace_id: workspaceId,
     p_enabled: enabled,
   });
@@ -333,7 +339,7 @@ async function setPrimaryWorkspaceAiEnabled(ownerId: string, enabled: boolean): 
 }
 
 async function updateLegacyWorkspacesByOwner(ownerId: string, patch: Record<string, unknown>): Promise<void> {
-  const { error } = await (supabaseAdmin as any)
+  const { error } = await supabaseAdmin
     .from('workspaces')
     .update(patch)
     .eq('owner_id', ownerId);
@@ -342,7 +348,7 @@ async function updateLegacyWorkspacesByOwner(ownerId: string, patch: Record<stri
 }
 
 async function updateLegacyWorkspacesBySubscription(subscriptionId: string, patch: Record<string, unknown>): Promise<void> {
-  const { error } = await (supabaseAdmin as any)
+  const { error } = await supabaseAdmin
     .from('workspaces')
     .update(patch)
     .eq('stripe_subscription_id', subscriptionId);
@@ -351,7 +357,7 @@ async function updateLegacyWorkspacesBySubscription(subscriptionId: string, patc
 }
 
 async function getOwnerAccount(workspaceId: string, ownerId: string): Promise<OwnerAccountContext | null> {
-  const { data: workspaceData, error: workspaceError } = await (supabaseAdmin as any)
+  const { data: workspaceData, error: workspaceError } = await supabaseAdmin
     .from('workspaces')
     .select('id, owner_id, stripe_customer_id, stripe_subscription_id')
     .eq('id', workspaceId)
@@ -475,7 +481,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     if (customerId) {
       await upsertAccountBilling(auth.userId, { stripe_customer_id: customerId });
 
-      const { error: updateWorkspaceCustomerError } = await (supabaseAdmin as any)
+      const { error: updateWorkspaceCustomerError } = await supabaseAdmin
         .from('workspaces')
         .update({ stripe_customer_id: customerId })
         .eq('id', workspaceId);
@@ -752,7 +758,7 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
     return;
   }
 
-  const { data: workspaceData, error: workspaceError } = await (supabaseAdmin as any)
+  const { data: workspaceData, error: workspaceError } = await supabaseAdmin
     .from('workspaces')
     .select('id, owner_id')
     .eq('id', workspaceId)
@@ -1063,7 +1069,7 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
   // still receive the FULL event object (they need name/email to set up
   // billing) — only the persisted payload is scrubbed.
   const scrubbedPayload = scrubEventPayload(event);
-  const { error: insertError } = await (supabaseAdmin as any)
+  const { error: insertError } = await supabaseAdmin
     .from('stripe_events')
     .insert({
       id: event.id,
@@ -1071,12 +1077,15 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
       workspace_id: context.workspaceId,
       customer_id: context.customerId,
       subscription_id: context.subscriptionId,
-      payload: scrubbedPayload,
+      // scrubEventPayload returns Record<string, unknown>; the column is jsonb
+      // (typed Json). The scrubbed Stripe event is JSON-serializable by
+      // construction, so this cast is safe and replaces the old `as any`.
+      payload: scrubbedPayload as Json,
     });
 
   if (insertError) {
     if (insertError.code === '23505') {
-      const { data: existing } = await (supabaseAdmin as any)
+      const { data: existing } = await supabaseAdmin
         .from('stripe_events')
         .select('processed_at')
         .eq('id', event.id)
@@ -1116,7 +1125,7 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
         console.log('[stripe] unhandled event type:', event.type);
     }
 
-    const { error: processedError } = await (supabaseAdmin as any)
+    const { error: processedError } = await supabaseAdmin
       .from('stripe_events')
       .update({ processed_at: new Date().toISOString() })
       .eq('id', event.id);

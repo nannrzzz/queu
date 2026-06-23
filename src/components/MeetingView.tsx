@@ -487,7 +487,7 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
       });
       return;
     }
-    setActivity((data as DbActivity[]).map((row) => ({
+    setActivity((data as unknown as DbActivity[]).map((row) => ({
       id: row.id, type: row.type,
       user: { name: row.user_name, avatar: row.user_avatar ?? '' },
       content: row.content, timestamp: formatTimestamp(row.created_at),

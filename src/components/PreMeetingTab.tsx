@@ -179,7 +179,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
       return;
     }
 
-    setActivity((data ?? []) as DbActivity[]);
+    setActivity((data ?? []) as unknown as DbActivity[]);
   };
 
   const loadActionItems = async () => {
