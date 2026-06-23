@@ -547,6 +547,14 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
       res.status(500).json({ error: 'Failed to join workspace' });
       return;
     }
+    await logActivity({
+      workspaceId: inv.workspace_id,
+      actorUserId: auth.userId,
+      actorName: resolvedName,
+      actorAvatar: clerkUser?.imageUrl ?? null,
+      eventType: 'member_joined',
+      entityTitle: resolvedName,
+    });
   }
 
   // Mark invite accepted
