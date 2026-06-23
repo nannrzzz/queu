@@ -55,6 +55,7 @@ const ProjectAIChatbot = lazy(() => import('./components/ProjectAIChatbot').then
 const BrainDumpPage = lazy(() => import('./components/BrainDumpPage').then((m) => ({ default: m.BrainDumpPage })));
 const AdminPage = lazy(() => import('./components/AdminPage').then((m) => ({ default: m.AdminPage })));
 const WeeklyDigest = lazy(() => import('./components/WeeklyDigest').then((m) => ({ default: m.WeeklyDigest })));
+const ActivityView = lazy(() => import('./components/ActivityView').then((m) => ({ default: m.ActivityView })));
 const DebriefView = lazy(() => import('./components/DebriefView').then((m) => ({ default: m.DebriefView })));
 const MeetingView = lazy(() => import('./components/MeetingView').then((m) => ({ default: m.MeetingView })));
 const PreMeetingTab = lazy(() => import('./components/PreMeetingTab').then((m) => ({ default: m.PreMeetingTab })));
@@ -180,6 +181,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'brain-dump': return '/brain-dump';
       case 'admin': return '/admin';
       case 'weekly-digest': return '/weekly-digest';
+      case 'activity': return '/activity';
       case 'ai-chatbot': return '/ai-chatbot';
       case 'pre-meeting':
         return meetingId ? `/meeting/${encodeURIComponent(meetingId)}/prep` : null;
@@ -472,6 +474,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
                   onMeetingSelect={handleMeetingSelect}
                 />
               )} />
+              <Route path="/activity" element={wrap('activity', <ActivityView />)} />
               <Route path="/meeting/:meetingId/prep" element={<PreMeetingRoute />} />
               <Route path="/meeting/:meetingId/debrief" element={<DebriefRoute />} />
               <Route path="/meeting/:meetingId" element={<MeetingRoute />} />

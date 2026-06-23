@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Home, CheckSquare, FolderOpen, Bot, CalendarDays, Users, Settings, MessageSquare, ShieldAlert, MoreHorizontal, X, HelpCircle, StickyNote, BarChart2 } from 'lucide-react';
+import { Home, CheckSquare, FolderOpen, Bot, CalendarDays, Users, Settings, MessageSquare, ShieldAlert, MoreHorizontal, X, HelpCircle, StickyNote, Activity } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { useBrainDumpStore } from '@/store/useBrainDumpStore';
@@ -36,7 +36,7 @@ export function BottomNav({ isAdmin = false, onFeedback, onHelp }: BottomNavProp
     return t.dueDate.slice(0, 10) < todayStr;
   }).length;
 
-  const morePaths = ['/notes', '/members', '/ai-chat', '/weekly-digest', '/settings', '/admin'];
+  const morePaths = ['/notes', '/members', '/ai-chat', '/activity', '/settings', '/admin'];
   const isMoreActive = morePaths.includes(location.pathname);
 
   return (
@@ -63,7 +63,7 @@ export function BottomNav({ isAdmin = false, onFeedback, onHelp }: BottomNavProp
                 { path: '/notes',         label: 'Notes',    icon: StickyNote },
                 { path: '/members',       label: 'Members',  icon: Users },
                 { path: '/ai-chat',       label: 'AI',       icon: Bot },
-                { path: '/weekly-digest', label: 'Digest',   icon: BarChart2 },
+                { path: '/activity',      label: 'Activity', icon: Activity },
                 { path: '/settings',      label: 'Settings', icon: Settings },
               ].map(({ path, label, icon: Icon }) => (
                 <button
