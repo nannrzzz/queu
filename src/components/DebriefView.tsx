@@ -9,7 +9,7 @@ import { useUserStore } from "../store/useUserStore";
 import { useWorkspaceStore } from "../store/useWorkspaceStore";
 import { useFeature } from "../hooks/useFeature";
 import { supabase } from "../lib/supabase";
-import { emailApi, aiDebrief, zoom, brainDump } from "../lib/api";
+import { emailApi, aiDebrief, zoom, brainDump, logActivity } from "@/lib/api";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Badge } from "./ui/badge";
@@ -604,6 +604,13 @@ export function DebriefView({ meetingId, onBack, hideHeader = false }: DebriefVi
                       senderName: user.name,
                     });
                     toast.success(`Summary emailed to ${sent} attendee${sent !== 1 ? 's' : ''}`);
+                    void logActivity({
+                      workspaceId,
+                      eventType: 'meeting_debriefed',
+                      entityId: meeting.id,
+                      entityTitle: meeting.title,
+                      projectId: (meeting as { projectId?: string | null }).projectId ?? null,
+                    });
                   } catch {
                     toast.error('Failed to send — check RESEND_API_KEY is set');
                   } finally {
