@@ -3,9 +3,10 @@ import { supabase } from '@/lib/supabase';
 
 export interface WorkspaceMember { id: string; user_id?: string; name: string; avatar: string | null; }
 export interface Category { id: string; name: string; color: string; }
-export interface Project { id: string; name: string; }
+export interface Project { id: string; name: string; color: string; }
 export interface WorkspaceGroup { id: string; name: string; color: string; }
 export interface WorkspaceMemberGroup { member_id: string; group_id: string; }
+export interface ProjectMemberLink { member_id: string; project_id: string; }
 
 export interface WorkspaceReferenceData {
   members: WorkspaceMember[];
@@ -13,6 +14,7 @@ export interface WorkspaceReferenceData {
   projects: Project[];
   groups: WorkspaceGroup[];
   memberGroups: WorkspaceMemberGroup[];
+  projectMembers: ProjectMemberLink[];
   loaded: boolean;
 }
 
@@ -30,12 +32,13 @@ const cache: Record<string, WorkspaceReferenceData> = {};
 const inflight: Record<string, Promise<WorkspaceReferenceData>> = {};
 
 async function fetchAll(wsId: string): Promise<WorkspaceReferenceData> {
-  const [membersRes, categoriesRes, projectsRes, groupsRes, mgRes] = await Promise.all([
+  const [membersRes, categoriesRes, projectsRes, groupsRes, mgRes, pmRes] = await Promise.all([
     supabase.from('workspace_members').select('id, user_id, name, avatar').eq('workspace_id', wsId).eq('status', 'active').order('name'),
     supabase.from('categories').select('id, name, color').eq('workspace_id', wsId).order('name'),
-    supabase.from('projects').select('id, name').eq('workspace_id', wsId).order('name'),
+    supabase.from('projects').select('id, name, color').eq('workspace_id', wsId).order('name'),
     supabase.from('workspace_groups').select('id, name, color').eq('workspace_id', wsId).order('name'),
     supabase.from('workspace_member_groups').select('member_id, group_id, workspace_groups!inner(workspace_id)').eq('workspace_groups.workspace_id', wsId),
+    supabase.from('project_members').select('member_id, project_id, projects!inner(workspace_id)').eq('projects.workspace_id', wsId),
   ]);
   return {
     members: (membersRes.data ?? []) as WorkspaceMember[],
@@ -43,18 +46,19 @@ async function fetchAll(wsId: string): Promise<WorkspaceReferenceData> {
     projects: (projectsRes.data ?? []) as Project[],
     groups: (groupsRes.data ?? []) as WorkspaceGroup[],
     memberGroups: ((mgRes.data ?? []) as Array<{ member_id: string; group_id: string }>).map((r) => ({ member_id: r.member_id, group_id: r.group_id })),
+    projectMembers: ((pmRes.data ?? []) as Array<{ member_id: string; project_id: string }>).map((r) => ({ member_id: r.member_id, project_id: r.project_id })),
     loaded: true,
   };
 }
 
 export function useWorkspaceReferenceData(wsId: string | null | undefined) {
   const [data, setData] = useState<WorkspaceReferenceData>(() => ({
-    members: [], categories: [], projects: [], groups: [], memberGroups: [], loaded: false,
+    members: [], categories: [], projects: [], groups: [], memberGroups: [], projectMembers: [], loaded: false,
   }));
 
   useEffect(() => {
     if (!wsId || wsId === 'default') {
-      setData({ members: [], categories: [], projects: [], groups: [], memberGroups: [], loaded: false });
+      setData({ members: [], categories: [], projects: [], groups: [], memberGroups: [], projectMembers: [], loaded: false });
       return;
     }
     if (cache[wsId]) {

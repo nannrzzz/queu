@@ -19,7 +19,7 @@ import { CreateGroupDialog } from './CreateGroupDialog';
 import { EditMemberDialog } from './EditMemberDialog';
 import { EditGroupDialog } from './EditGroupDialog';
 import { MemberDetailDrawer } from './MemberDetailDrawer';
-import type { DbMember, DbMemberGroup, Group, Member } from './types';
+import type { DbMember, DbMemberGroup, Group, Member, ProjectOption } from './types';
 
 interface PendingInvite {
   id: string;
@@ -62,7 +62,13 @@ export function FriendsManager() {
   const [editingGroup, setEditingGroup] = useState<Group | null>(null);
   const [drawerMember, setDrawerMember] = useState<Member | null>(null);
 
-  const { groups: referenceGroups, memberGroups, refetch: refetchReferenceData } = useWorkspaceReferenceData(workspaceId);
+  const {
+    groups: referenceGroups,
+    projects: referenceProjects,
+    memberGroups,
+    projectMembers,
+    refetch: refetchReferenceData,
+  } = useWorkspaceReferenceData(workspaceId);
   const groups = referenceGroups as Group[];
 
   const colorOptions = [
@@ -107,6 +113,7 @@ export function FriendsManager() {
       ...m,
       role: (m.role ?? 'member') as Member['role'],
       groups: dbMemberGroups.filter((mg) => mg.member_id === m.id).map((mg) => mg.group_id),
+      projects: (projectMembers ?? []).filter((pm) => pm.member_id === m.id).map((pm) => pm.project_id),
       private_notes: m.private_notes ?? null,
     }));
 
@@ -143,6 +150,7 @@ export function FriendsManager() {
               ...m,
               role: (m.role ?? 'member') as Member['role'],
               groups: dbMemberGroups.filter((mg) => mg.member_id === m.id).map((mg) => mg.group_id),
+              projects: (projectMembers ?? []).filter((pm) => pm.member_id === m.id).map((pm) => pm.project_id),
               private_notes: m.private_notes ?? null,
             }));
             setMembers(refreshedWithGroups);
@@ -574,6 +582,47 @@ export function FriendsManager() {
     await refetchReferenceData();
   }
 
+  async function addMemberToProject(projectId: string, memberId: string) {
+    if (isOwnerMemberId(memberId)) {
+      toast.error('Cannot modify the workspace owner');
+      return;
+    }
+    const { error } = await supabase
+      .from('project_members')
+      .insert({ project_id: projectId, member_id: memberId });
+    if (error) { toast.error('Failed to grant project access'); return; }
+    setMembers((prev) => prev.map((m) => {
+      if (m.id !== memberId) return m;
+      return { ...m, projects: [...m.projects, projectId] };
+    }));
+    toast.success('Project access granted');
+    await refetchReferenceData();
+  }
+
+  async function removeMemberFromProject(projectId: string, memberId: string) {
+    if (isOwnerMemberId(memberId)) {
+      toast.error('Cannot modify the workspace owner');
+      return;
+    }
+    const { error } = await supabase
+      .from('project_members')
+      .delete()
+      .eq('project_id', projectId)
+      .eq('member_id', memberId);
+    if (error) { toast.error('Failed to revoke project access'); return; }
+    setMembers((prev) => prev.map((m) => {
+      if (m.id !== memberId) return m;
+      return { ...m, projects: m.projects.filter((p) => p !== projectId) };
+    }));
+    toast.success('Project access revoked');
+    await refetchReferenceData();
+  }
+
+  function toggleMemberProject(memberId: string, projectId: string, currentlyIn: boolean) {
+    if (currentlyIn) void removeMemberFromProject(projectId, memberId);
+    else void addMemberToProject(projectId, memberId);
+  }
+
   const emailCounts = members.reduce((acc, m) => {
     const key = m.email.toLowerCase();
     acc[key] = (acc[key] ?? 0) + 1;
@@ -629,6 +678,7 @@ export function FriendsManager() {
           allMembers={members}
           members={filteredMembers}
           groups={groups}
+          projects={referenceProjects as ProjectOption[]}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             selectedGroup={selectedGroup}
@@ -664,6 +714,7 @@ export function FriendsManager() {
           onCopyPendingInviteLink={copyInviteLink}
           onToggleMemberRole={(member) => void updateMemberRole(member.id, member.role === 'admin' ? 'member' : 'admin')}
           onToggleMemberGroup={toggleMemberGroup}
+          onToggleMemberProject={toggleMemberProject}
           onOpenMemberDetail={(member) => setDrawerMember(member)}
           onUpdateMember={updateMemberFields}
             bulkMode={bulkMode}

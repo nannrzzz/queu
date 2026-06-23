@@ -6,11 +6,12 @@ import { Card } from '../ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { getInitials } from '@/lib/initials';
 import { relativeShort } from '@/lib/relativeTime';
-import type { Member, Group } from './types';
+import type { Member, Group, ProjectOption } from './types';
 
 interface Props {
   member: Member;
   groups: Group[];
+  projects: ProjectOption[];
   meetings: Array<any>;
   isOwner: boolean;
   isDuplicate: boolean;
@@ -27,6 +28,7 @@ interface Props {
   onDeleteMember: (memberId: string) => void;
   onToggleMemberRole: (member: Member) => void;
   onToggleMemberGroup: (memberId: string, groupId: string, currentlyIn: boolean) => void;
+  onToggleMemberProject: (memberId: string, projectId: string, currentlyIn: boolean) => void;
 }
 
 function getStatusColor(status: Member['status']) {
@@ -41,6 +43,7 @@ function getStatusColor(status: Member['status']) {
 export function MemberCard({
   member,
   groups,
+  projects,
   meetings,
   isOwner,
   isDuplicate,
@@ -57,6 +60,7 @@ export function MemberCard({
   onDeleteMember,
   onToggleMemberRole,
   onToggleMemberGroup,
+  onToggleMemberProject,
 }: Props) {
   const sharedMeetings = meetings.filter((m) =>
     m.attendees.some((a: any) => a.name.toLowerCase() === member.name.toLowerCase()) ||
@@ -213,6 +217,40 @@ export function MemberCard({
                   <Badge key={group.id} variant="outline" className="text-xs">
                     <div className={`w-2 h-2 ${group.color} rounded-full mr-1`} />
                     {group.name}
+                  </Badge>
+                ) : null;
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <span className="text-sm text-muted-foreground">Projects</span>
+          {projects.length === 0 ? (
+            <p className="text-xs text-muted-foreground/50 italic">No projects yet — create one in Projects.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {projects.map((project) => {
+                const hasAccess = member.projects.includes(project.id);
+                return isOwner ? (
+                  <button
+                    key={project.id}
+                    onClick={(e) => { e.stopPropagation(); onToggleMemberProject(member.id, project.id, hasAccess); }}
+                    title={hasAccess ? `Revoke access to ${project.name}` : `Grant access to ${project.name}`}
+                    className={`inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full border transition-colors ${
+                      hasAccess
+                        ? 'border-transparent bg-primary/10 text-primary font-medium'
+                        : 'border-border text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                    }`}
+                  >
+                    <div className={`w-2 h-2 ${project.color} rounded-full flex-shrink-0`} />
+                    {project.name}
+                    {hasAccess && <span className="text-primary/60 font-bold leading-none">✓</span>}
+                  </button>
+                ) : hasAccess ? (
+                  <Badge key={project.id} variant="outline" className="text-xs">
+                    <div className={`w-2 h-2 ${project.color} rounded-full mr-1`} />
+                    {project.name}
                   </Badge>
                 ) : null;
               })}

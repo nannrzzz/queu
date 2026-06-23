@@ -3,7 +3,7 @@ import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import type { Group, Member } from './types';
+import type { Group, Member, ProjectOption } from './types';
 import { MemberCard } from './MemberCard';
 
 interface PendingInvite {
@@ -18,6 +18,7 @@ interface Props {
   members: Member[];
   allMembers: Member[];
   groups: Group[];
+  projects: ProjectOption[];
   searchTerm: string;
   setSearchTerm: (value: string) => void;
   selectedGroup: string;
@@ -41,6 +42,7 @@ interface Props {
   onCopyPendingInviteLink: (invite: PendingInvite) => void;
   onToggleMemberRole: (member: Member) => void;
   onToggleMemberGroup: (memberId: string, groupId: string, currentlyIn: boolean) => void;
+  onToggleMemberProject: (memberId: string, projectId: string, currentlyIn: boolean) => void;
   onOpenMemberDetail: (member: Member) => void;
   onUpdateMember: (id: string, updates: Partial<Member>) => Promise<void>;
   bulkMode: boolean;
@@ -56,6 +58,7 @@ export function MembersTab({
   members,
   allMembers,
   groups,
+  projects,
   searchTerm,
   setSearchTerm,
   selectedGroup,
@@ -79,6 +82,7 @@ export function MembersTab({
   onCopyPendingInviteLink,
   onToggleMemberRole,
   onToggleMemberGroup,
+  onToggleMemberProject,
   onOpenMemberDetail,
   onUpdateMember,
   bulkMode,
@@ -227,6 +231,7 @@ export function MembersTab({
             key={member.id}
             member={member}
             groups={groups}
+            projects={projects}
             meetings={meetings}
             isOwner={isOwner}
             isDuplicate={isDuplicate(member.email)}
@@ -243,6 +248,7 @@ export function MembersTab({
             onDeleteMember={onDeleteMember}
             onToggleMemberRole={onToggleMemberRole}
             onToggleMemberGroup={onToggleMemberGroup}
+            onToggleMemberProject={onToggleMemberProject}
           />
         ))}
         {members.length === 0 && statusFilter !== 'pending' && (

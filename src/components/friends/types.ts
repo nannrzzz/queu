@@ -8,6 +8,7 @@ export interface Member {
   role: 'owner' | 'admin' | 'member';
   joined_at: string;
   groups: string[];
+  projects: string[];
   private_notes: string | null;
 }
 
@@ -16,6 +17,12 @@ export interface Group {
   name: string;
   color: string;
   description: string | null;
+}
+
+export interface ProjectOption {
+  id: string;
+  name: string;
+  color: string;
 }
 
 export interface DbMember {
