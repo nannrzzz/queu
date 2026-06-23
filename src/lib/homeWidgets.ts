@@ -1,5 +1,6 @@
 export type HomeWidgetId =
   | 'daily-brief'
+  | 'weekly-digest'
   | 'unreconciled-inbox'
   | 'calendar-nudges'
   | 'pre-meeting-nudge'
@@ -32,6 +33,12 @@ export const WIDGET_REGISTRY: Record<HomeWidgetId, HomeWidgetMeta> = {
     id: 'daily-brief',
     label: 'Daily Brief',
     description: 'AI-generated overview of your day.',
+    defaultForTypes: ['work', 'personal'],
+  },
+  'weekly-digest': {
+    id: 'weekly-digest',
+    label: 'Weekly Digest',
+    description: 'Your week at a glance — meetings, tasks, and brain dumps.',
     defaultForTypes: ['work', 'personal'],
   },
   'unreconciled-inbox': {
@@ -87,6 +94,7 @@ export const WIDGET_REGISTRY: Record<HomeWidgetId, HomeWidgetMeta> = {
 
 export const DEFAULT_ORDER: HomeWidgetId[] = [
   'daily-brief',
+  'weekly-digest',
   'unreconciled-inbox',
   'calendar-nudges',
   'pre-meeting-nudge',
