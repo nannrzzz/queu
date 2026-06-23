@@ -548,7 +548,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
                   </button>
                   <div className="mt-2 max-h-56 overflow-y-auto space-y-1">
                     {members.length === 0 ? (
-                      <p className="px-3 py-2 text-xs text-muted-foreground">No members yet — invite teammates in Friends.</p>
+                      <p className="px-3 py-2 text-xs text-muted-foreground">No members yet — invite teammates in Members.</p>
                     ) : members.map((member) => (
                       <button
                         key={member.id}

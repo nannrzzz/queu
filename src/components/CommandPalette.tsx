@@ -112,7 +112,7 @@ export function CommandPalette({
     { label: 'Projects', icon: FolderOpen, screen: 'projects' },
     { label: 'All Tasks', icon: CheckSquare, screen: 'tasks' },
     { label: 'Notes', icon: StickyNote, screen: 'notes' },
-    { label: 'Friends', icon: Users, screen: 'friends' },
+    { label: 'Members', icon: Users, screen: 'members' },
     { label: 'AI Assistant', icon: Bot, screen: 'ai-chat' },
     { label: 'Weekly Digest', icon: BarChart2, screen: 'weekly-digest' },
     { label: 'Brain Dump', icon: Brain, screen: 'brain-dump' },

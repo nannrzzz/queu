@@ -85,7 +85,7 @@ export function ShortcutHelpOverlay({ open, onOpenChange }: ShortcutHelpOverlayP
               <ShortcutKey>g</ShortcutKey>
               <ShortcutKey>n</ShortcutKey>
             </ShortcutRow>
-            <ShortcutRow label="Friends">
+            <ShortcutRow label="Members">
               <ShortcutKey>g</ShortcutKey>
               <ShortcutKey>f</ShortcutKey>
             </ShortcutRow>

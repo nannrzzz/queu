@@ -173,7 +173,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
       case 'calendar': return '/calendar';
       case 'tasks': return '/tasks';
       case 'notes': return '/notes';
-      case 'friends': return '/friends';
+      case 'members': return '/members';
       case 'ai-chat': return '/ai-chat';
       case 'settings': return '/settings';
       case 'projects': return '/projects';
@@ -452,7 +452,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
                 'projects',
                 <ProjectsView onMeetingSelect={handleMeetingSelect} />
               )} />
-              <Route path="/friends" element={wrap('friends', <FriendsManager />)} />
+              <Route path="/members" element={wrap('members', <FriendsManager />)} />
+              <Route path="/friends" element={<Navigate to="/members" replace />} />
               <Route path="/settings" element={wrap('settings', <Settings getGoogleToken={getGoogleToken} />)} />
               <Route path="/ai-chat" element={wrap(
                 'ai-chat',

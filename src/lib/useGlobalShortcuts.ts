@@ -14,7 +14,7 @@ const NAVIGATION_KEYS: Record<string, string> = {
   p: 'projects',
   t: 'tasks',
   n: 'notes',
-  f: 'friends',
+  f: 'members',
   s: 'settings',
 };
 

@@ -36,7 +36,7 @@ export function BottomNav({ isAdmin = false, onFeedback, onHelp }: BottomNavProp
     return t.dueDate.slice(0, 10) < todayStr;
   }).length;
 
-  const morePaths = ['/notes', '/friends', '/ai-chat', '/weekly-digest', '/settings', '/admin'];
+  const morePaths = ['/notes', '/members', '/ai-chat', '/weekly-digest', '/settings', '/admin'];
   const isMoreActive = morePaths.includes(location.pathname);
 
   return (
@@ -61,7 +61,7 @@ export function BottomNav({ isAdmin = false, onFeedback, onHelp }: BottomNavProp
             <div className="grid grid-cols-4 gap-3">
               {[
                 { path: '/notes',         label: 'Notes',    icon: StickyNote },
-                { path: '/friends',       label: 'Friends',  icon: Users },
+                { path: '/members',       label: 'Members',  icon: Users },
                 { path: '/ai-chat',       label: 'AI',       icon: Bot },
                 { path: '/weekly-digest', label: 'Digest',   icon: BarChart2 },
                 { path: '/settings',      label: 'Settings', icon: Settings },
