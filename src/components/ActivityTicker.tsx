@@ -7,7 +7,7 @@ import { useUserStore } from '@/store/useUserStore';
 
 const TICKER_HIDDEN_KEY = 'queu_ticker_hidden';
 
-interface ActivityEvent {
+export interface ActivityEvent {
   id: string;
   workspace_id: string;
   actor_user_id: string;
@@ -20,7 +20,7 @@ interface ActivityEvent {
   created_at: string;
 }
 
-function eventLabel(e: ActivityEvent): string {
+export function eventLabel(e: ActivityEvent): string {
   switch (e.event_type) {
     case 'task_completed': return `completed "${e.entity_title}"`;
     case 'task_created':   return `added a task "${e.entity_title}"`;
@@ -34,7 +34,7 @@ function eventLabel(e: ActivityEvent): string {
   }
 }
 
-function timeAgo(iso: string): string {
+export function timeAgo(iso: string): string {
   const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
   if (diff < 60) return 'just now';
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;

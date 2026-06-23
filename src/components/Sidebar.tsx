@@ -1,4 +1,4 @@
-import { Home, Users, Settings, Bot, CheckSquare, LogOut, StickyNote, MessageSquare, ShieldAlert, BarChart2, CalendarDays, HelpCircle, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Home, Users, Settings, Bot, CheckSquare, LogOut, StickyNote, MessageSquare, ShieldAlert, CalendarDays, HelpCircle, PanelLeftClose, PanelLeftOpen, Activity } from 'lucide-react';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useClerk } from '@clerk/clerk-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -28,7 +28,7 @@ const navigationItems = [
   { path: '/notes', label: 'Notes', icon: StickyNote },
   { path: '/members', label: 'Members', icon: Users },
   { path: '/ai-chat', label: 'AI Assistant', icon: Bot },
-  { path: '/weekly-digest', label: 'Weekly Digest', icon: BarChart2 },
+  { path: '/activity', label: 'Activity', icon: Activity },
   { path: '/settings', label: 'Settings', icon: Settings },
 ];
 
