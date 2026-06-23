@@ -245,15 +245,24 @@ function ApiTab() {
   const { workspaces } = useWorkspaceStore();
   const [tokenList, setTokenList] = useState<Array<{
     id: string; name: string; workspace_id: string | null; default_workspace_id: string | null; token_prefix: string;
-    last_used_at: string | null; created_at: string;
+    scope: string | null; last_used_at: string | null; created_at: string;
   }>>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newWorkspaceId, setNewWorkspaceId] = useState(NO_DEFAULT_WORKSPACE);
+  const [newScope, setNewScope] = useState<'read+write' | 'read' | 'write'>('read+write');
   const [creating, setCreating] = useState(false);
   const [justCreatedRaw, setJustCreatedRaw] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
+
+  const getStoredScopeLabel = (scope: string | null | undefined): string => {
+    if (!scope?.trim()) return 'Full (legacy)';
+    if (scope === 'read write') return 'Read + Write';
+    if (scope === 'read') return 'Read only';
+    if (scope === 'write') return 'Write only';
+    return 'Full (legacy)';
+  };
 
   const loadClerkToken = async () => {
     const token = await getToken();
@@ -270,7 +279,7 @@ function ApiTab() {
     setLoading(true);
     try {
       const { data, error } = await ((supabase.from('personal_access_tokens') as any)
-        .select('id, name, workspace_id, default_workspace_id, token_prefix, last_used_at, created_at, revoked_at')
+        .select('id, name, workspace_id, default_workspace_id, token_prefix, scope, last_used_at, created_at, revoked_at')
         .eq('user_id', user.id)
         .is('revoked_at', null)
         .order('created_at', { ascending: false }));
@@ -281,6 +290,7 @@ function ApiTab() {
         workspace_id: row.workspace_id ? String(row.workspace_id) : null,
         default_workspace_id: row.default_workspace_id ? String(row.default_workspace_id) : null,
         token_prefix: String(row.token_prefix),
+        scope: row.scope ? String(row.scope) : null,
         last_used_at: row.last_used_at ? String(row.last_used_at) : null,
         created_at: String(row.created_at),
       })));
@@ -304,7 +314,12 @@ function ApiTab() {
         return;
       }
       const clerkToken = await loadClerkToken();
-      const result = await tokens.create({ authToken: clerkToken, workspaceId: fallbackWorkspaceId, name: newName.trim() });
+      const result = await tokens.create({
+        authToken: clerkToken,
+        workspaceId: fallbackWorkspaceId,
+        name: newName.trim(),
+        scope: newScope,
+      });
       const { error: updateErr } = await ((supabase.from('personal_access_tokens') as any)
         .update({ default_workspace_id: selectedDefaultWorkspaceId })
         .eq('id', result.token.id)
@@ -313,6 +328,7 @@ function ApiTab() {
       setJustCreatedRaw(result.raw);
       setNewName('');
       setNewWorkspaceId(NO_DEFAULT_WORKSPACE);
+      setNewScope('read+write');
       setShowCreate(false);
       await loadTokens();
     } catch {
@@ -429,6 +445,9 @@ function ApiTab() {
                       <div className="flex items-center gap-2 mb-1">
                         <KeyRound className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                         <p className="font-medium text-sm text-foreground truncate">{t.name}</p>
+                        <Badge variant="secondary" className="text-[10px] font-medium">
+                          {getStoredScopeLabel(t.scope)}
+                        </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground font-mono">{t.token_prefix}…</p>
                       <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground flex-wrap">
@@ -489,6 +508,21 @@ function ApiTab() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground mt-1">Tokens give the AI access to your whole Queu account. The AI figures out workspace from context — this default is only used when it can&apos;t tell.</p>
+            </div>
+            <div>
+              <label className="text-sm font-medium text-foreground/80 mb-1.5 block">Scope</label>
+              <Select
+                value={newScope}
+                onValueChange={(value) => setNewScope(value as 'read+write' | 'read' | 'write')}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="read+write">Read + Write</SelectItem>
+                  <SelectItem value="read">Read only</SelectItem>
+                  <SelectItem value="write">Write only</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground mt-1">Choose what this token can access through MCP.</p>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" onClick={() => setShowCreate(false)}>Cancel</Button>

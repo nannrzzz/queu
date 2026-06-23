@@ -48,7 +48,7 @@ tokensRouter.get('/', async (req: Request, res: Response) => {
 
   const { data, error } = await supabaseAdmin
     .from('personal_access_tokens')
-    .select('id, name, workspace_id, token_prefix, last_used_at, created_at, revoked_at')
+    .select('id, name, workspace_id, token_prefix, scope, last_used_at, created_at, revoked_at')
     .eq('user_id', userId)
     .is('revoked_at', null)
     .order('created_at', { ascending: false });
@@ -185,11 +185,16 @@ tokensRouter.post('/', async (req: Request, res: Response) => {
     return;
   }
 
-  const { workspaceId, name } = req.body as { workspaceId: string; name: string };
+  const { workspaceId, name, scope } = req.body as {
+    workspaceId: string;
+    name: string;
+    scope?: 'read' | 'write' | 'read+write';
+  };
   if (!workspaceId || !name?.trim()) {
     res.status(400).json({ error: 'workspaceId, name required' });
     return;
   }
+  const mappedScope = scope === 'read' ? 'read' : scope === 'write' ? 'write' : 'read write';
 
   let canAccess = false;
   try {
@@ -207,8 +212,15 @@ tokensRouter.post('/', async (req: Request, res: Response) => {
   const { raw, hash, prefix } = generateRawToken();
   const { data, error } = await supabaseAdmin
     .from('personal_access_tokens')
-    .insert({ user_id: userId, workspace_id: workspaceId, name: name.trim(), token_hash: hash, token_prefix: prefix })
-    .select('id, name, workspace_id, token_prefix, created_at')
+    .insert({
+      user_id: userId,
+      workspace_id: workspaceId,
+      name: name.trim(),
+      token_hash: hash,
+      token_prefix: prefix,
+      scope: mappedScope,
+    })
+    .select('id, name, workspace_id, token_prefix, scope, created_at')
     .single();
 
   if (error) {

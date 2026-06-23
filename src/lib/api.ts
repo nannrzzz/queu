@@ -434,14 +434,14 @@ export const tokens = {
       windowDays: number;
     }>('/tokens/audit/stats', authToken),
 
-  create: (params: { authToken: string; workspaceId: string; name: string }) =>
+  create: (params: { authToken: string; workspaceId: string; name: string; scope?: 'read' | 'write' | 'read+write' }) =>
     fetchAuthJson<{ 
-      token: { id: string; name: string; workspace_id: string; token_prefix: string; created_at: string };
+      token: { id: string; name: string; workspace_id: string; token_prefix: string; scope: string | null; created_at: string };
       raw: string;
     }>('/tokens', params.authToken, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workspaceId: params.workspaceId, name: params.name }),
+      body: JSON.stringify({ workspaceId: params.workspaceId, name: params.name, scope: params.scope }),
     }),
 
   revoke: (tokenId: string, authToken: string) =>
