@@ -222,7 +222,7 @@ export function ProjectsView({ onMeetingSelect }: ProjectsViewProps) {
     if (!data) return;
 
     setRules(
-      (data as Array<{ id: string; name_pattern: string; project_id: string | null; projects?: { name: string; description: string | null } | null }>).map((r) => {
+      (data as unknown as Array<{ id: string; name_pattern: string; project_id: string | null; projects?: { name: string; description: string | null } | null }>).map((r) => {
         const projectRow = Array.isArray(r.projects) ? r.projects[0] : r.projects;
         return {
           id: r.id as string,
