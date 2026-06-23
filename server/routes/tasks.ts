@@ -137,6 +137,7 @@ tasksRouter.post('/assign', async (req, res) => {
         eventType: 'task_assigned',
         entityTitle: baseTask.title,
         entityId: taskId,
+        projectId: (baseTask as { project_id?: string | null }).project_id ?? null,
       });
 
       return res.json({ ok: true, mode: 'shared', taskId });
@@ -215,6 +216,7 @@ tasksRouter.post('/assign', async (req, res) => {
         eventType: 'task_assigned',
         entityTitle: baseTask.title,
         entityId: taskId,
+        projectId: (baseTask as { project_id?: string | null }).project_id ?? null,
       });
 
       return res.json({ ok: true, mode: 'delegated', taskId, childTaskIds: (children ?? []).map((c) => c.id) });
