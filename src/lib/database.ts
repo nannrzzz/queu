@@ -468,6 +468,12 @@ interface UserChangelogSeenRow {
   updated_at: string;
 }
 
+interface UserCalendarSelectionsRow {
+  user_id: string;
+  calendar_ids: string[];
+  updated_at: string;
+}
+
 interface NoteShareRow {
   id: string;
   note_id: string;
@@ -604,6 +610,7 @@ export interface Database {
       task_assignees: Table<TaskAssigneeRow>;
       tasks: Table<TaskRow>;
       user_changelog_seen: Table<UserChangelogSeenRow>;
+      user_calendar_selections: Table<UserCalendarSelectionsRow>;
       user_flags: Table<UserFlagRow>;
       user_integrations: Table<UserIntegrationRow>;
       user_templates: Table<UserTemplateRow>;
