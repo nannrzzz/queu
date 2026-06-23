@@ -75,10 +75,15 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
 
   const load = async () => {
     if (!user.id) return;
+    // Inbox behavior: only show unread/actionable notifications. Reading one
+    // (or "Mark all read") removes it from the bell. Rows stay in the DB for
+    // the future per-project activity log. Pending workspace invites are only
+    // flagged is_read after accept/decline, so they correctly persist here.
     const { data } = await supabase
       .from('notifications')
       .select('*')
       .eq('user_id', user.id)
+      .eq('is_read', false)
       .order('created_at', { ascending: false })
       .limit(20);
     setNotifications((data ?? []) as Notification[]);
@@ -119,9 +124,9 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
       .map((n) => n.id);
     if (!unreadIds.length) return;
     await supabase.from('notifications').update({ is_read: true }).in('id', unreadIds);
-    setNotifications((prev) => prev.map((n) => (
-      unreadIds.includes(n.id) ? { ...n, is_read: true } : n
-    )));
+    // Inbox behavior: drop read items from the bell immediately (pending
+    // workspace invites are excluded above, so they stay visible).
+    setNotifications((prev) => prev.filter((n) => !unreadIds.includes(n.id)));
   };
 
   const markOneRead = async (notificationId: string) => {
@@ -130,7 +135,8 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
       console.error('[NotificationBell] mark read error:', error);
       return;
     }
-    setNotifications((prev) => prev.map((n) => (n.id === notificationId ? { ...n, is_read: true } : n)));
+    // Inbox behavior: reading a notification removes it from the bell.
+    setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
   };
 
   const handleNotificationClick = async (n: Notification) => {
@@ -175,7 +181,6 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
         return;
       }
 
-      setNotifications((prev) => prev.map((nn) => (nn.id === n.id ? { ...nn, is_read: true } : nn)));
       await markOneRead(n.id);
       if (n.metadata?.workspaceId) {
         await loadWorkspacesFromSupabase(user.id);
@@ -196,7 +201,6 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
       return;
     }
 
-    setNotifications((prev) => prev.map((nn) => (nn.id === n.id ? { ...nn, is_read: true } : nn)));
     await markOneRead(n.id);
   };
 
@@ -233,7 +237,7 @@ export function NotificationBell({ onMeetingSelect }: NotificationBellProps) {
             {notifications.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <Bell className="w-6 h-6 text-muted-foreground/30 mx-auto mb-2" />
-                <p className="text-xs text-muted-foreground/60">No notifications yet</p>
+                <p className="text-xs text-muted-foreground/60">You're all caught up</p>
               </div>
             ) : (
               notifications.map((n) => (
