@@ -721,6 +721,28 @@ const DEFAULT_COLUMNS = [
   { name: 'Done',         status_key: 'completed',    color: 'bg-green-400',  position: 3, is_default: true  },
 ];
 
+const ALLOWED_ACTIVITY_EVENT_TYPES = new Set([
+  'task_created',
+  'task_completed',
+  'task_assigned',
+  'task_declined',
+  'meeting_added',
+  'meeting_updated',
+  'meeting_debriefed',
+  'member_joined',
+  'project_created',
+  'note_created',
+]);
+
+interface WorkspaceActivityBody {
+  workspaceId?: string;
+  eventType?: string;
+  entityId?: string;
+  entityTitle?: string;
+  projectId?: string | null;
+  detail?: string;
+}
+
 workspaceRouter.get('/:workspaceId/columns', async (req: Request, res: Response) => {
   const { workspaceId } = req.params;
 
@@ -1032,6 +1054,51 @@ workspaceRouter.post('/:workspaceId/columns/reorder', async (req: Request, res: 
   await Promise.all(updates);
 
   res.json({ ok: true });
+});
+
+workspaceRouter.post('/activity', async (req: Request, res: Response) => {
+  try {
+    const auth = await verifyClerkJwt(req);
+    if (!auth) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    const { workspaceId, eventType, entityId, entityTitle, projectId, detail } = req.body as WorkspaceActivityBody;
+    if (!workspaceId || !eventType) {
+      res.status(400).json({ error: 'workspaceId and eventType are required' });
+      return;
+    }
+
+    if (!ALLOWED_ACTIVITY_EVENT_TYPES.has(eventType)) {
+      res.status(400).json({ error: 'Unsupported eventType' });
+      return;
+    }
+
+    const supabase = getSupabase();
+    if (!(await assertWorkspaceMember(supabase, auth.userId, workspaceId))) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+
+    const actor = await resolveActorIdentity(supabase, auth.userId, workspaceId);
+    await logActivity({
+      workspaceId,
+      actorUserId: auth.userId,
+      actorName: actor.name,
+      actorAvatar: actor.avatar,
+      eventType,
+      entityId,
+      entityTitle,
+      projectId: projectId ?? null,
+      detail,
+    });
+
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('[workspace/activity] error:', error);
+    res.status(500).json({ error: 'Failed to log activity' });
+  }
 });
 
 // ─── Shared helper: write activity event ─────────────────────────────────────

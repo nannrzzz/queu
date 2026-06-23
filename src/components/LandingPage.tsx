@@ -364,7 +364,7 @@ export function LandingPage() {
                 <li>Admin &amp; member controls</li>
                 <li className="amber">Pooled AI caps across the team</li>
               </ul>
-              <a className="btn btn-ghost" href="/sign-up">Talk to us</a>
+              <a className="btn btn-ghost" href="/sign-up">Get started</a>
             </div>
           </div>
         </div>

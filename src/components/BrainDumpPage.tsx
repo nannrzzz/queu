@@ -17,7 +17,7 @@ import { HorizonPicker } from './HorizonPicker';
 import { useBrainDumpStore } from '@/store/useBrainDumpStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
-import { brainDump, type BrainDumpItem } from '@/lib/api';
+import { brainDump, logActivity, type BrainDumpItem } from '@/lib/api';
 import { toast } from 'sonner';
 import { isoToDisplayLabel } from '@/lib/horizons';
 
@@ -146,15 +146,23 @@ export function BrainDumpPage() {
     // Save as a pre-meeting note in the notes table
     const item = sessions.flatMap((s) => s.brain_dump_items).find((i) => i.id === itemId);
     if (!item) return;
+    const noteWorkspaceId = currentWorkspace()?.id ?? wsId ?? 'default';
+    const noteTitle = item.title?.trim() || item.description?.split('\n')[0]?.trim() || 'Brain Dump Note';
     const { error } = await supabase.from('notes').insert({
       user_id: user.id,
-      workspace_id: currentWorkspace()?.id ?? 'default',
+      workspace_id: noteWorkspaceId,
       meeting_id: meetingId,
       type: 'note',
-      title: item.title || 'Brain Dump Note',
+      title: noteTitle,
       content: item.description || item.title || '',
     });
     if (error) { toast.error('Failed to link to meeting'); return; }
+    void logActivity({
+      workspaceId: noteWorkspaceId,
+      eventType: 'note_created',
+      entityTitle: noteTitle,
+      projectId: null,
+    });
     await deleteItem(itemId, user.id);
     toast.success(`Linked to "${meetingTitle}" as a pre-meeting note`);
   };

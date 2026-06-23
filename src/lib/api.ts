@@ -67,6 +67,27 @@ async function fetchAuthJson<T>(path: string, authToken: string, init: RequestIn
   return data as T;
 }
 
+export async function logActivity(input: {
+  workspaceId: string;
+  eventType: string;
+  entityId?: string;
+  entityTitle?: string;
+  projectId?: string | null;
+  detail?: string;
+}): Promise<void> {
+  try {
+    if (!input.workspaceId) return;
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+    await fetch(`${API_BASE}/workspace/activity`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(input),
+    });
+  } catch {
+    /* fire-and-forget: never surface activity-logging failures */
+  }
+}
+
 // ─── AI endpoints ────────────────────────────────────────────────────────────
 
 export interface ChatContext {

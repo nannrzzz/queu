@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { logActivity } from '@/lib/api';
 import { toast } from 'sonner';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -66,19 +67,31 @@ export function CreateProjectModal({ open, onOpenChange, workspaceId, onCreated 
     setSaving(true);
     const trimmedName = name.trim();
 
-    const { error } = await supabase.from('projects').insert({
-      workspace_id: workspaceId,
-      name: trimmedName,
-      description: description.trim() || null,
-      color,
-      status,
-    });
+    const { data: createdProject, error } = await supabase
+      .from('projects')
+      .insert({
+        workspace_id: workspaceId,
+        name: trimmedName,
+        description: description.trim() || null,
+        color,
+        status,
+      })
+      .select('id')
+      .single();
 
     if (error) {
       toast.error('Failed to create project');
       setSaving(false);
       return;
     }
+
+    void logActivity({
+      workspaceId,
+      eventType: 'project_created',
+      entityId: createdProject?.id,
+      entityTitle: trimmedName,
+      projectId: createdProject?.id ?? null,
+    });
 
     toast.success('Project created');
     onCreated();

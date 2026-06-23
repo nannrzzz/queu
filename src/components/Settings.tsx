@@ -15,7 +15,7 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Switch } from './ui/switch';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import { calendar, zoom, tokens, type CalendarListItem, type CalendarEvent } from '@/lib/api';
+import { calendar, logActivity, zoom, tokens, type CalendarListItem, type CalendarEvent } from '@/lib/api';
 import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
@@ -1126,15 +1126,6 @@ function IntegrationsTab() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleConnect() {
-    const url = zoom.getConnectUrl(user.id);
-    try {
-      window.location.href = url;
-    } catch {
-      toast.error('Zoom integration not configured yet.');
-    }
-  }
-
   async function handleDisconnect() {
     setDisconnecting(true);
     try {
@@ -1194,8 +1185,8 @@ function IntegrationsTab() {
                 {disconnecting ? 'Disconnecting…' : 'Disconnect'}
               </Button>
             ) : (
-              <Button size="sm" onClick={handleConnect} disabled={loadingStatus}>
-                Connect Zoom
+              <Button size="sm" variant="outline" disabled>
+                Coming Soon
               </Button>
             )}
           </div>
@@ -1473,16 +1464,28 @@ export function Settings({ getGoogleToken }: SettingsProps = {}) {
 
   async function createProject() {
     if (!newProjectName.trim()) return;
-    const { error } = await supabase.from('projects').insert({
-      workspace_id: workspaceId,
-      user_id: user.id,
-      name: newProjectName.trim(),
-      description: newProjectDescription.trim() || null,
-      category_id: newProjectCategory || null,
-      color: newProjectColor,
-      status: 'active',
-    });
+    const trimmedName = newProjectName.trim();
+    const { data: createdProject, error } = await supabase
+      .from('projects')
+      .insert({
+        workspace_id: workspaceId,
+        user_id: user.id,
+        name: trimmedName,
+        description: newProjectDescription.trim() || null,
+        category_id: newProjectCategory || null,
+        color: newProjectColor,
+        status: 'active',
+      })
+      .select('id')
+      .single();
     if (error) { toast.error('Failed to create project'); return; }
+    void logActivity({
+      workspaceId,
+      eventType: 'project_created',
+      entityId: createdProject?.id,
+      entityTitle: trimmedName,
+      projectId: createdProject?.id ?? null,
+    });
     setNewProjectName(''); setNewProjectDescription(''); setNewProjectCategory(''); setNewProjectColor('bg-blue-500');
     setShowCreateProjectDialog(false);
     toast.success('Project created');
