@@ -415,6 +415,8 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
     });
   } catch (err) {
     console.error('[AI /chat]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'ai/chat' }, extra: { workspaceId, userId } });
     res.status(500).json({ error: 'AI request failed' });
   }
 });
@@ -464,6 +466,8 @@ ${activities.map((a, i) => `${i + 1}. ${a}`).join('\n')}`;
       res.json({ summary: completion.choices[0]?.message?.content ?? '' });
     } catch (err) {
       console.error('[AI /summarize]', err);
+      const { captureException } = await import('@sentry/node');
+      captureException(err, { tags: { route: 'ai/summarize' }, extra: { workspaceId } });
       res.status(500).json({ error: 'Summarization failed' });
     }
   }
@@ -503,6 +507,8 @@ aiRouter.post(
       res.json({ actions: parsed.actions ?? [] });
     } catch (err) {
       console.error('[AI /extract-actions]', err);
+      const { captureException } = await import('@sentry/node');
+      captureException(err, { tags: { route: 'ai/extract-actions' }, extra: { workspaceId } });
       res.status(500).json({ error: 'Action extraction failed' });
     }
   }
@@ -542,6 +548,8 @@ aiRouter.post('/brief', requireMember(), async (req: Request<Record<string, stri
     res.json({ brief });
   } catch (err) {
     console.error('[AI /brief]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'ai/brief' }, extra: { workspaceId } });
     res.status(500).json({ error: 'Brief generation failed' });
   }
 });
@@ -803,6 +811,8 @@ Style:
     res.json({ brief });
   } catch (err) {
     console.error('[AI /daily-brief]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'ai/daily-brief' }, extra: { workspaceId } });
     res.status(500).json({ error: 'Daily brief generation failed' });
   }
 });
@@ -831,6 +841,8 @@ aiRouter.post(
       res.json(parsed);
     } catch (err) {
       console.error('[ai/debrief]', err);
+      const { captureException } = await import('@sentry/node');
+      captureException(err, { tags: { route: 'ai/debrief' }, extra: { workspaceId } });
       res.status(500).json({ error: 'AI debrief failed' });
     }
   }
@@ -886,6 +898,8 @@ aiRouter.post('/agenda', requireMember(), async (req: Request<Record<string, str
     res.json({ agenda: completion.choices[0]?.message?.content ?? '' });
   } catch (err) {
     console.error('[AI /agenda]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'ai/agenda' }, extra: { workspaceId } });
     res.status(500).json({ error: 'Agenda generation failed' });
   }
 });

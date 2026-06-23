@@ -307,6 +307,8 @@ export async function zoomWebhookHandler(req: Request, res: Response): Promise<v
       return;
     } catch (err) {
       console.error('[zoom/webhook] app_deauthorized handler error', err);
+      const { captureException } = await import('@sentry/node');
+      captureException(err, { tags: { route: 'zoom-webhook/app-deauthorized' }, extra: { zoomUserId } });
       res.status(500).json({ error: 'internal error' });
       return;
     }

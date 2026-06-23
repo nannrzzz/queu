@@ -852,6 +852,8 @@ meetingsRouter.post('/send-debrief', async (req: Request<Record<string, string>,
     res.json({ ok: true, sent: attendeeEmails.length });
   } catch (err) {
     console.error('[meetings/send-debrief]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'meetings/send-debrief' }, extra: { meetingId } });
     res.status(500).json({ error: String(err) });
   }
 });
@@ -946,6 +948,8 @@ meetingsRouter.post('/send-digest', async (req: Request<Record<string, string>, 
     res.json({ ok: true });
   } catch (err) {
     console.error('[meetings/send-digest]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'meetings/send-digest' }, extra: { userId: auth.userId, toEmail } });
     res.status(500).json({ error: String(err) });
   }
 });

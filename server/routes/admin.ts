@@ -92,6 +92,8 @@ adminRouter.get('/users', async (req: Request, res: Response) => {
     res.json({ users });
   } catch (err) {
     console.error('[admin/users]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'admin/users' }, extra: { requestingUserId } });
     res.status(500).json({ error: 'Failed to fetch users from Clerk' });
   }
 });
@@ -134,6 +136,8 @@ adminRouter.get('/stats', async (req: Request, res: Response) => {
     });
   } catch (err) {
     console.error('[admin/stats]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'admin/stats' }, extra: { requestingUserId } });
     res.status(500).json({ error: 'Failed to fetch admin stats' });
   }
 });
@@ -295,6 +299,8 @@ adminRouter.get('/analytics', async (req: Request, res: Response) => {
     });
   } catch (err) {
     console.error('[admin/analytics]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'admin/analytics' }, extra: { requestingUserId } });
     res.status(500).json({ error: 'Failed to fetch admin analytics' });
   }
 });

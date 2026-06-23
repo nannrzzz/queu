@@ -178,6 +178,8 @@ calendarRouter.post('/list', async (
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[Calendar /list] error:', message);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'calendar/list' } });
     res.status(500).json({ error: message });
   }
 });
@@ -324,6 +326,8 @@ calendarRouter.post('/events', async (
     const stack = err instanceof Error ? err.stack : '';
     console.error('[Calendar /events] CAUGHT ERROR:', message);
     console.error('[Calendar /events] STACK:', stack);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'calendar/events' }, extra: { daysAhead, daysBehind, calendarIds } });
     res.status(500).json({ error: message });
   }
 });

@@ -195,6 +195,8 @@ tokensRouter.post('/', async (req: Request, res: Response) => {
   try {
     canAccess = await userCanAccessWorkspace(userId, workspaceId);
   } catch (err) {
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'tokens/create' }, extra: { userId, workspaceId } });
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to verify workspace access' });
     return;
   }
