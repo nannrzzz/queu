@@ -46,7 +46,7 @@ async function gateAi(workspaceId: string, res: Response): Promise<boolean> {
   // 20260610_pass_s2.5_ai_state_lockdown.sql migration. Until the Database
   // types are regenerated post-merge, we cast through any so this file
   // compiles without a stale type-gen blocking the build.
-  const { data: state, error } = await (supabaseAdmin as any)
+  const { data: state, error } = await supabaseAdmin
     .from('workspace_ai_state')
     .select('ai_enabled')
     .eq('workspace_id', workspaceId)
@@ -72,7 +72,7 @@ async function gateAi(workspaceId: string, res: Response): Promise<boolean> {
 // not one flat +1 per HTTP request. Fire-and-forget; never block the response.
 function countAiMessages(workspaceId: string, count: number): void {
   if (count <= 0) return;
-  void (supabaseAdmin as any).rpc('increment_ai_messages_by', {
+  void supabaseAdmin.rpc('increment_ai_messages_by', {
     p_workspace_id: workspaceId,
     p_count: count,
   });
@@ -567,7 +567,7 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
     return;
   }
   if (!(await gateAi(workspaceId, res))) return;
-  const { data: autoPrepState, error: autoPrepStateError } = await (supabaseAdmin as any)
+  const { data: autoPrepState, error: autoPrepStateError } = await supabaseAdmin
     .from('workspace_ai_state')
     .select('last_auto_prep_at')
     .eq('workspace_id', workspaceId)
@@ -591,7 +591,7 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
   const staleBeforeIso = new Date(now.getTime() - BRIEF_FRESH_TTL_MS).toISOString();
   const windowEndIso = new Date(now.getTime() + AUTO_PREP_WINDOW_MS).toISOString();
 
-  const { data: meetingRows, error: meetingsError } = await (supabaseAdmin as any)
+  const { data: meetingRows, error: meetingsError } = await supabaseAdmin
     .from('meetings')
     .select('id, title, raw_start, attendees, project_id, brief_generated_at')
     .eq('workspace_id', workspaceId)
@@ -624,7 +624,7 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
   }
 
   let openTasks: BriefRequestBody['openTasks'] = [];
-  const { data: taskRows, error: tasksError } = await (supabaseAdmin as any)
+  const { data: taskRows, error: tasksError } = await supabaseAdmin
     .from('tasks')
     .select('title, due_date, assignee_name')
     .eq('workspace_id', workspaceId)
@@ -642,7 +642,7 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
   }
 
   let pastMeetings: BriefRequestBody['pastMeetings'] = [];
-  const { data: pastMeetingRows, error: pastMeetingsError } = await (supabaseAdmin as any)
+  const { data: pastMeetingRows, error: pastMeetingsError } = await supabaseAdmin
     .from('meetings')
     .select('title, raw_start, debrief_summary')
     .eq('workspace_id', workspaceId)
@@ -672,7 +672,7 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
         if (projectContextCache.has(meeting.project_id)) {
           projectContext = projectContextCache.get(meeting.project_id);
         } else {
-          const { data: projectRow, error: projectError } = await (supabaseAdmin as any)
+          const { data: projectRow, error: projectError } = await supabaseAdmin
             .from('projects')
             .select('name, description')
             .eq('id', meeting.project_id)
@@ -702,7 +702,7 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
         projectContext,
       });
 
-      const { error: updateError } = await (supabaseAdmin as any)
+      const { error: updateError } = await supabaseAdmin
         .from('meetings')
         .update({
           brief_data: brief,
@@ -725,7 +725,7 @@ aiRouter.post('/auto-prep', requireMember(), async (req: Request<Record<string, 
 
   countAiMessages(workspaceId, generated);
   if (meetingsToGenerate.length > 0) {
-    void (supabaseAdmin as any)
+    void supabaseAdmin
       .from('workspace_ai_state')
       .update({ last_auto_prep_at: new Date().toISOString() })
       .eq('workspace_id', workspaceId);

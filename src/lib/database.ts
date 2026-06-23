@@ -533,9 +533,45 @@ interface NotesRow {
   category: string | null;
 }
 
+interface AccountBillingRow {
+  user_id: string;
+  tier: 'free' | 'pro' | 'professional';
+  plan_status: 'active' | 'past_due' | 'canceled' | 'trialing' | 'incomplete' | 'incomplete_expired' | 'unpaid';
+  workspace_quota: number;
+  ai_workspace_quota: number;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  plan_renewed_at: string | null;
+  plan_renews_at: string | null;
+  trial_used_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface WorkspaceAiStateRow {
+  workspace_id: string;
+  ai_enabled: boolean;
+  ai_messages_this_period: number;
+  ai_period_started_at: string;
+  last_auto_prep_at: string | null;
+  updated_at: string;
+}
+
+interface StripeEventRow {
+  id: string;
+  type: string;
+  workspace_id: string | null;
+  customer_id: string | null;
+  subscription_id: string | null;
+  payload: Json;
+  received_at: string;
+  processed_at: string | null;
+}
+
 export interface Database {
   public: {
     Tables: {
+      account_billing: Table<AccountBillingRow>;
       beta_invites: Table<BetaInviteRow>;
       brain_dump_items: Table<BrainDumpItemRow>;
       brain_dump_sessions: Table<BrainDumpSessionRow>;
@@ -577,10 +613,25 @@ export interface Database {
       workspace_member_groups: Table<WorkspaceMemberGroupRow>;
       workspace_members: Table<WorkspaceMemberRow>;
       workspace_activity: Table<WorkspaceActivityRow>;
+      workspace_ai_state: Table<WorkspaceAiStateRow>;
       workspaces: Table<WorkspaceRow>;
+      stripe_events: Table<StripeEventRow>;
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      increment_ai_messages: {
+        Args: { p_workspace_id: string };
+        Returns: number;
+      };
+      increment_ai_messages_by: {
+        Args: { p_workspace_id: string; p_count: number };
+        Returns: number;
+      };
+      set_workspace_ai_enabled: {
+        Args: { p_workspace_id: string; p_enabled: boolean };
+        Returns: undefined;
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

@@ -253,7 +253,7 @@ export async function triggerTaskRules(opts: TriggerOptions): Promise<void> {
   const titleLower = meetingTitle.toLowerCase();
   const meetingDate = new Date(meetingRawStart);
 
-    for (const rule of (rules ?? []) as Array<{ id: string; name_pattern: string; meeting_task_templates?: TaskTemplate[] }>) {
+    for (const rule of (rules ?? []) as unknown as Array<{ id: string; name_pattern: string; meeting_task_templates?: TaskTemplate[] }>) {
     const pattern = (rule.name_pattern as string).toLowerCase().trim();
     if (!titleLower.includes(pattern)) continue;
 
