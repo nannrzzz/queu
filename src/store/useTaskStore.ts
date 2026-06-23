@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { supabase } from '@/lib/supabase';
+import { logActivity } from '@/lib/api';
 import type { Task, TaskAssignee } from './types';
 import { createScopedStorage } from '@/lib/clientStateScope';
 import { reportStoreLoadError, reportStoreWriteError } from './storeErrors';
@@ -206,7 +207,16 @@ export const useTaskStore = create<TaskStore>()(
               error,
               userMessage: 'Couldn’t save task. Try again?',
             });
+            return;
           }
+
+          void logActivity({
+            workspaceId,
+            eventType: 'task_created',
+            entityId: newTask.id,
+            entityTitle: task.title,
+            projectId: (task as any).projectId ?? (task as any).project_id ?? null,
+          });
         }
       },
 
@@ -271,6 +281,17 @@ export const useTaskStore = create<TaskStore>()(
               op: 'toggleTaskStatus',
               error,
               userMessage: 'Couldn’t update task status. Try again?',
+            });
+            return;
+          }
+
+          if (nextStatus === 'completed' && currentTask?.workspaceId) {
+            void logActivity({
+              workspaceId: currentTask.workspaceId,
+              eventType: 'task_completed',
+              entityId: id,
+              entityTitle: currentTask.title,
+              projectId: currentTask.projectId ?? null,
             });
           }
         }
