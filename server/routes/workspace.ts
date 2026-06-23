@@ -1045,6 +1045,7 @@ export interface ActivityLogEntry {
   actorAvatar?: string | null;
   eventType: string;
   entityId?: string;
+  projectId?: string | null;
   entityTitle?: string;
   detail?: string;
 }
@@ -1058,6 +1059,7 @@ export async function logActivity(entry: ActivityLogEntry): Promise<void> {
     actor_avatar: entry.actorAvatar ?? null,
     event_type: entry.eventType,
     entity_id: entry.entityId ?? null,
+    project_id: entry.projectId ?? null,
     entity_title: entry.entityTitle ?? null,
     detail: entry.detail ?? null,
   });

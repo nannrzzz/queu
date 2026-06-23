@@ -15,6 +15,7 @@ export interface ActivityEvent {
   actor_avatar: string | null;
   event_type: string;
   entity_id: string | null;
+  project_id: string | null;
   entity_title: string | null;
   detail: string | null;
   created_at: string;
