@@ -23,6 +23,7 @@ import { useEventLabel } from '@/hooks/useEventLabel';
 import { supabase } from '@/lib/supabase';
 import { getTaskStatusStripe, getTaskPriorityBorder, getMeetingStripe } from '@/lib/cardClassNames';
 import { DailyBriefCard } from './DailyBriefCard';
+import { WeeklyDigestWidget } from './WeeklyDigestWidget';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { formatMeetingWhen } from '@/lib/meetingFormat';
@@ -585,6 +586,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   ) : null;
 
   const dailyBriefWidget: ReactNode = <DailyBriefCard userName={user.name} />;
+  const weeklyDigestWidget: ReactNode = <WeeklyDigestWidget onOpen={() => onNavigate?.('weekly-digest')} />;
 
   const unreconciledInboxWidget: ReactNode = pendingCount > 0 ? (
     <Card
@@ -1026,6 +1028,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
   const widgetMap: Record<HomeWidgetId, ReactNode> = {
     'daily-brief': dailyBriefWidget,
+    'weekly-digest': weeklyDigestWidget,
     'unreconciled-inbox': unreconciledInboxWidget,
     'calendar-nudges': calendarNudgesWidget,
     'pre-meeting-nudge': preMeetingNudgeWidget,
