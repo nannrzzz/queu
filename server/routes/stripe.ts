@@ -35,6 +35,7 @@ interface AccountBillingRow {
   stripe_subscription_id: string | null;
   plan_renewed_at: string | null;
   plan_renews_at: string | null;
+  trial_used_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -185,6 +186,7 @@ function defaultAccountBilling(userId: string): AccountBillingRow {
     stripe_subscription_id: null,
     plan_renewed_at: null,
     plan_renews_at: null,
+    trial_used_at: null,
     created_at: now,
     updated_at: now,
   };
@@ -239,6 +241,12 @@ async function upsertAccountBilling(userId: string, patch: Partial<AccountBillin
   const merged = mergeDefined(base, patch);
   merged.user_id = userId;
   merged.updated_at = new Date().toISOString();
+  // Trial dedupe: trial_used_at is write-once. Once an account has consumed a
+  // trial, never clear or move the timestamp — that's the whole anti-exploit
+  // guarantee. Preserve the earliest existing value.
+  if (existing?.trial_used_at) {
+    merged.trial_used_at = existing.trial_used_at;
+  }
   if (!existing) {
     merged.created_at = merged.updated_at;
   }
@@ -490,6 +498,24 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
       lineItems.push({ price: teamPriceId!, quantity: normalizedSeats });
     }
 
+    // Trial dedupe (anti-exploit): only grant the 14-day trial if this account
+    // has never consumed one. Without this, a user could cancel and re-checkout
+    // to mint a fresh trial forever (the hole PR #111 left open).
+    const trialAlreadyUsed = Boolean(ownerAccount.accountBilling?.trial_used_at);
+    const subscriptionData: Stripe.Checkout.SessionCreateParams.SubscriptionData = {
+      metadata: {
+        workspace_id: workspaceId,
+        user_id: auth.userId,
+        tier,
+        seats: String(normalizedSeats),
+        extra_ai_workspaces: String(normalizedExtraAiWorkspaces),
+        extra_workspace_pack: String(normalizedExtraWorkspacePack),
+      },
+    };
+    if (!trialAlreadyUsed) {
+      subscriptionData.trial_period_days = 14;
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       line_items: lineItems,
@@ -505,17 +531,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
         extra_ai_workspaces: String(normalizedExtraAiWorkspaces),
         extra_workspace_pack: String(normalizedExtraWorkspacePack),
       },
-      subscription_data: {
-        trial_period_days: 14,
-        metadata: {
-          workspace_id: workspaceId,
-          user_id: auth.userId,
-          tier,
-          seats: String(normalizedSeats),
-          extra_ai_workspaces: String(normalizedExtraAiWorkspaces),
-          extra_workspace_pack: String(normalizedExtraWorkspacePack),
-        },
-      },
+      subscription_data: subscriptionData,
     });
 
     if (!session.url) {
@@ -774,6 +790,11 @@ async function handleCheckoutSessionCompleted(event: Stripe.Event, stripe: Strip
     stripe_subscription_id: subscription.id,
     plan_renewed_at: unixSecondsToIso(period.currentPeriodStart),
     plan_renews_at: unixSecondsToIso(period.currentPeriodEnd),
+    // Trial dedupe: record that this account has consumed its trial so a
+    // later cancel -> resubscribe can't mint a second one. Only ever sets the
+    // stamp (upsertAccountBilling preserves an existing value); passing
+    // undefined when not trialing leaves it untouched.
+    trial_used_at: nextStatus === 'trialing' ? new Date().toISOString() : undefined,
   });
 
   await updateLegacyWorkspacesByOwner(ownerId, {
@@ -821,6 +842,8 @@ async function handleSubscriptionUpdated(event: Stripe.Event): Promise<void> {
       tier: isEntitled ? (subscriptionTier === 'team' ? 'professional' : 'pro') : 'free',
       workspace_quota: workspaceQuota,
       ai_workspace_quota: aiWorkspaceQuota,
+      // Trial dedupe: stamp first time we see a trialing subscription.
+      trial_used_at: planStatus === 'trialing' ? new Date().toISOString() : undefined,
     };
 
     await upsertAccountBilling(ownerId, accountPatch);
