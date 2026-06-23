@@ -20,6 +20,7 @@ import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { loadSelectedCalendarIds, saveSelectedCalendarIds } from '@/lib/calendarSelections';
 import { scopedClientKey } from '@/lib/clientStateScope';
 import { AlertCircle } from 'lucide-react';
 import { ProjectMembersPanel } from './ProjectMembersPanel';
@@ -36,8 +37,6 @@ import { applyPalette } from '@/lib/colors';
 import { DEFAULT_CUSTOM, getPalette, PALETTES, type CustomPalette } from '@/lib/theme/palettes';
 import { BillingTab } from '@/components/settings/BillingTab';
 import { PaletteBuilder } from '@/components/settings/PaletteBuilder';
-
-const selectedCalendarsKey = () => scopedClientKey('queu-selected-calendars');
 
 interface Category {
   id: string;
@@ -940,7 +939,7 @@ interface CalendarTabProps {
 function CalendarTab({ getGoogleToken }: CalendarTabProps) {
   const [calendars, setCalendars] = useState<CalendarListItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const stored = localStorage.getItem(selectedCalendarsKey());
+    const stored = localStorage.getItem(scopedClientKey('queu-selected-calendars'));
     return stored ? (JSON.parse(stored) as string[]) : [];
   });
   const [isLoading, setIsLoading] = useState(false);
@@ -964,10 +963,18 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
     void fetchCalendars();
   }, [getGoogleToken]);
 
+  useEffect(() => {
+    const uid = useUserStore.getState().user.id;
+    if (!uid) return;
+    void loadSelectedCalendarIds(uid).then((ids) => {
+      if (ids) setSelectedIds(ids);
+    });
+  }, []);
+
   function toggleCalendar(id: string) {
     setSelectedIds((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      localStorage.setItem(selectedCalendarsKey(), JSON.stringify(next));
+      void saveSelectedCalendarIds(useUserStore.getState().user.id, next);
       return next;
     });
   }
@@ -978,8 +985,7 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
     try {
       const token = await getGoogleToken();
       if (!token) return;
-      const stored = localStorage.getItem(selectedCalendarsKey());
-      const calendarIds: string[] | undefined = stored ? (JSON.parse(stored) as string[]) : undefined;
+      const calendarIds = await loadSelectedCalendarIds(useUserStore.getState().user.id);
       const { events } = await calendar.getEvents(token, 14, 7, calendarIds);
       const { setMeetings } = useMeetingStore.getState();
       const { user } = useUserStore.getState();
