@@ -54,6 +54,7 @@ const Settings = lazy(() => import('./components/Settings').then((m) => ({ defau
 const ProjectAIChatbot = lazy(() => import('./components/ProjectAIChatbot').then((m) => ({ default: m.ProjectAIChatbot })));
 const BrainDumpPage = lazy(() => import('./components/BrainDumpPage').then((m) => ({ default: m.BrainDumpPage })));
 const AdminPage = lazy(() => import('./components/AdminPage').then((m) => ({ default: m.AdminPage })));
+const EmailPreview = lazy(() => import('./components/admin/EmailPreview').then((m) => ({ default: m.EmailPreview })));
 const WeeklyDigest = lazy(() => import('./components/WeeklyDigest').then((m) => ({ default: m.WeeklyDigest })));
 const ActivityView = lazy(() => import('./components/ActivityView').then((m) => ({ default: m.ActivityView })));
 const DebriefView = lazy(() => import('./components/DebriefView').then((m) => ({ default: m.DebriefView })));
@@ -467,6 +468,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
               )} />
               <Route path="/brain-dump" element={wrap('brain-dump', <BrainDumpPage />)} />
               <Route path="/admin" element={isAdmin ? wrap('admin', <AdminPage />) : <Navigate to="/" replace />} />
+              <Route path="/admin/email-preview" element={isAdmin ? wrap('admin', <EmailPreview />) : <Navigate to="/" replace />} />
               <Route path="/weekly-digest" element={wrap(
                 'weekly-digest',
                 <WeeklyDigest
