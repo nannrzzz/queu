@@ -4,6 +4,7 @@ import { supabaseAdmin } from './supabase.ts';
 import { getRegisteredPrompts, getRegisteredPrompt } from './mcpPrompts.ts';
 import { getRegisteredResources, readRegisteredResource } from './mcpResources.ts';
 import { getAccountBilling } from './accountBilling.ts';
+import { resolveActorIdentity } from './auth.ts';
 import type { Json } from '../../src/lib/database';
 
 const FULL_ACCESS_USER_IDS = (process.env.MCP_FULL_ACCESS_USER_IDS ?? '')
@@ -83,6 +84,7 @@ export interface McpContext {
   userId: string;
   defaultWorkspaceId: string | null;
   tokenId: string;
+  tokenName?: string | null;
   scope?: string;
   tier: 'pro' | 'trial' | 'free';
   getAccessibleWorkspaces: () => Promise<Array<{ id: string; name: string; role: string }>>;
@@ -97,6 +99,21 @@ const RATE_WINDOW_MS = 60_000;
 const READ_TOOLS = new Set(['list_tasks', 'list_meetings', 'list_projects', 'get_briefing', 'search', 'whoami', 'ask_help']);
 const WRITE_TOOLS = new Set(['create_task', 'update_task', 'complete_task', 'create_meeting', 'create_project', 'brain_dump', 'create_category', 'create_template', 'bulk_create_tasks']);
 const ADMIN_TOOLS = new Set(['update_workspace', 'set_home_layout']);
+
+// Maps an MCP write tool name -> Activity event_type. Tools absent here are not logged
+// (reads + set_home_layout, which is per-user UI config and would be noise).
+const MCP_ACTIVITY_EVENTS: Record<string, string> = {
+  create_task: 'mcp_task_created',
+  bulk_create_tasks: 'mcp_tasks_created',
+  update_task: 'mcp_task_updated',
+  complete_task: 'mcp_task_completed',
+  create_meeting: 'mcp_meeting_created',
+  create_project: 'mcp_project_created',
+  create_category: 'mcp_category_created',
+  create_template: 'mcp_template_created',
+  brain_dump: 'mcp_brain_dump',
+  update_workspace: 'mcp_workspace_updated',
+};
 
 function checkRateLimit(tokenId: string): { allowed: boolean; retryAfter: number } {
   const now = Date.now();
@@ -147,6 +164,7 @@ export interface TokenRow {
   workspace_id: string | null;
   default_workspace_id: string | null;
   revoked_at: string | null;
+  name?: string | null;
   scope?: string | null;
   tier: 'pro' | 'trial' | 'free';
 }
@@ -210,6 +228,61 @@ async function getAuditWorkspaceFallback(ctx: McpContext): Promise<string | null
   if (ctx.defaultWorkspaceId) return ctx.defaultWorkspaceId;
   const accessible = await ctx.getAccessibleWorkspaces();
   return accessible[0]?.id ?? null;
+}
+
+function extractMcpEntity(toolName: string, rawResult: unknown): { title: string | null; id: string | null } {
+  const r = (rawResult ?? {}) as Record<string, any>;
+  switch (toolName) {
+    case 'create_task':
+    case 'update_task':
+    case 'complete_task':
+      return { title: r.task?.title ?? null, id: r.task?.id ?? null };
+    case 'bulk_create_tasks': {
+      const n = typeof r.count === 'number' ? r.count : null;
+      return { title: n != null ? `${n} task${n === 1 ? '' : 's'}` : null, id: null };
+    }
+    case 'create_meeting':
+      return { title: r.meeting?.title ?? null, id: r.meeting?.id ?? null };
+    case 'create_project':
+      return { title: r.project?.name ?? null, id: r.project?.id ?? null };
+    case 'create_category':
+    case 'create_template':
+    case 'update_workspace':
+      return { title: r.name ?? null, id: r.id ?? null };
+    case 'brain_dump': {
+      const n = typeof r.extracted_count === 'number' ? r.extracted_count : null;
+      return { title: n != null ? `${n} item${n === 1 ? '' : 's'}` : null, id: r.session_id ?? null };
+    }
+    default:
+      return { title: null, id: null };
+  }
+}
+
+async function logMcpActivity(
+  ctx: McpContext,
+  toolName: string,
+  rawResult: unknown,
+  workspaceId: string | null,
+): Promise<void> {
+  const eventType = MCP_ACTIVITY_EVENTS[toolName];
+  if (!eventType || !workspaceId) return;
+  try {
+    const { title, id } = extractMcpEntity(toolName, rawResult);
+    const actor = await resolveActorIdentity(supabaseAdmin, ctx.userId, workspaceId);
+    await supabaseAdmin.from('workspace_activity').insert({
+      workspace_id: workspaceId,
+      actor_user_id: ctx.userId,
+      actor_name: actor.name,
+      actor_avatar: actor.avatar ?? null,
+      event_type: eventType,
+      entity_id: id,
+      project_id: null,
+      entity_title: title,
+      detail: ctx.tokenName ?? null,
+    });
+  } catch (err) {
+    console.error('[logMcpActivity] failed (non-fatal)', { toolName, err });
+  }
 }
 
 async function insertAuditRow(payload: {
@@ -329,7 +402,7 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
     const hash = hashToken(raw);
     const { data, error } = await supabaseAdmin
       .from('personal_access_tokens')
-      .select('id, user_id, workspace_id, default_workspace_id, revoked_at, token_hash')
+      .select('id, user_id, workspace_id, default_workspace_id, revoked_at, token_hash, name')
       .eq('token_hash', hash)
       .is('revoked_at', null)
       .maybeSingle();
@@ -345,6 +418,7 @@ async function validateToken(authHeader: string | undefined): Promise<TokenRow |
       workspace_id: data.workspace_id,
       default_workspace_id: data.default_workspace_id,
       revoked_at: data.revoked_at,
+      name: data.name,
       tier: await getUserTier(data.user_id),
     } as TokenRow;
   }
@@ -501,6 +575,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
           status: 'success',
           durationMs,
         });
+        void logMcpActivity(ctx, params.name, rawResult, auditWorkspaceId);
         const result = stripAuditWorkspaceId(rawResult);
         return {
           jsonrpc: '2.0',
@@ -670,6 +745,7 @@ export async function mcpHandler(req: Request, res: Response): Promise<void> {
     userId: tokenRow.user_id,
     defaultWorkspaceId: tokenRow.default_workspace_id ?? tokenRow.workspace_id,
     tokenId: tokenRow.id,
+    tokenName: tokenRow.name ?? null,
     scope: tokenRow.scope ?? undefined,
     tier: tokenRow.tier,
     getAccessibleWorkspaces: async () => {
