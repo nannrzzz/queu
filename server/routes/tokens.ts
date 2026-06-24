@@ -233,6 +233,67 @@ tokensRouter.post('/', async (req: Request, res: Response) => {
   res.json({ token: data, raw });
 });
 
+tokensRouter.post('/:id/rotate', async (req: Request, res: Response) => {
+  const userId = await verifyClerkUser(req.headers['authorization']);
+  if (!userId) {
+    res.status(401).json({ error: 'unauthorized' });
+    return;
+  }
+
+  const id = req.params.id;
+
+  const { data: existingToken, error: existingError } = await supabaseAdmin
+    .from('personal_access_tokens')
+    .select('id, name, workspace_id, scope, default_workspace_id')
+    .eq('id', id)
+    .eq('user_id', userId)
+    .is('revoked_at', null)
+    .maybeSingle();
+
+  if (existingError) {
+    res.status(500).json({ error: existingError.message });
+    return;
+  }
+
+  if (!existingToken) {
+    res.status(404).json({ error: 'not found' });
+    return;
+  }
+
+  const { raw, hash, prefix } = generateRawToken();
+  const { data, error } = await (supabaseAdmin as any)
+    .from('personal_access_tokens')
+    .insert({
+      user_id: userId,
+      workspace_id: existingToken.workspace_id,
+      name: existingToken.name,
+      token_hash: hash,
+      token_prefix: prefix,
+      scope: existingToken.scope,
+      default_workspace_id: existingToken.default_workspace_id,
+    })
+    .select('id, name, workspace_id, token_prefix, scope, created_at')
+    .single();
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  const { error: revokeError } = await supabaseAdmin
+    .from('personal_access_tokens')
+    .update({ revoked_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', userId);
+
+  if (revokeError) {
+    res.status(500).json({ error: revokeError.message });
+    return;
+  }
+
+  res.json({ token: data, raw });
+});
+
 tokensRouter.post('/:id/revoke', async (req: Request, res: Response) => {
   const userId = await verifyClerkUser(req.headers['authorization']);
   if (!userId) {

@@ -254,6 +254,8 @@ function ApiTab() {
   const [creating, setCreating] = useState(false);
   const [justCreatedRaw, setJustCreatedRaw] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
+  const [confirmRotate, setConfirmRotate] = useState<string | null>(null);
+  const [rotating, setRotating] = useState(false);
 
   const getStoredScopeLabel = (scope: string | null | undefined): string => {
     if (!scope?.trim()) return 'Full (legacy)';
@@ -347,6 +349,23 @@ function ApiTab() {
       await loadTokens();
     } catch {
       toast.error('Failed to revoke token');
+    }
+  };
+
+  const handleRotate = async (id: string) => {
+    if (!user.id || rotating) return;
+    setRotating(true);
+    try {
+      const clerkToken = await loadClerkToken();
+      const result = await tokens.rotate(id, clerkToken);
+      setJustCreatedRaw(result.raw);
+      setConfirmRotate(null);
+      await loadTokens();
+      toast.success('Token rotated — copy the new token now');
+    } catch {
+      toast.error('Failed to rotate token');
+    } finally {
+      setRotating(false);
     }
   };
 
@@ -461,14 +480,25 @@ function ApiTab() {
                         <span>Last used: {lastUsed}</span>
                       </div>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setConfirmRevoke(t.id)}
-                      className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
-                    >
-                      Revoke
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setConfirmRotate(t.id)}
+                        disabled={rotating}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        Rotate
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setConfirmRevoke(t.id)}
+                        className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                      >
+                        Revoke
+                      </Button>
+                    </div>
                   </div>
                 </Card>
               );
@@ -634,6 +664,26 @@ function ApiTab() {
               onClick={() => confirmRevoke && void handleRevoke(confirmRevoke)}
             >
               Revoke
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmRotate} onOpenChange={(o) => { if (!o) setConfirmRotate(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rotate this token?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground py-2">
+            Rotating revokes the current token immediately. Any client using it will stop working until you paste the new one.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setConfirmRotate(null)} disabled={rotating}>Cancel</Button>
+            <Button
+              onClick={() => confirmRotate && void handleRotate(confirmRotate)}
+              disabled={rotating}
+            >
+              {rotating ? 'Rotating…' : 'Rotate token'}
             </Button>
           </div>
         </DialogContent>

@@ -465,6 +465,16 @@ export const tokens = {
       body: JSON.stringify({ workspaceId: params.workspaceId, name: params.name, scope: params.scope }),
     }),
 
+  rotate: (tokenId: string, authToken: string) =>
+    fetchAuthJson<{
+      token: { id: string; name: string; workspace_id: string; token_prefix: string; scope: string | null; created_at: string };
+      raw: string;
+    }>(`/tokens/${tokenId}/rotate`, authToken, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }),
+
   revoke: (tokenId: string, authToken: string) =>
     fetchAuthJson(`/tokens/${tokenId}/revoke`, authToken, {
       method: 'POST',
