@@ -22,6 +22,7 @@ export interface ActivityEvent {
 }
 
 export function eventLabel(e: ActivityEvent): string {
+  const viaKey = e.detail ? ` via MCP key "${e.detail}"` : ' via MCP';
   switch (e.event_type) {
     case 'task_completed': return `completed "${e.entity_title}"`;
     case 'task_created':   return `added a task "${e.entity_title}"`;
@@ -35,6 +36,16 @@ export function eventLabel(e: ActivityEvent): string {
     case 'project_member_removed': return `removed ${e.entity_title} from a project`;
     case 'project_created':return `created project "${e.entity_title}"`;
     case 'note_created':   return `added a note "${e.entity_title}"`;
+    case 'mcp_task_created':     return `added task "${e.entity_title}"${viaKey}`;
+    case 'mcp_tasks_created':    return `added ${e.entity_title}${viaKey}`;
+    case 'mcp_task_updated':     return `updated task "${e.entity_title}"${viaKey}`;
+    case 'mcp_task_completed':   return `completed task "${e.entity_title}"${viaKey}`;
+    case 'mcp_meeting_created':  return `scheduled meeting "${e.entity_title}"${viaKey}`;
+    case 'mcp_project_created':  return `created project "${e.entity_title}"${viaKey}`;
+    case 'mcp_category_created': return `created category "${e.entity_title}"${viaKey}`;
+    case 'mcp_template_created': return `created template "${e.entity_title}"${viaKey}`;
+    case 'mcp_brain_dump':       return `processed a brain dump${viaKey}`;
+    case 'mcp_workspace_updated':return `updated workspace settings${viaKey}`;
     default:               return e.detail ?? 'did something';
   }
 }
