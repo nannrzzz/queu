@@ -51,6 +51,7 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
   const [filterStatus, setFilterStatus] = useState<'all' | Exclude<Task['status'], 'requested' | 'backlog'>>('all');
   const [filterPriority, setFilterPriority] = useState<'all' | Task['priority']>('all');
   const [filterGroup, setFilterGroup] = useState<string>('all');
+  const [filterCategory, setFilterCategory] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'default' | 'due-date' | 'priority' | 'recently-updated' | 'recently-created'>('default');
   const [sortHydrated, setSortHydrated] = useState(false);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
@@ -104,7 +105,10 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
         if (t.assignedToMemberId) return groupMemberIds.has(t.assignedToMemberId);
         return false;
       })();
-      return matchesSearch && matchesStatus && matchesPriority && matchesGroup;
+      const matchesCategory =
+        filterCategory === 'all' ||
+        (filterCategory === '__uncategorized__' ? !t.category : t.category === filterCategory);
+      return matchesSearch && matchesStatus && matchesPriority && matchesGroup && matchesCategory;
     });
 
   const sortedFilteredTasks = (() => {
@@ -261,7 +265,10 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
         onFilterPriorityChange={setFilterPriority}
         filterGroup={filterGroup}
         onFilterGroupChange={setFilterGroup}
+        filterCategory={filterCategory}
+        onFilterCategoryChange={setFilterCategory}
         groups={groups}
+        categories={categories}
       />
 
       <div className="px-4 pt-4 md:px-6">
