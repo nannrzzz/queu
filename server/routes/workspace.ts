@@ -738,6 +738,8 @@ const ALLOWED_ACTIVITY_EVENT_TYPES = new Set([
   'meeting_updated',
   'meeting_debriefed',
   'member_joined',
+  'project_member_added',
+  'project_member_removed',
   'project_created',
   'note_created',
 ]);

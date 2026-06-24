@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
+import { logActivity } from '@/lib/api';
 import { toast } from 'sonner';
 import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -596,6 +597,9 @@ export function FriendsManager() {
       return { ...m, projects: [...m.projects, projectId] };
     }));
     toast.success('Project access granted');
+    if (workspaceId && workspaceId !== 'default') {
+      void logActivity({ workspaceId, eventType: 'project_member_added', entityTitle: findMemberById(memberId)?.name ?? 'a member', projectId });
+    }
     await refetchReferenceData();
   }
 
@@ -615,6 +619,9 @@ export function FriendsManager() {
       return { ...m, projects: m.projects.filter((p) => p !== projectId) };
     }));
     toast.success('Project access revoked');
+    if (workspaceId && workspaceId !== 'default') {
+      void logActivity({ workspaceId, eventType: 'project_member_removed', entityTitle: findMemberById(memberId)?.name ?? 'a member', projectId });
+    }
     await refetchReferenceData();
   }
 

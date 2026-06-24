@@ -12,6 +12,7 @@ import { useState, useEffect } from 'react';
 import { UserPlus, X } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { supabase } from '@/lib/supabase';
+import { logActivity } from '@/lib/api';
 import { useUserStore } from '@/store/useUserStore';
 import { toast } from 'sonner';
 
@@ -142,6 +143,7 @@ export function ProjectMembersPanel({
       });
     }
     toast.success(`${memberName} added to project`);
+    void logActivity({ workspaceId, eventType: 'project_member_added', entityTitle: memberName, projectId });
     await load();
   };
 
@@ -152,6 +154,7 @@ export function ProjectMembersPanel({
       .eq('id', projMemberId);
     if (error) { toast.error('Failed to remove member'); return; }
     toast.success(`${memberName} removed from project`);
+    void logActivity({ workspaceId, eventType: 'project_member_removed', entityTitle: memberName, projectId });
     await load();
   };
 
