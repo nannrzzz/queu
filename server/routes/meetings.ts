@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from 'crypto';
 import { createClerkClient } from "@clerk/backend";
 import { assertWorkspaceMember, verifyClerkJwt, getClerkUser } from '../lib/auth.ts';
+import { redactEmail } from '../lib/redact.ts';
 import type { Database } from '../../src/lib/database';
 
 export const meetingsRouter = Router();
@@ -132,7 +133,7 @@ async function sendInviteEmail(
 ): Promise<void> {
   const apiKey = getResendApiKey();
   if (!apiKey) {
-    console.warn("[meetings/invite] RESEND_API_KEY not set — skipping email for", toEmail);
+    console.warn("[meetings/invite] RESEND_API_KEY not set — skipping email for", redactEmail(toEmail));
     return;
   }
 
@@ -205,7 +206,7 @@ async function sendInviteEmail(
 
   if (!res.ok) {
     const err = await res.text();
-    console.error("[meetings/invite] Resend error for", toEmail, ":", err);
+    console.error("[meetings/invite] Resend error for", redactEmail(toEmail), ":", err);
   }
 }
 
@@ -438,7 +439,7 @@ meetingsRouter.post("/invite", async (
       .single();
 
     if (inviteError) {
-      console.error("[meetings/invite] Insert error for", invitee.email, inviteError);
+      console.error("[meetings/invite] Insert error for", redactEmail(invitee.email), inviteError);
       results.push({ email: invitee.email, status: "error", isNewUser: false });
       continue;
     }
