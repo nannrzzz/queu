@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { createClerkClient, verifyToken } from '@clerk/backend';
 import Stripe from 'stripe';
 import { ADMIN_USER_IDS } from '../lib/admins.ts';
+import { getEmailPreviews } from '../lib/email/templates.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 
 export const adminRouter = Router();
@@ -140,6 +141,15 @@ adminRouter.get('/stats', async (req: Request, res: Response) => {
     captureException(err, { tags: { route: 'admin/stats' }, extra: { requestingUserId } });
     res.status(500).json({ error: 'Failed to fetch admin stats' });
   }
+});
+
+adminRouter.get('/email-preview', async (req: Request, res: Response) => {
+  const userId = await verifyAdminToken(req.headers['authorization']);
+  if (!userId || !ADMIN_USER_IDS.has(userId)) {
+    res.status(403).json({ error: 'forbidden' });
+    return;
+  }
+  res.json({ previews: getEmailPreviews() });
 });
 
 adminRouter.get('/analytics', async (req: Request, res: Response) => {

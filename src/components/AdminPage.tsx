@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3, TrendingUp, Mail } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '@/store/useUserStore';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
@@ -62,6 +63,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export function AdminPage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<'feedback' | 'users' | 'flags' | 'stats' | 'analytics'>('feedback');
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -251,7 +253,12 @@ export function AdminPage() {
           <h1 className="text-2xl font-bold text-foreground">Admin</h1>
           <p className="text-muted-foreground text-sm mt-1">Queu internal dashboard</p>
         </div>
-        <Badge variant="outline" className="text-xs text-destructive border-destructive/30">Internal only</Badge>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => navigate('/admin/email-preview')}>
+            Email Preview
+          </Button>
+          <Badge variant="outline" className="text-xs text-destructive border-destructive/30">Internal only</Badge>
+        </div>
       </div>
 
       {/* Tabs */}
