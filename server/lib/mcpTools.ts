@@ -620,7 +620,7 @@ registerTool(
       workspaceIds.length > 0
         ? supabaseAdmin
             .from('workspaces')
-            .select('id, name, description')
+            .select('id, name')
             .in('id', workspaceIds)
             .order('name', { ascending: true })
         : Promise.resolve({ data: [], error: null }),
@@ -660,7 +660,6 @@ registerTool(
     const accessibleWorkspaces = (workspaceRes.data ?? []).map((workspace) => ({
       id: String(workspace.id),
       name: String(workspace.name),
-      description: typeof workspace.description === 'string' ? workspace.description : null,
       role: roleByWorkspaceId.get(String(workspace.id)) ?? 'member',
       projects: projectsByWorkspaceId.get(String(workspace.id)) ?? [],
     }));
