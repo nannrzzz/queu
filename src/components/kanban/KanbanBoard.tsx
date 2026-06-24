@@ -69,7 +69,8 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelec
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [filterProject, setFilterProject] = useState('__all__');
   const [filterGroup, setFilterGroup] = useState('__all__');
-  const { groups, memberGroups } = useWorkspaceReferenceData(workspaceId);
+  const [filterCategory, setFilterCategory] = useState('__all__');
+  const { groups, memberGroups, categories } = useWorkspaceReferenceData(workspaceId);
   const [confirmDelete, setConfirmDelete] = useState<Task | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [bulkMode, setBulkMode] = useState(false);
@@ -116,6 +117,14 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelec
       if (t.assignedToMemberId) return groupMemberIds.has(t.assignedToMemberId);
       return false;
     })();
+
+    if (filterCategory !== '__all__') {
+      if (filterCategory === '__uncategorized__') {
+        if (t.category) return false;
+      } else if (t.category !== filterCategory) {
+        return false;
+      }
+    }
 
     return matchesProject && matchesGroup;
   });
@@ -252,6 +261,21 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelec
             </Select>
           </div>
         )}
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground font-medium">Category:</span>
+          <Select value={filterCategory} onValueChange={setFilterCategory}>
+            <SelectTrigger className="h-7 text-xs w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">All Categories</SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c.id} value={c.name}>
+                  <div className="flex items-center gap-2"><div className={`h-3 w-3 rounded-full ${c.color}`} />{c.name}</div>
+                </SelectItem>
+              ))}
+              <SelectItem value="__uncategorized__">Uncategorized</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <div className="ml-auto">
           <Button
             variant={bulkMode ? 'default' : 'outline'}

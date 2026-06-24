@@ -13,7 +13,10 @@ export function TasksToolbar({
   onFilterPriorityChange,
   filterGroup,
   onFilterGroupChange,
+  filterCategory = 'all',
+  onFilterCategoryChange = () => {},
   groups,
+  categories = [],
 }: {
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
@@ -25,11 +28,15 @@ export function TasksToolbar({
   onFilterPriorityChange: (value: 'all' | 'high' | 'medium' | 'low') => void;
   filterGroup: string;
   onFilterGroupChange: (value: string) => void;
+  filterCategory?: string;
+  onFilterCategoryChange?: (value: string) => void;
   groups: { id: string; name: string; color: string }[];
+  categories?: { id: string; name: string; color: string }[];
 }) {
   const activeFilterCount = (filterStatus !== 'all' ? 1 : 0)
     + (filterPriority !== 'all' ? 1 : 0)
     + (filterGroup !== 'all' ? 1 : 0)
+    + (filterCategory !== 'all' ? 1 : 0)
     + (searchQuery.trim() ? 1 : 0);
 
   return (
@@ -53,6 +60,7 @@ export function TasksToolbar({
               onFilterStatusChange('all');
               onFilterPriorityChange('all');
               onFilterGroupChange('all');
+              onFilterCategoryChange('all');
               onSearchQueryChange('');
             }}
             className="h-9 px-3 text-sm gap-1"
@@ -134,6 +142,40 @@ export function TasksToolbar({
                 {g.name}
               </button>
             ))}
+          </>
+        )}
+
+        {categories.length > 0 && (
+          <>
+            <span className="text-muted-foreground/40">|</span>
+            <button
+              onClick={() => onFilterCategoryChange('all')}
+              className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                filterCategory === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70'
+              }`}
+            >
+              All Categories
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => onFilterCategoryChange(filterCategory === cat.name ? 'all' : cat.name)}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                  filterCategory === cat.name ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70'
+                }`}
+              >
+                <div className={`w-2 h-2 rounded-full ${cat.color} flex-shrink-0`} />
+                {cat.name}
+              </button>
+            ))}
+            <button
+              onClick={() => onFilterCategoryChange(filterCategory === '__uncategorized__' ? 'all' : '__uncategorized__')}
+              className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                filterCategory === '__uncategorized__' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70'
+              }`}
+            >
+              Uncategorized
+            </button>
           </>
         )}
       </div>
