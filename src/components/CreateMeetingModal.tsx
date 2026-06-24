@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { logActivity } from '@/lib/api';
 import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -228,6 +229,7 @@ export function CreateMeetingModal({ open, onClose, onCreated, prefill }: Create
       }
 
       toast.success('Meeting created');
+      void logActivity({ workspaceId, eventType: 'meeting_added', entityTitle: title.trim() });
 
       // Pre-populate questions from template
       if (selectedTemplate) {

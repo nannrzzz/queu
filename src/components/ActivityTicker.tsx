@@ -31,6 +31,8 @@ export function eventLabel(e: ActivityEvent): string {
     case 'meeting_updated':return `updated meeting "${e.entity_title}"`;
     case 'meeting_debriefed': return `debriefed "${e.entity_title}"`;
     case 'member_joined':  return `joined the workspace`;
+    case 'project_member_added':   return `added ${e.entity_title} to a project`;
+    case 'project_member_removed': return `removed ${e.entity_title} from a project`;
     case 'project_created':return `created project "${e.entity_title}"`;
     case 'note_created':   return `added a note "${e.entity_title}"`;
     default:               return e.detail ?? 'did something';
