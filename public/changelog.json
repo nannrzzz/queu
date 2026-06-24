@@ -2,6 +2,25 @@
   "version": "2026-06-19",
   "entries": [
     {
+      "date": "2026-06-24",
+      "title": "Notifications bell becomes a real inbox, Friends are now Members (with per-member project access), a new Activity tab + Weekly Digest home widget, Stripe trials are one-per-account, and PATs get a scope picker",
+      "items": [
+        "🔔 Notification bell behaves like an inbox now — read items leave the bell instead of lingering dimmed. Mark one read, mark them all read, and they vanish from the list. Pending workspace invites still stick around until you accept or decline. Empty state: \"You're all caught up.\"",
+        "👥 Friends → Members everywhere. The sidebar, bottom nav, command palette, shortcut overlay, page title, even the onboarding sample data — all renamed. /friends still works, it redirects.",
+        "🎯 Per-member project access on the Members tab. Each member card now has a Projects chip row (mirrors the existing Groups chips) — admins check a project to grant access, uncheck to revoke. New members default to no project access, so this is the bulk-grant surface.",
+        "📊 New Activity tab in the sidebar. Full timestamped feed of what's happening in your workspace — task created, task completed, project created, note created, member joined, meeting debriefed. Filters by the project you've got selected in the sidebar (with a clear-filter bar). Mobile gets it in the tray; the command palette finds it too.",
+        "📅 New Weekly Digest home widget — compact week-at-a-glance (meetings this week, tasks done, open tasks, brain dumps) with a View digest link to the full /weekly-digest page. Default-on for both Work and Personal workspaces. Toggle in Settings → Personalize → Home Layout.",
+        "🗓️ Selected calendars now persist across logout and devices. Before: you'd uncheck a calendar, sign out, sign back in, and the unchecked calendar was back. Now: your calendar selections live in Supabase per user, so what you pick stays picked everywhere.",
+        "💳 Stripe trials are now one-per-account, ever. You can no longer cancel and re-subscribe to mint a fresh 14-day trial — once you've trialed, you've trialed. Closes a hole that was technically possible since the trial launched on the 19th.",
+        "🔑 Personal Access Tokens now get a scope picker at creation — Read, Write, or Read+Write. Existing tokens show a scope badge on the row. The MCP layer was already enforcing scope; the creation flow just never let you pick. Defaults to Read+Write so nothing silently downgrades.",
+        "🤖 AI Assistant banner copy: \"Powered by GPT-4o mini\" → \"Powered by AI.\" No model name in the UI — the model can change without the copy chasing it.",
+        "🧱 Collapsible desktop sidebar. Click the toggle to shrink it to an icon-only rail (saves horizontal space on dense screens). Your choice persists. Mobile bottom nav is untouched.",
+        "🎥 Zoom Connect is temporarily showing as \"Coming Soon\" while we sort out the Zoom Marketplace review. If you're already connected you can still disconnect, and existing debriefs/transcripts work fine.",
+        "🌐 Landing-page Team CTA: \"Talk to us\" → \"Get started.\"",
+        "🛠️ Behind the scenes: Sentry now uploads client source maps for prod (readable stack traces on real errors) and unexpected errors on backend routes now actually report to Sentry instead of dying silently. Plus a sweep of internal type-safety cleanup on the billing tables."
+      ]
+    },
+    {
       "date": "2026-06-19",
       "title": "Pro now has a real 14-day Stripe trial with a heads-up email three days before charge, a slim trial banner on the free plan, and a brand new admin Analytics dashboard with real MRR — plus a daily-brief fix, an All-Workspaces scope fix on the home page, AI cost controls that meter actual OpenAI calls, and a meaningful accessibility pass",
       "items": [
