@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
@@ -40,7 +40,7 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   });
   const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
 
-  const { members, categories, projects, groups, memberGroups } = useWorkspaceReferenceData(wsId);
+  const { members, categories, projects, groups, memberGroups, projectMembers } = useWorkspaceReferenceData(wsId);
   const defaultView = usePreferencesStore((s) => s.tasksDefaultView);
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>(defaultView);
   const [showAddTask, setShowAddTask] = useState(false);
@@ -60,6 +60,12 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
   const getTaskProjectLabel = (task: Task) =>
     projects.find((p) => p.id === task.projectId)?.name ?? task.project ?? null;
 
+  const myMemberId = members.find((m) => m.user_id === user.id)?.id ?? null;
+  const myProjectIds = useMemo(
+    () => new Set(myMemberId ? projectMembers.filter((pm) => pm.member_id === myMemberId).map((pm) => pm.project_id) : []),
+    [members, projectMembers, user.id],
+  );
+
   const workspaceTasks = activeWorkspace?.id
     ? tasks.filter((t) => {
         if (t.workspaceId !== activeWorkspace.id) return false;
@@ -67,7 +73,8 @@ export function GroupTodoList({ onBack, onAIHelp, onBrainDump, onMeetingSelect }
           return (
             t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
             t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase() ||
-            t.assigneeUserId === user.id
+            t.assigneeUserId === user.id ||
+            (!!t.projectId && myProjectIds.has(t.projectId))
           );
         }
         return true;

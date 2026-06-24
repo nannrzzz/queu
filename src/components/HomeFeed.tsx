@@ -17,6 +17,7 @@ import { useBrainDumpStore } from '@/store/useBrainDumpStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
+import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useEventLabel } from '@/hooks/useEventLabel';
@@ -325,6 +326,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     [activeWorkspace?.homeWidgetLayout, activeWorkspace?.type]
   );
   const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
+  const { members, projectMembers } = useWorkspaceReferenceData(currentWorkspaceId);
   const { confettiOnComplete, pinnedTaskIds, pinTask, unpinTask } = usePreferencesStore();
   const selectedProjectId = useUIStore((state) => state.selectedProjectId);
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
@@ -336,6 +338,11 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     if (typeof window === 'undefined') return 'current';
     return (window.localStorage.getItem('queu-homefeed-workspace-scope') as 'current' | 'all' | null) ?? 'current';
   });
+  const myMemberId = members.find((m) => m.user_id === user.id)?.id ?? null;
+  const myProjectIds = useMemo(
+    () => new Set(myMemberId ? projectMembers.filter((pm) => pm.member_id === myMemberId).map((pm) => pm.project_id) : []),
+    [members, projectMembers, user.id],
+  );
 
   // ─── Pre-meeting nudge ──────────────────────────────────────────────────────
   const [nudgeMeetingId, setNudgeMeetingId] = useState<string | null>(null);
@@ -446,7 +453,8 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     ? scopedTasks
     : scopedTasks.filter((t) =>
         t.assignee?.name?.toLowerCase() === user.name.toLowerCase() ||
-        t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase()
+        t.assignedBy?.name?.toLowerCase() === user.name.toLowerCase() ||
+        (!!t.projectId && myProjectIds.has(t.projectId))
       );
   const projectScopedTasks = selectedProjectId === null
     ? memberVisibleTasks
