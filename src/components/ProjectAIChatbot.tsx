@@ -51,6 +51,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [scope, setScope] = useState<'workspace' | 'account'>('workspace');
   const [history, setHistory] = useState<ConversationHistoryItem[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -105,6 +106,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const resetToNewChat = () => {
     setMessages([GREETING]);
     setConversationId(null);
+    setScope('workspace');
     setSidebarOpen(false);
     void refreshHistory();
   };
@@ -122,7 +124,8 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       const { reply, conversationId: savedConversationId } = await ai.chat(
         updatedMessages.filter((m) => m.role !== 'system'),
         buildContext(),
-        conversationId ?? undefined
+        conversationId ?? undefined,
+        scope,
       );
       if (savedConversationId && !conversationId) {
         setConversationId(savedConversationId);
@@ -152,6 +155,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       }));
       setMessages(restoredMessages.length > 0 ? restoredMessages : [GREETING]);
       setConversationId(id);
+      setScope(conversation.scope === 'account' ? 'account' : 'workspace');
       setSidebarOpen(false);
     } catch (error) {
       console.error('[AI Chat] load conversation failed', error);
@@ -337,6 +341,22 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                     <p className="text-sm text-muted-foreground">Powered by AI</p>
                   </div>
                 </div>
+              </div>
+              <div className="inline-flex shrink-0 rounded-lg border border-border bg-muted/30 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setScope('workspace')}
+                  className={`rounded-md px-2 py-1 font-medium transition-colors ${scope === 'workspace' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  This workspace
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScope('account')}
+                  className={`rounded-md px-2 py-1 font-medium transition-colors ${scope === 'account' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  All workspaces
+                </button>
               </div>
             </div>
 
