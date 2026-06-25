@@ -279,6 +279,14 @@ export function TaskDetailDrawer({
               </Row>
             )}
 
+            {task.completedAt && (
+              <Row icon={<CheckCircle2 className="w-3.5 h-3.5" />} label="Completed">
+                <span className="text-sm text-muted-foreground">
+                  {new Date(task.completedAt).toLocaleString()}
+                </span>
+              </Row>
+            )}
+
             {task.updatedAt && (
               <Row icon={<Clock className="w-3.5 h-3.5" />} label="Updated">
                 <span className="text-sm text-muted-foreground">
