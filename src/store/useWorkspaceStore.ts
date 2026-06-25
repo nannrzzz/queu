@@ -119,7 +119,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       loadFromSupabase: async (userId: string) => {
         const { data: billingData, error: billingError } = await supabase
           .from('account_billing')
-          .select('tier, ai_workspace_quota')
+          .select('tier')
           .eq('user_id', userId)
           .maybeSingle();
 
@@ -127,10 +127,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           console.error('[workspaces] load error (billing):', billingError.message);
         }
 
-        const billingRow = billingData as { tier?: string; ai_workspace_quota?: number } | null;
-        const aiQuota = billingRow && billingRow.tier !== 'free'
-          ? Math.max(0, Number(billingRow.ai_workspace_quota ?? 0))
-          : 0;
+        const billingRow = billingData as { tier?: string } | null;
 
         // Fetch workspaces the user owns
         const { data: ownedData, error: ownedError } = await supabase
@@ -194,18 +191,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           }
         }
 
+        const isProAccount = Boolean(billingRow && billingRow.tier !== 'free');
         const ownedAiEnabledIds = new Set<string>();
-        if (aiQuota > 0) {
-          for (const row of (ownedData ?? []).slice(0, aiQuota)) {
-            ownedAiEnabledIds.add(String((row as WorkspaceLoadRow).id));
-          }
-        }
-
-        if (ownedAiEnabledIds.size === 0) {
-          const legacyAiEnabled = (ownedData ?? [])
-            .filter((row) => (row as WorkspaceLoadRow).plan === 'pro')
-            .slice(0, 1);
-          for (const row of legacyAiEnabled) {
+        if (isProAccount) {
+          for (const row of (ownedData ?? [])) {
             ownedAiEnabledIds.add(String((row as WorkspaceLoadRow).id));
           }
         }

@@ -25,10 +25,10 @@ export const TIER_CONFIG: Record<Tier, {
     priceLabel: '$19/mo',
     workspaces: 'unlimited',
     ai: true,
-    aiWorkspaces: 1,
+    aiWorkspaces: 'unlimited',
     features: [
       'Unlimited workspaces',
-      'AI assistant on 1 workspace',
+      'AI assistant on all your workspaces',
       'Auto-prep + auto-debrief',
       'Morning briefing',
       'Cross-meeting memory',
@@ -51,5 +51,4 @@ export const TIER_CONFIG: Record<Tier, {
 };
 
 export const TEAM_MIN_SEATS = 3;
-export const EXTRA_AI_WORKSPACE_PRICE_LABEL = '+$5/mo each';
 export const EXTRA_WORKSPACE_PACK_PRICE_LABEL = '+$19/mo for 5';

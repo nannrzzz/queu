@@ -6,6 +6,7 @@ import { requireAuth, requireMember } from '../lib/auth.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import { createRateLimit } from '../lib/rateLimit.ts';
 import { buildOpenAiTools, runToolCall } from '../lib/aiTools.ts';
+import { getAccountBilling } from '../lib/accountBilling.ts';
 import { getUserTier } from '../lib/mcp.ts';
 import type { McpContext } from '../lib/mcp.ts';
 import { runDebriefExtraction } from '../lib/debrief.ts';
@@ -43,13 +44,38 @@ function getOpenAI() {
 }
 
 async function gateAi(workspaceId: string, res: Response): Promise<boolean> {
-  // workspace_ai_state and increment_ai_messages are defined in the
-  // 20260610_pass_s2.5_ai_state_lockdown.sql migration. Until the Database
-  // types are regenerated post-merge, we cast through any so this file
-  // compiles without a stale type-gen blocking the build.
+  const { data: workspace, error: workspaceError } = await supabaseAdmin
+    .from('workspaces')
+    .select('owner_id')
+    .eq('id', workspaceId)
+    .maybeSingle();
+
+  if (workspaceError) {
+    console.error('[AI gate] workspace owner lookup failed', { workspaceId, error: workspaceError.message });
+  }
+
+  const ownerId = (workspace as { owner_id?: string } | null)?.owner_id ?? null;
+  if (!ownerId) {
+    res.status(404).json({ error: 'Workspace not found.', code: 'workspace_not_found' });
+    return false;
+  }
+
+  const billing = await getAccountBilling(ownerId);
+  const hasAi =
+    billing.tier !== 'free' &&
+    ['active', 'trialing', 'past_due'].includes(billing.plan_status);
+  if (!hasAi) {
+    res.status(402).json({
+      error: 'The AI assistant is available on Pro. Upgrade to Pro to use it.',
+      code: 'feature_locked_ai',
+      feature: 'ai_assistant',
+    });
+    return false;
+  }
+
   const { data: state, error } = await supabaseAdmin
     .from('workspace_ai_state')
-    .select('ai_enabled')
+    .select('workspace_id')
     .eq('workspace_id', workspaceId)
     .maybeSingle();
 
@@ -57,13 +83,17 @@ async function gateAi(workspaceId: string, res: Response): Promise<boolean> {
     console.error('[AI gate] workspace_ai_state lookup failed', { workspaceId, error: error.message });
   }
 
-  if (!state?.ai_enabled) {
-    res.status(402).json({
-      error: 'AI Assistant is not enabled on this workspace. Upgrade to Pro or enable AI on this workspace from Settings → Billing.',
-      code: 'feature_locked_ai',
-      feature: 'ai_assistant',
+  if (!state?.workspace_id) {
+    const { error: upsertError } = await supabaseAdmin.rpc('set_workspace_ai_enabled', {
+      p_workspace_id: workspaceId,
+      p_enabled: true,
     });
-    return false;
+    if (upsertError) {
+      console.error('[AI gate] workspace_ai_state upsert failed', {
+        workspaceId,
+        error: upsertError.message,
+      });
+    }
   }
 
   return true;

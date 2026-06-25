@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { freshAuthHeaders } from '@/lib/api';
 import {
-  EXTRA_AI_WORKSPACE_PRICE_LABEL,
   EXTRA_WORKSPACE_PACK_PRICE_LABEL,
   TEAM_MIN_SEATS,
   TIER_CONFIG,
@@ -107,7 +106,6 @@ export function BillingTab() {
   const accountBilling = useUserStore((state) => state.accountBilling);
   const workspaceId = currentWorkspace?.id ?? '';
   const [loadingTier, setLoadingTier] = useState<Tier | null>(null);
-  const [extraAiWorkspaces, setExtraAiWorkspaces] = useState(0);
   const [extraWorkspacePacks, setExtraWorkspacePacks] = useState(0);
   const [teamSeats, setTeamSeats] = useState(TEAM_MIN_SEATS);
 
@@ -152,7 +150,6 @@ export function BillingTab() {
     if (tier === 'team') {
       payload.seats = Math.max(TEAM_MIN_SEATS, teamSeats);
     } else if (tier === 'pro') {
-      payload.extraAiWorkspaces = Math.max(0, extraAiWorkspaces);
       payload.extraWorkspacePack = Math.max(0, extraWorkspacePacks);
     }
 
@@ -308,17 +305,11 @@ export function BillingTab() {
             <div>
               <h3 className="text-sm font-semibold text-foreground">Add-ons</h3>
               <p className="text-xs text-muted-foreground">
-                Additional AI workspaces and workspace packs are billed through Stripe.
+                Extra workspace packs are billed through Stripe.
               </p>
             </div>
 
             <div className="space-y-3">
-              <CounterRow
-                label="Additional AI workspaces"
-                value={extraAiWorkspaces}
-                onChange={setExtraAiWorkspaces}
-                description={EXTRA_AI_WORKSPACE_PRICE_LABEL}
-              />
               <CounterRow
                 label="Extra workspace pack"
                 value={extraWorkspacePacks}
