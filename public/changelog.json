@@ -2,6 +2,19 @@
   "version": "2026-06-19",
   "entries": [
     {
+      "date": "2026-06-25",
+      "title": "Members can see all tasks in projects they belong to, a Category filter on Tasks (List + Kanban), Rotate Token for PATs, and the Activity feed picks up meeting_added, project-access grants, and per-action MCP write logging",
+      "items": [
+        "👀 Members now see every task in any project they belong to — not just tasks assigned to or created by them. Visibility only — editing and completing a task is still gated to the people actually on it (assignee, creator, or admin/owner). Owners and admins keep seeing everything. Powered by a new additive SELECT policy on the tasks table; safe to roll out because it only grants more read access, never less.",
+        "🏷️ New Category filter for tasks — works on both All Tasks (pills in the toolbar) and the Kanban board (dropdown next to Project and Group), populated from your workspace categories. Includes an Uncategorized option for tasks without a category. Combines with the existing Group and Project filters so you can narrow to, say, Marketing + Q3 Launch + Bugs in one go.",
+        "🔁 Rotate Token button on Personal Access Tokens. Settings → API now shows a Rotate button next to each token; tapping it revokes the old secret and mints a new one with the same name, workspace, scope, and default workspace — then reveals the raw value once for you to paste into your AI client. Use it on a 90-day rhythm, or any time you suspect a token leaked.",
+        "📊 Activity feed picks up three new event families. Manual meeting creates now appear (calendar-synced meetings stay quiet — they would have spammed the feed). Granting or revoking a member's project access logs project_member_added and project_member_removed (works from both the Members tab and the Project Members panel). And every MCP write done by an AI client now logs per-action — added task, completed task, scheduled meeting, created project, processed a brain dump, updated workspace settings, and six more — with the key's name in the line: 'added task \"Ship copy\" via MCP key \"Claude\"'.",
+        "🛡️ Email addresses in server invite logs are now redacted (e.g. j…@n…com) before being written. No user-visible UI change — but if logs ever leak or get scraped, the raw addresses don't go with them.",
+        "🐛 Fixed an MCP whoami crash that hit AI clients with the error 'column workspaces.description does not exist.' (The query was selecting a column that lives on projects, not workspaces.) Projects keep their description; workspaces never had one to begin with.",
+        "📨 Behind the scenes for admins: a new /admin/email-preview page renders the current transactional email templates (meeting invite, workspace invite, trial ending) in a reusable layout so we can iterate the look without sending real mail. Live email senders are unchanged for now — the swap-over is a deliberate follow-up."
+      ]
+    },
+    {
       "date": "2026-06-24",
       "title": "Notifications bell becomes a real inbox, Friends are now Members (with per-member project access), a new Activity tab + Weekly Digest home widget, Stripe trials are one-per-account, and PATs get a scope picker",
       "items": [
