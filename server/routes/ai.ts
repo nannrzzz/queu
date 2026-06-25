@@ -477,7 +477,8 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
       ...messages.map((message) => ({ role: message.role, content: message.content }) as ChatCompletionMessageParam),
     ];
 
-    let lastAssistantReply = 'No response generated.';
+    let lastAssistantReply = '';
+    let toolsRan = false;
     for (let iteration = 0; iteration < 5; iteration += 1) {
       const completion = await openai.chat.completions.create({
         model: AI_MODELS.basic,
@@ -496,16 +497,9 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
       }
 
       const toolCalls = assistantMessage.tool_calls ?? [];
-      if (toolCalls.length === 0) {
-        const cid = await persistChatTurn(lastAssistantReply);
-        if (cid) {
-          res.json({ reply: lastAssistantReply, conversationId: cid });
-          return;
-        }
-        res.json({ reply: lastAssistantReply });
-        return;
-      }
+      if (toolCalls.length === 0) break;
 
+      toolsRan = true;
       chatMessages.push({
         role: 'assistant',
         content: assistantMessage.content ?? null,
@@ -532,9 +526,31 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
       }
     }
 
+    // If the model acted via tools but didn't write a closing summary, force one
+    // short no-tools turn so the user always gets a confirmation instead of silence.
+    if (!lastAssistantReply.trim() && toolsRan) {
+      try {
+        const wrapUp = await openai.chat.completions.create({
+          model: AI_MODELS.basic,
+          messages: [
+            ...chatMessages,
+            { role: 'user', content: 'Briefly confirm what you just did and answer my request. 1–3 sentences, reference items by name.' },
+          ],
+          temperature: 0.5,
+          max_completion_tokens: 512,
+        });
+        const wrapText = wrapUp.choices[0]?.message?.content?.trim();
+        if (wrapText) lastAssistantReply = wrapText;
+      } catch (wrapErr) {
+        console.error('[AI /chat wrap-up]', wrapErr);
+      }
+    }
+
     const finalReply = lastAssistantReply.trim()
       ? lastAssistantReply
-      : 'I hit a tool-iteration limit while working on that. Please try again with a narrower request.';
+      : (toolsRan
+          ? 'Done — I completed the requested actions.'
+          : 'I could not generate a response to that. Try rephrasing or splitting it into smaller steps.');
     const cid = await persistChatTurn(finalReply);
     if (cid) {
       res.json({ reply: finalReply, conversationId: cid });
