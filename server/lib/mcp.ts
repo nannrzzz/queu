@@ -263,9 +263,20 @@ async function logMcpActivity(
   toolName: string,
   rawResult: unknown,
   workspaceId: string | null,
+  args: unknown,
 ): Promise<void> {
-  const eventType = MCP_ACTIVITY_EVENTS[toolName];
+  let eventType = MCP_ACTIVITY_EVENTS[toolName];
   if (!eventType || !workspaceId) return;
+  if (toolName === 'update_task' || toolName === 'complete_task') {
+    const a = (args ?? {}) as { status?: unknown };
+    const status = typeof a.status === 'string'
+      ? a.status
+      : (toolName === 'complete_task' ? 'completed' : undefined);
+    if (status === 'completed') eventType = 'mcp_task_completed';
+    else if (status === 'backlog') eventType = 'mcp_task_backlogged';
+    else if (status === 'in-progress') eventType = 'mcp_task_started';
+    else if (status === 'not-started') eventType = 'mcp_task_reopened';
+  }
   try {
     const { title, id } = extractMcpEntity(toolName, rawResult);
     const actor = await resolveActorIdentity(supabaseAdmin, ctx.userId, workspaceId);
@@ -575,7 +586,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
           status: 'success',
           durationMs,
         });
-        void logMcpActivity(ctx, params.name, rawResult, auditWorkspaceId);
+        void logMcpActivity(ctx, params.name, rawResult, auditWorkspaceId, params.arguments);
         const result = stripAuditWorkspaceId(rawResult);
         return {
           jsonrpc: '2.0',
