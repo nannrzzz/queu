@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
@@ -30,7 +31,16 @@ interface AllTasksViewProps {
 }
 
 export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }: AllTasksViewProps) {
-  const { tasks, isLoaded: isTasksLoaded, loadError: tasksLoadError, loadFromSupabase: reloadTasks, updateTask, toggleTaskStatus, deleteTask } = useTaskStore();
+  const {
+    tasks,
+    isLoaded: isTasksLoaded,
+    loadError: tasksLoadError,
+    lastRefreshedAt,
+    loadFromSupabase: reloadTasks,
+    updateTask,
+    toggleTaskStatus,
+    deleteTask,
+  } = useTaskStore();
   const { getMeeting } = useMeetingStore();
   const { user } = useUserStore();
   const selectedProjectId = useUIStore((state) => state.selectedProjectId);
@@ -54,6 +64,7 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'default' | 'due-date' | 'priority' | 'recently-updated' | 'recently-created'>('default');
   const [sortHydrated, setSortHydrated] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
@@ -202,6 +213,19 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
     }
   }, [wsId, sortBy, sortHydrated]);
 
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const debouncedReload = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { void reloadTasks(); }, 400);
+    };
+    const ch = supabase
+      .channel('tasks-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, debouncedReload)
+      .subscribe();
+    return () => { if (t) clearTimeout(t); void supabase.removeChannel(ch); };
+  }, [reloadTasks]);
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed': return 'text-green-600 bg-green-100';
@@ -220,6 +244,11 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
   };
 
   const clearSelection = () => setSelectedIds(new Set());
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try { await reloadTasks(); } finally { setIsRefreshing(false); }
+  };
 
   const handleToggleBulk = () => {
     setBulkMode((prev) => !prev);
@@ -276,6 +305,9 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
         onFilterCategoryChange={setFilterCategory}
         groups={groups}
         categories={categories}
+        onRefresh={handleRefresh}
+        lastRefreshedAt={lastRefreshedAt}
+        isRefreshing={isRefreshing}
       />
 
       <div className="px-4 pt-4 md:px-6">

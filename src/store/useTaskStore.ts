@@ -155,6 +155,7 @@ interface TaskStore {
   tasks: Task[];
   isLoaded: boolean;
   loadError: string | null;
+  lastRefreshedAt: number | null;
   clearLoadError: () => void;
   loadFromSupabase: () => Promise<void>;
   addTask: (task: Omit<Task, 'id'>, userId?: string, workspaceId?: string, taskId?: string) => Promise<void>;
@@ -171,6 +172,7 @@ export const useTaskStore = create<TaskStore>()(
       tasks: [],
       isLoaded: false,
       loadError: null,
+      lastRefreshedAt: null,
       clearLoadError: () => set({ loadError: null }),
 
       loadFromSupabase: async () => {
@@ -186,7 +188,7 @@ export const useTaskStore = create<TaskStore>()(
         }
 
         const allRows = (data ?? []) as DbTask[];
-        set({ tasks: allRows.map(dbRowToTask), isLoaded: true, loadError: null });
+        set({ tasks: allRows.map(dbRowToTask), isLoaded: true, loadError: null, lastRefreshedAt: Date.now() });
       },
 
       addTask: async (task, userId, workspaceId = 'default', taskId) => {
