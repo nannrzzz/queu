@@ -112,6 +112,7 @@ function countAiMessages(workspaceId: string, count: number): void {
 interface ChatRequestBody {
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
   workspaceId?: string;
+  conversationId?: string;
   context?: {
     workspaceId?: string;
     meetingTitle?: string;
@@ -349,8 +350,24 @@ function sanitizeDailyBrief(raw: unknown): DailyBriefResult['brief'] {
   };
 }
 
+function hydrateWorkspaceIdFromQuery(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.body || typeof req.body !== 'object') {
+    (req as Request & { body: Record<string, unknown> }).body = {};
+  }
+  const body = req.body as { workspaceId?: unknown };
+  if (typeof body.workspaceId === 'string' && body.workspaceId.trim().length > 0) {
+    next();
+    return;
+  }
+  const queryWorkspaceId = req.query.workspaceId;
+  if (typeof queryWorkspaceId === 'string' && queryWorkspaceId.trim().length > 0) {
+    body.workspaceId = queryWorkspaceId;
+  }
+  next();
+}
+
 aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, string>, object, ChatRequestBody>, res: Response) => {
-  const { messages, context } = req.body;
+  const { messages, context, conversationId } = req.body;
   const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId ?? context?.workspaceId;
   const userId = (req as Request & { authUserId?: string }).authUserId;
   if (!messages?.length) {
@@ -366,6 +383,77 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
     return;
   }
   if (!(await gateAi(workspaceId, res))) return;
+
+  const persistChatTurn = async (assistantReply: string): Promise<string | undefined> => {
+    try {
+      const lastUserMessage = [...messages].reverse().find((message) => message.role === 'user');
+      if (!lastUserMessage) {
+        throw new Error('No user message found for persistence');
+      }
+
+      const title = lastUserMessage.content.trim().slice(0, 60) || null;
+      let cid: string | undefined;
+      const requestedConversationId = conversationId?.trim();
+
+      if (requestedConversationId) {
+        const { data: existingConversation, error: existingConversationError } = await supabaseAdmin
+          .from('ai_conversations')
+          .select('id')
+          .eq('id', requestedConversationId)
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (existingConversationError) throw existingConversationError;
+        if (existingConversation?.id) {
+          cid = existingConversation.id;
+        }
+      }
+
+      if (!cid) {
+        const { data: insertedConversation, error: insertedConversationError } = await supabaseAdmin
+          .from('ai_conversations')
+          .insert({
+            user_id: userId,
+            workspace_id: workspaceId,
+            scope: 'workspace',
+            title,
+          })
+          .select('id')
+          .single();
+        if (insertedConversationError) throw insertedConversationError;
+        cid = insertedConversation.id;
+      }
+      if (!cid) {
+        throw new Error('Failed to resolve conversation id');
+      }
+
+      const { error: insertMessagesError } = await supabaseAdmin
+        .from('ai_messages')
+        .insert([
+          {
+            conversation_id: cid,
+            role: 'user',
+            content: lastUserMessage.content,
+          },
+          {
+            conversation_id: cid,
+            role: 'assistant',
+            content: assistantReply,
+          },
+        ]);
+      if (insertMessagesError) throw insertMessagesError;
+
+      const { error: updateConversationError } = await supabaseAdmin
+        .from('ai_conversations')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', cid);
+      if (updateConversationError) throw updateConversationError;
+
+      return cid;
+    } catch (persistError) {
+      console.error('[AI /chat persistence]', persistError);
+      return undefined;
+    }
+  };
 
   try {
     const tier = await getUserTier(userId);
@@ -409,6 +497,11 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
 
       const toolCalls = assistantMessage.tool_calls ?? [];
       if (toolCalls.length === 0) {
+        const cid = await persistChatTurn(lastAssistantReply);
+        if (cid) {
+          res.json({ reply: lastAssistantReply, conversationId: cid });
+          return;
+        }
         res.json({ reply: lastAssistantReply });
         return;
       }
@@ -439,17 +532,174 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
       }
     }
 
-    res.json({
-      reply: lastAssistantReply.trim()
-        ? lastAssistantReply
-        : 'I hit a tool-iteration limit while working on that. Please try again with a narrower request.',
-    });
+    const finalReply = lastAssistantReply.trim()
+      ? lastAssistantReply
+      : 'I hit a tool-iteration limit while working on that. Please try again with a narrower request.';
+    const cid = await persistChatTurn(finalReply);
+    if (cid) {
+      res.json({ reply: finalReply, conversationId: cid });
+      return;
+    }
+    res.json({ reply: finalReply });
   } catch (err) {
     console.error('[AI /chat]', err);
     const { captureException } = await import('@sentry/node');
     captureException(err, { tags: { route: 'ai/chat' }, extra: { workspaceId, userId } });
     res.status(500).json({ error: 'AI request failed' });
   }
+});
+
+aiRouter.get('/conversations', hydrateWorkspaceIdFromQuery, requireMember(), async (req: Request, res: Response) => {
+  const workspaceId = (req as Request & { workspaceId?: string }).workspaceId;
+  const userId = (req as Request & { authUserId?: string }).authUserId;
+
+  if (!workspaceId) {
+    res.status(400).json({ error: 'workspaceId required' });
+    return;
+  }
+  if (!userId) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const { data: conversations, error } = await supabaseAdmin
+    .from('ai_conversations')
+    .select('id, title, scope, updated_at')
+    .eq('user_id', userId)
+    .eq('workspace_id', workspaceId)
+    .order('updated_at', { ascending: false })
+    .limit(50);
+
+  if (error) {
+    console.error('[AI /conversations]', error);
+    res.status(500).json({ error: 'Failed to load conversations' });
+    return;
+  }
+
+  res.json({
+    conversations: (conversations ?? []).map((conversation) => ({
+      id: conversation.id,
+      title: conversation.title,
+      scope: conversation.scope,
+      updated_at: conversation.updated_at,
+    })),
+  });
+});
+
+aiRouter.get('/conversations/:id', hydrateWorkspaceIdFromQuery, requireMember(), async (req: Request<{ id: string }>, res: Response) => {
+  const userId = (req as Request & { authUserId?: string }).authUserId;
+  if (!userId) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const { data: conversation, error: conversationError } = await supabaseAdmin
+    .from('ai_conversations')
+    .select('id, title, scope, workspace_id')
+    .eq('id', req.params.id)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (conversationError) {
+    console.error('[AI /conversations/:id] conversation lookup failed', conversationError);
+    res.status(500).json({ error: 'Failed to load conversation' });
+    return;
+  }
+  if (!conversation) {
+    res.status(404).json({ error: 'Conversation not found' });
+    return;
+  }
+
+  const { data: conversationMessages, error: messagesError } = await supabaseAdmin
+    .from('ai_messages')
+    .select('role, content, created_at')
+    .eq('conversation_id', req.params.id)
+    .order('created_at', { ascending: true });
+
+  if (messagesError) {
+    console.error('[AI /conversations/:id] message lookup failed', messagesError);
+    res.status(500).json({ error: 'Failed to load conversation messages' });
+    return;
+  }
+
+  res.json({
+    id: conversation.id,
+    title: conversation.title,
+    scope: conversation.scope,
+    workspaceId: conversation.workspace_id,
+    messages: (conversationMessages ?? []).map((message) => ({
+      role: message.role,
+      content: message.content,
+      createdAt: message.created_at,
+    })),
+  });
+});
+
+aiRouter.patch(
+  '/conversations/:id',
+  hydrateWorkspaceIdFromQuery,
+  requireMember(),
+  async (req: Request<{ id: string }, object, { workspaceId?: string; title?: string }>, res: Response) => {
+    const userId = (req as Request & { authUserId?: string }).authUserId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    const title = req.body.title?.trim();
+    if (!title) {
+      res.status(400).json({ error: 'title required' });
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('ai_conversations')
+      .update({ title })
+      .eq('id', req.params.id)
+      .eq('user_id', userId)
+      .select('id')
+      .maybeSingle();
+
+    if (error) {
+      console.error('[AI PATCH /conversations/:id]', error);
+      res.status(500).json({ error: 'Failed to rename conversation' });
+      return;
+    }
+    if (!data?.id) {
+      res.status(404).json({ error: 'Conversation not found' });
+      return;
+    }
+
+    res.json({ ok: true });
+  }
+);
+
+aiRouter.delete('/conversations/:id', hydrateWorkspaceIdFromQuery, requireMember(), async (req: Request<{ id: string }>, res: Response) => {
+  const userId = (req as Request & { authUserId?: string }).authUserId;
+  if (!userId) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from('ai_conversations')
+    .delete()
+    .eq('id', req.params.id)
+    .eq('user_id', userId)
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    console.error('[AI DELETE /conversations/:id]', error);
+    res.status(500).json({ error: 'Failed to delete conversation' });
+    return;
+  }
+  if (!data?.id) {
+    res.status(404).json({ error: 'Conversation not found' });
+    return;
+  }
+
+  res.json({ ok: true });
 });
 
 aiRouter.post(
