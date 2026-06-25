@@ -433,7 +433,6 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     workspaceId?: string;
     tier?: 'pro' | 'team';
     seats?: number;
-    extraAiWorkspaces?: number;
     extraWorkspacePack?: number;
     successUrl?: string;
     cancelUrl?: string;
@@ -443,7 +442,6 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     workspaceId,
     tier = 'pro',
     seats = 3,
-    extraAiWorkspaces = 0,
     extraWorkspacePack = 0,
     successUrl,
     cancelUrl,
@@ -466,11 +464,9 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
 
   const proPriceId = process.env.STRIPE_PRICE_PRO_MONTHLY;
   const teamPriceId = process.env.STRIPE_PRICE_TEAM_PER_SEAT_MONTHLY;
-  const extraAiPriceId = process.env.STRIPE_PRICE_EXTRA_AI_WORKSPACE_MONTHLY;
   const extraPackPriceId = process.env.STRIPE_PRICE_EXTRA_WORKSPACE_PACK_MONTHLY;
 
   const normalizedSeats = tier === 'team' ? Math.max(3, Math.floor(Number(seats) || 3)) : 1;
-  const normalizedExtraAiWorkspaces = tier === 'pro' ? Math.max(0, Math.floor(Number(extraAiWorkspaces) || 0)) : 0;
   const normalizedExtraWorkspacePack = tier === 'pro' ? Math.max(0, Math.floor(Number(extraWorkspacePack) || 0)) : 0;
 
   if (tier === 'pro' && !proPriceId) {
@@ -479,10 +475,6 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
   }
   if (tier === 'team' && !teamPriceId) {
     res.status(503).json({ error: 'Stripe price temporarily unavailable: team. Contact support.' });
-    return;
-  }
-  if (normalizedExtraAiWorkspaces > 0 && !extraAiPriceId) {
-    res.status(503).json({ error: 'Add-on temporarily unavailable: additional AI workspaces. Contact support.' });
     return;
   }
   if (normalizedExtraWorkspacePack > 0 && !extraPackPriceId) {
@@ -518,9 +510,6 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
     if (tier === 'pro') {
       lineItems.push({ price: proPriceId!, quantity: 1 });
-      if (normalizedExtraAiWorkspaces > 0) {
-        lineItems.push({ price: extraAiPriceId!, quantity: normalizedExtraAiWorkspaces });
-      }
       if (normalizedExtraWorkspacePack > 0) {
         lineItems.push({ price: extraPackPriceId!, quantity: normalizedExtraWorkspacePack });
       }
@@ -538,7 +527,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
         user_id: auth.userId,
         tier,
         seats: String(normalizedSeats),
-        extra_ai_workspaces: String(normalizedExtraAiWorkspaces),
+        extra_ai_workspaces: '0',
         extra_workspace_pack: String(normalizedExtraWorkspacePack),
       },
     };
@@ -558,7 +547,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
         user_id: auth.userId,
         tier,
         seats: String(normalizedSeats),
-        extra_ai_workspaces: String(normalizedExtraAiWorkspaces),
+        extra_ai_workspaces: '0',
         extra_workspace_pack: String(normalizedExtraWorkspacePack),
       },
       subscription_data: subscriptionData,
