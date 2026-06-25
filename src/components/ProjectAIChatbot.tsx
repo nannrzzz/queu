@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { ArrowLeft, Send, Bot, FileText, Plus, History } from 'lucide-react';
+import { ArrowLeft, Send, Bot, FileText, Plus, Menu } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -52,7 +52,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [history, setHistory] = useState<ConversationHistoryItem[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -105,7 +105,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const resetToNewChat = () => {
     setMessages([GREETING]);
     setConversationId(null);
-    setShowHistory(false);
+    setSidebarOpen(false);
     void refreshHistory();
   };
 
@@ -152,7 +152,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       }));
       setMessages(restoredMessages.length > 0 ? restoredMessages : [GREETING]);
       setConversationId(id);
-      setShowHistory(false);
+      setSidebarOpen(false);
     } catch (error) {
       console.error('[AI Chat] load conversation failed', error);
     }
@@ -180,7 +180,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       if (conversationId === item.id) {
         setMessages([GREETING]);
         setConversationId(null);
-        setShowHistory(false);
+        setSidebarOpen(false);
       }
       void refreshHistory();
     } catch (error) {
@@ -206,6 +206,63 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
     category: context?.project ?? 'General',
     taskCount: tasks.filter((t) => t.status !== 'completed').length,
   };
+
+  const sidebarPanel = (
+    <>
+      <div className="p-3 border-b">
+        <Button onClick={resetToNewChat} className="w-full gap-1" size="sm">
+          <Plus className="w-4 h-4" aria-hidden="true" /> New Chat
+        </Button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        {history.length === 0 ? (
+          <p className="px-2 py-4 text-xs text-muted-foreground text-center">No saved chats yet.</p>
+        ) : history.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => void openConversation(item.id)}
+            className={`group w-full text-left rounded-lg px-3 py-2 transition-colors ${item.id === conversationId ? 'bg-muted' : 'hover:bg-muted/50'}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-foreground">{item.title || 'Untitled chat'}</p>
+                <p className="text-xs text-muted-foreground">{formatHistoryDate(item.updated_at)}</p>
+              </div>
+              <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-1.5 text-xs"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void handleRenameConversation(item);
+                  }}
+                >
+                  Rename
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-1.5 text-xs text-destructive hover:text-destructive"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void handleDeleteConversation(item);
+                  }}
+                >
+                  Delete
+                </Button>
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+    </>
+  );
 
   if (!aiEnabledForWorkspace(activeWorkspace)) {
     return (
@@ -236,221 +293,165 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   }
 
   return (
-    <div className="min-h-screen bg-muted/30 flex flex-col relative">
-      {/* Header */}
-      <div className="bg-card shadow-sm">
-        <div className="px-4 py-4">
-          <div className="flex items-center gap-3 mb-4">
-            <Button variant="ghost" size="sm" onClick={onBack} aria-label="Back" className="rounded-full w-10 h-10 p-0">
-              <ArrowLeft className="w-5 h-5" aria-hidden="true" />
-            </Button>
-            <div className="flex-1">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
-                  <Bot className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-foreground">Queu AI Assistant</h2>
-                  <p className="text-sm text-muted-foreground">Powered by AI</p>
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={resetToNewChat} className="gap-1">
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                New Chat
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setShowHistory((prev) => !prev)} className="gap-1">
-                <History className="w-4 h-4" aria-hidden="true" />
-                History
-              </Button>
-            </div>
-          </div>
-
-          <Card className="bg-gradient-to-r from-blue-600 to-purple-600 border-0 p-4 text-white">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold text-white">{projectInfo.name}</h3>
-              <Badge variant="secondary" className="bg-white/20 text-white border-0">{projectInfo.category}</Badge>
-            </div>
-            <div className="flex items-center gap-4 text-sm text-white/80">
-              <div className="flex items-center gap-1">
-                <FileText className="w-4 h-4" />
-                <span>{projectInfo.taskCount} open tasks</span>
-              </div>
-            </div>
-          </Card>
+    <div className="h-screen bg-muted/30 flex overflow-hidden">
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex md:flex-col w-72 shrink-0 border-r bg-card">
+        <div className="p-3 border-b flex items-center gap-2">
+          <Bot className="w-4 h-4" aria-hidden="true" />
+          <span className="font-semibold text-sm">Chats</span>
         </div>
-      </div>
+        {sidebarPanel}
+      </aside>
+      {/* Mobile drawer */}
+      {sidebarOpen && (
+        <div className="md:hidden">
+          <button type="button" aria-label="Close chats" className="fixed inset-0 z-30 bg-black/30" onClick={() => setSidebarOpen(false)} />
+          <aside className="fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-card border-r shadow-xl">
+            <div className="p-3 border-b flex items-center justify-between">
+              <span className="font-semibold text-sm">Chats</span>
+              <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setSidebarOpen(false)} aria-label="Close">✕</Button>
+            </div>
+            {sidebarPanel}
+          </aside>
+        </div>
+      )}
+      {/* Main column */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Header */}
+        <div className="bg-card shadow-sm">
+          <div className="px-4 py-4">
+            <div className="flex items-center gap-3 mb-4">
+              <Button variant="ghost" size="sm" className="md:hidden rounded-full w-10 h-10 p-0" onClick={() => setSidebarOpen(true)} aria-label="Open chats">
+                <Menu className="w-5 h-5" aria-hidden="true" />
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onBack} aria-label="Back" className="rounded-full w-10 h-10 p-0">
+                <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+              </Button>
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                    <Bot className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-foreground">Queu AI Assistant</h2>
+                    <p className="text-sm text-muted-foreground">Powered by AI</p>
+                  </div>
+                </div>
+              </div>
+            </div>
 
-      {/* Messages */}
-      <div className="flex-1 px-4 py-6 overflow-y-auto">
-        <div className="space-y-4 max-w-3xl mx-auto" role="log" aria-live="polite" aria-atomic="false" aria-label="Chat messages">
-          {messages.map((msg, i) => (
-            <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-              <Avatar className="w-8 h-8 flex-shrink-0">
-                {msg.role === 'assistant' ? (
+            <Card className="bg-gradient-to-r from-blue-600 to-purple-600 border-0 p-4 text-white">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="font-semibold text-white">{projectInfo.name}</h3>
+                <Badge variant="secondary" className="bg-white/20 text-white border-0">{projectInfo.category}</Badge>
+              </div>
+              <div className="flex items-center gap-4 text-sm text-white/80">
+                <div className="flex items-center gap-1">
+                  <FileText className="w-4 h-4" />
+                  <span>{projectInfo.taskCount} open tasks</span>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 px-4 py-6 overflow-y-auto">
+          <div className="space-y-4 max-w-3xl mx-auto" role="log" aria-live="polite" aria-atomic="false" aria-label="Chat messages">
+            {messages.map((msg, i) => (
+              <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
+                <Avatar className="w-8 h-8 flex-shrink-0">
+                  {msg.role === 'assistant' ? (
+                    <div className="w-full h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                      <Bot className="w-4 h-4 text-white" />
+                    </div>
+                  ) : (
+                    <>
+                      <AvatarImage src={user.avatar} />
+                      <AvatarFallback>{user.name?.[0] ?? '?'}</AvatarFallback>
+                    </>
+                  )}
+                </Avatar>
+
+                <div className={`flex-1 max-w-lg ${msg.role === 'user' ? 'flex flex-col items-end' : ''}`}>
+                  <Card className={`p-4 ${msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-card shadow-sm'}`}>
+                    {msg.role === 'user' ? (
+                      <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+                    ) : (
+                      <div
+                        className="prose prose-sm dark:prose-invert max-w-none text-sm leading-relaxed text-foreground [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_ul]:my-1 [&_ul]:pl-4 [&_ol]:my-1 [&_ol]:pl-4 [&_li]:my-0.5 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:my-1 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:my-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:my-1 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_pre]:my-2 [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:overflow-x-auto [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-2 [&_blockquote]:italic"
+                        dangerouslySetInnerHTML={{ __html: renderChatMarkdown(msg.content) }}
+                      />
+                    )}
+                  </Card>
+                </div>
+              </div>
+            ))}
+
+            {isLoading && (
+              <div className="flex gap-3">
+                <Avatar className="w-8 h-8">
                   <div className="w-full h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
                     <Bot className="w-4 h-4 text-white" />
                   </div>
-                ) : (
-                  <>
-                    <AvatarImage src={user.avatar} />
-                    <AvatarFallback>{user.name?.[0] ?? '?'}</AvatarFallback>
-                  </>
-                )}
-              </Avatar>
-
-              <div className={`flex-1 max-w-lg ${msg.role === 'user' ? 'flex flex-col items-end' : ''}`}>
-                <Card className={`p-4 ${msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-card shadow-sm'}`}>
-                  {msg.role === 'user' ? (
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
-                  ) : (
-                    <div
-                      className="prose prose-sm dark:prose-invert max-w-none text-sm leading-relaxed text-foreground [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_ul]:my-1 [&_ul]:pl-4 [&_ol]:my-1 [&_ol]:pl-4 [&_li]:my-0.5 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:my-1 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:my-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:my-1 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_pre]:my-2 [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:overflow-x-auto [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-2 [&_blockquote]:italic"
-                      dangerouslySetInnerHTML={{ __html: renderChatMarkdown(msg.content) }}
-                    />
-                  )}
+                </Avatar>
+                <Card className="bg-card shadow-sm p-4">
+                  <div className="flex items-center gap-1" role="status" aria-label="AI is responding">
+                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  </div>
                 </Card>
               </div>
-            </div>
-          ))}
+            )}
 
-          {isLoading && (
-            <div className="flex gap-3">
-              <Avatar className="w-8 h-8">
-                <div className="w-full h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
-                  <Bot className="w-4 h-4 text-white" />
-                </div>
-              </Avatar>
-              <Card className="bg-card shadow-sm p-4">
-                <div className="flex items-center gap-1" role="status" aria-label="AI is responding">
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                </div>
-              </Card>
-            </div>
-          )}
-
-          <div ref={bottomRef} />
+            <div ref={bottomRef} />
+          </div>
         </div>
-      </div>
 
-      {/* Quick actions */}
-      <div className="px-4 py-2">
-        <div className="flex gap-2 overflow-x-auto pb-2 max-w-3xl mx-auto">
-          {getQuickActions(context?.project ?? activeWorkspace?.name).map((action) => (
-            <Button
-              key={action.label}
-              variant="outline"
-              size="sm"
-              className="rounded-full whitespace-nowrap flex-shrink-0"
-              onClick={() => sendMessage(action.prompt)}
-              disabled={isLoading}
-            >
-              {action.label}
-            </Button>
-          ))}
+        {/* Quick actions */}
+        <div className="px-4 py-2">
+          <div className="flex gap-2 overflow-x-auto pb-2 max-w-3xl mx-auto">
+            {getQuickActions(context?.project ?? activeWorkspace?.name).map((action) => (
+              <Button
+                key={action.label}
+                variant="outline"
+                size="sm"
+                className="rounded-full whitespace-nowrap flex-shrink-0"
+                onClick={() => sendMessage(action.prompt)}
+                disabled={isLoading}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </div>
         </div>
-      </div>
 
-      {/* Input */}
-      <div className="bg-card border-t p-4">
-        <div className="flex items-center gap-3 max-w-3xl mx-auto">
-          <div className="flex-1 relative">
-            <Input
-              placeholder="Ask about your meetings, tasks, next steps..."
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={isLoading}
-              className="pr-12 rounded-full bg-muted border-0"
-            />
-            <Button
-              size="sm"
-              onClick={() => sendMessage(input)}
-              aria-label="Send message"
-              disabled={!input.trim() || isLoading}
-              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full w-8 h-8 p-0"
-            >
-              <Send className="w-4 h-4" aria-hidden="true" />
-            </Button>
+        {/* Input */}
+        <div className="bg-card border-t p-4">
+          <div className="flex items-center gap-3 max-w-3xl mx-auto">
+            <div className="flex-1 relative">
+              <Input
+                placeholder="Ask about your meetings, tasks, next steps..."
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                disabled={isLoading}
+                className="pr-12 rounded-full bg-muted border-0"
+              />
+              <Button
+                size="sm"
+                onClick={() => sendMessage(input)}
+                aria-label="Send message"
+                disabled={!input.trim() || isLoading}
+                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full w-8 h-8 p-0"
+              >
+                <Send className="w-4 h-4" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
         </div>
       </div>
-
-      {showHistory && (
-        <>
-          <button
-            type="button"
-            aria-label="Close history panel"
-            className="absolute inset-0 bg-black/30 z-20"
-            onClick={() => setShowHistory(false)}
-          />
-          <div className="absolute inset-y-0 right-0 z-30 w-full max-w-sm bg-card border-l shadow-xl flex flex-col">
-            <div className="p-4 border-b">
-              <h3 className="font-semibold text-foreground">Chat History</h3>
-              <p className="text-xs text-muted-foreground">Recent conversations</p>
-            </div>
-            <div className="flex-1 overflow-y-auto p-2 space-y-2">
-              {history.length === 0 ? (
-                <Card className="p-3 text-sm text-muted-foreground">No saved chats yet.</Card>
-              ) : (
-                history.map((item) => (
-                  <Card
-                    key={item.id}
-                    className="p-3 hover:bg-muted/50 transition-colors cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => void openConversation(item.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        void openConversation(item.id);
-                      }
-                    }}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium text-sm text-foreground truncate">{item.title || 'Untitled chat'}</p>
-                        <p className="text-xs text-muted-foreground">{formatHistoryDate(item.updated_at)}</p>
-                      </div>
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-xs"
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            void handleRenameConversation(item);
-                          }}
-                        >
-                          Rename
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            void handleDeleteConversation(item);
-                          }}
-                        >
-                          Delete
-                        </Button>
-                      </div>
-                    </div>
-                  </Card>
-                ))
-              )}
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }
