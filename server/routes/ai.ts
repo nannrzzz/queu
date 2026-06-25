@@ -120,6 +120,8 @@ interface ChatRequestBody {
     workspaceDescription?: string;
     tasks?: string[];
     activityFeed?: string[];
+    currentDate?: string;
+    timezone?: string;
     userContext?: {
       name?: string;
       role?: string;
@@ -471,7 +473,7 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
       {
         role: 'system',
         content: withQueuVoiceChat(
-          `${buildSystemPrompt(context)}\n\nYou can take real actions with tools: create/update/complete tasks, schedule meetings, and search the workspace. Use them when the user asks you to do something — don't just describe what you'd do.\nAfter acting, confirm crisply what you did and reference the items by name (e.g. "Done — created 3 tasks: Draft Q3 plan, Email Sara, Book the room.").\nIf a request is ambiguous (missing a due date, unclear which workspace/project), ask one short clarifying question instead of guessing.\nFormatting: this chat renders Markdown, so a short bulleted list is fine when you're listing several items. Keep replies tight — lead with the answer, skip preamble, no walls of text.`
+          `${buildSystemPrompt(context)}\n\nYou can take real actions with tools: create/update/complete tasks, schedule meetings, and search the workspace. Use them when the user asks you to do something — don't just describe what you'd do.\nAfter acting, confirm crisply what you did and reference the items by name (e.g. "Done — created 3 tasks: Draft Q3 plan, Email Sara, Book the room.").\nIf a request is ambiguous (missing a due date, unclear which workspace/project), ask one short clarifying question instead of guessing.\nIf a tool call fails or you cannot complete part of the request, say so plainly and explain why — never claim you did something you did not actually do.\nFormatting: this chat renders Markdown, so a short bulleted list is fine when you're listing several items. Keep replies tight — lead with the answer, skip preamble, no walls of text.`
         ),
       },
       ...messages.map((message) => ({ role: message.role, content: message.content }) as ChatCompletionMessageParam),
@@ -534,7 +536,7 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
           model: AI_MODELS.basic,
           messages: [
             ...chatMessages,
-            { role: 'user', content: 'Briefly confirm what you just did and answer my request. 1–3 sentences, reference items by name.' },
+            { role: 'user', content: 'Briefly tell me what you did and answer my request in 1–3 sentences, referencing items by name. If any action failed or you could not complete part of it, say so plainly — do not claim success you did not achieve.' },
           ],
           temperature: 0.5,
           max_completion_tokens: 512,
@@ -1216,5 +1218,8 @@ function buildSystemPrompt(context?: ChatRequestBody['context']): string {
   if (context?.meetingTitle) p += `\n\nCurrent meeting: ${context.meetingTitle}`;
   if (context?.tasks?.length) p += `\n\nOpen tasks in this workspace:\n${context.tasks.map((t) => `- ${t}`).join('\n')}`;
   if (context?.activityFeed?.length) p += `\n\nPre-meeting activity:\n${context.activityFeed.map((a) => `- ${a}`).join('\n')}`;
+  if (context?.currentDate) {
+    p += `\n\nToday's date is ${context.currentDate}${context.timezone ? ` (${context.timezone})` : ''}. When the user refers to relative dates like "today", "tomorrow", "next week", or a weekday, resolve them against this date, and always pass concrete YYYY-MM-DD dates to tools.`;
+  }
   return p;
 }

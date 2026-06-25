@@ -77,6 +77,11 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
       company: user.company,
       workStyle: user.workStyle,
     },
+    currentDate: (() => {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    })(),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
 
   const refreshHistory = useCallback(async () => {
