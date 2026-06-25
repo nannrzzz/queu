@@ -1,4 +1,4 @@
-import { Filter, X } from 'lucide-react';
+import { Filter, RefreshCw, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 
@@ -17,6 +17,9 @@ export function TasksToolbar({
   onFilterCategoryChange = () => {},
   groups,
   categories = [],
+  onRefresh,
+  lastRefreshedAt = null,
+  isRefreshing = false,
 }: {
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
@@ -32,6 +35,9 @@ export function TasksToolbar({
   onFilterCategoryChange?: (value: string) => void;
   groups: { id: string; name: string; color: string }[];
   categories?: { id: string; name: string; color: string }[];
+  onRefresh?: () => void;
+  lastRefreshedAt?: number | null;
+  isRefreshing?: boolean;
 }) {
   const activeFilterCount = (filterStatus !== 'all' ? 1 : 0)
     + (filterPriority !== 'all' ? 1 : 0)
@@ -68,6 +74,25 @@ export function TasksToolbar({
             <X className="w-4 h-4" />
             Clear filters
           </Button>
+        )}
+        {onRefresh && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              className="h-8 w-8 rounded-lg"
+              aria-label="Refresh tasks"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            </Button>
+            {lastRefreshedAt !== null && (
+              <span className="text-xs text-muted-foreground">
+                Updated {new Date(lastRefreshedAt).toLocaleTimeString()}
+              </span>
+            )}
+          </div>
         )}
       </div>
       <div className="flex items-center gap-2 flex-wrap">
