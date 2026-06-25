@@ -109,26 +109,33 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
     memberGroups.filter((mg) => mg.group_id === filterGroup).map((mg) => mg.member_id)
   );
 
-  const filteredTasks = nonRequestedTasks
-    .filter((t) => {
-      const matchesSearch = !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
-      const matchesPriority = filterPriority === 'all' || t.priority === filterPriority;
-      const matchesGroup = !groupMemberIds || (() => {
-        if (t.taskAssignees && t.taskAssignees.length > 0) {
-          return t.taskAssignees.some((a) => {
-            const wsMember = members.find((m) => m.id === a.memberId);
-            return wsMember && groupMemberIds.has(wsMember.id);
-          });
-        }
-        if (t.assignedToMemberId) return groupMemberIds.has(t.assignedToMemberId);
-        return false;
-      })();
-      const matchesCategory =
-        filterCategory === 'all' ||
-        (filterCategory === '__uncategorized__' ? !t.category : t.category === filterCategory);
-      return matchesSearch && matchesStatus && matchesPriority && matchesGroup && matchesCategory;
-    });
+  // Filters shared by the list AND the Kanban. Status is excluded here because
+  // the Kanban columns ARE the status axis; the list adds the status check below.
+  const matchesNonStatusFilters = (t: Task) => {
+    const matchesSearch = !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesPriority = filterPriority === 'all' || t.priority === filterPriority;
+    const matchesGroup = !groupMemberIds || (() => {
+      if (t.taskAssignees && t.taskAssignees.length > 0) {
+        return t.taskAssignees.some((a) => {
+          const wsMember = members.find((m) => m.id === a.memberId);
+          return wsMember && groupMemberIds.has(wsMember.id);
+        });
+      }
+      if (t.assignedToMemberId) return groupMemberIds.has(t.assignedToMemberId);
+      return false;
+    })();
+    const matchesCategory =
+      filterCategory === 'all' ||
+      (filterCategory === '__uncategorized__' ? !t.category : t.category === filterCategory);
+    return matchesSearch && matchesPriority && matchesGroup && matchesCategory;
+  };
+
+  const filteredTasks = nonRequestedTasks.filter((t) => {
+    const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
+    return matchesStatus && matchesNonStatusFilters(t);
+  });
+
+  const kanbanTasks = nonRequestedTasks.filter(matchesNonStatusFilters);
 
   const sortedFilteredTasks = sortTasksBy(filteredTasks, sortBy);
 
@@ -290,7 +297,7 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
             )}
           >
             <KanbanBoard
-              tasks={nonRequestedTasks.filter((t) => !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase()))}
+              tasks={kanbanTasks}
               projects={projects}
               sortBy={sortBy}
               onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
