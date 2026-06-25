@@ -221,6 +221,7 @@ interface WorkspaceInviteBody {
   workspaceId: string;
   email: string;
   toName?: string;
+  projectIds?: string[];
   /**
    * @deprecated Pass Q4 — server now resolves the inviter's name from
    * workspace_members → Clerk and ignores this body value. Clients may
@@ -232,7 +233,7 @@ interface WorkspaceInviteBody {
 }
 
 workspaceRouter.post('/invite', async (req: Request, res: Response) => {
-  const { workspaceId, email, toName, workspaceName, frontendUrl } =
+  const { workspaceId, email, toName, projectIds, workspaceName, frontendUrl } =
     req.body as WorkspaceInviteBody;
 
   if (!workspaceId || !email || !workspaceName) {
@@ -267,6 +268,15 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
     .maybeSingle();
 
   const workspaceColor = (workspace as { color?: string } | null)?.color ?? 'bg-blue-500';
+  let validProjectIds: string[] = [];
+  if (Array.isArray(projectIds) && projectIds.length > 0) {
+    const { data: projRows } = await supabase
+      .from('projects')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .in('id', projectIds);
+    validProjectIds = (projRows ?? []).map((r) => (r as { id: string }).id);
+  }
 
   // Upsert invite — if one already exists for this email+workspace, reuse it
   const { data: existing } = await supabase
@@ -281,6 +291,14 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
 
   if (existing) {
     inviteToken = (existing as { invite_token: string }).invite_token;
+    const { error: updateInviteErr } = await supabase
+      .from('workspace_invites')
+      .update({ project_ids: validProjectIds.length ? validProjectIds : null })
+      .eq('invite_token', inviteToken);
+    if (updateInviteErr) {
+      res.status(500).json({ error: 'Failed to update invite' });
+      return;
+    }
   } else {
     const { data: newInvite, error } = await supabase
       .from('workspace_invites')
@@ -289,6 +307,7 @@ workspaceRouter.post('/invite', async (req: Request, res: Response) => {
         invited_by: auth.userId,
         email: normalizedEmail,
         name: toName ?? null,
+        project_ids: validProjectIds.length ? validProjectIds : null,
       })
       .select('invite_token')
       .single();
@@ -468,7 +487,7 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
   // Look up the invite
   const { data: invite, error: fetchErr } = await supabase
     .from('workspace_invites')
-    .select('id, workspace_id, status, name, email')
+    .select('id, workspace_id, status, name, email, project_ids')
     .eq('invite_token', token)
     .maybeSingle();
 
@@ -477,7 +496,14 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
     return;
   }
 
-  const inv = invite as { id: string; workspace_id: string; status: string; name: string | null; email: string };
+  const inv = invite as {
+    id: string;
+    workspace_id: string;
+    status: string;
+    name: string | null;
+    email: string;
+    project_ids: string[] | null;
+  };
 
   if (inv.email.trim().toLowerCase() !== email) {
     res.status(403).json({ error: 'This invite was sent to a different email address.' });
@@ -522,6 +548,7 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
     .eq('user_id', auth.userId)
     .maybeSingle();
 
+  let newMember: { id: string } | null = null;
   if (!existingMember) {
     // Resolve display name from Clerk (verified identity), falling back to the
     // invite's preset name (set by the inviter, also trusted), then the email
@@ -534,19 +561,24 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
       clerkUser?.username ||
       inv.name ||
       email.split('@')[0];
-    const { error: memberErr } = await supabase.from('workspace_members').insert({
-      workspace_id: inv.workspace_id,
-      user_id: auth.userId,
-      email,
-      name: resolvedName,
-      status: 'active',
-      role: 'member',
-    });
-    if (memberErr) {
+    const { data: insertedMember, error: memberErr } = await supabase
+      .from('workspace_members')
+      .insert({
+        workspace_id: inv.workspace_id,
+        user_id: auth.userId,
+        email,
+        name: resolvedName,
+        status: 'active',
+        role: 'member',
+      })
+      .select('id')
+      .single();
+    if (memberErr || !insertedMember) {
       console.error('[workspace/accept-invite] member insert error:', memberErr);
       res.status(500).json({ error: 'Failed to join workspace' });
       return;
     }
+    newMember = insertedMember as { id: string };
     await logActivity({
       workspaceId: inv.workspace_id,
       actorUserId: auth.userId,
@@ -555,6 +587,17 @@ workspaceRouter.post('/accept-invite', async (req: Request, res: Response) => {
       eventType: 'member_joined',
       entityTitle: resolvedName,
     });
+  }
+
+  const memberId = (existingMember as { id: string } | null)?.id ?? newMember?.id;
+  if (memberId && inv.project_ids && inv.project_ids.length > 0) {
+    const rows = inv.project_ids.map((pid) => ({ project_id: pid, member_id: memberId }));
+    const { error: pmErr } = await (supabase as any)
+      .from('project_members')
+      .upsert(rows, { onConflict: 'project_id,member_id', ignoreDuplicates: true });
+    if (pmErr) {
+      console.error('[workspace/accept-invite] project_members upsert error:', pmErr.message);
+    }
   }
 
   // Mark invite accepted
