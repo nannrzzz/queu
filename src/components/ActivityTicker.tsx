@@ -40,6 +40,9 @@ export function eventLabel(e: ActivityEvent): string {
     case 'mcp_tasks_created':    return `added ${e.entity_title}${viaKey}`;
     case 'mcp_task_updated':     return `updated task "${e.entity_title}"${viaKey}`;
     case 'mcp_task_completed':   return `completed task "${e.entity_title}"${viaKey}`;
+    case 'mcp_task_backlogged':  return `moved "${e.entity_title}" to backlog${viaKey}`;
+    case 'mcp_task_started':     return `started "${e.entity_title}"${viaKey}`;
+    case 'mcp_task_reopened':    return `reopened "${e.entity_title}"${viaKey}`;
     case 'mcp_meeting_created':  return `scheduled meeting "${e.entity_title}"${viaKey}`;
     case 'mcp_project_created':  return `created project "${e.entity_title}"${viaKey}`;
     case 'mcp_category_created': return `created category "${e.entity_title}"${viaKey}`;
