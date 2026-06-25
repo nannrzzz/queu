@@ -51,6 +51,52 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function get<T>(path: string): Promise<T> {
+  const headers = await freshAuthHeaders();
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'GET',
+    headers,
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+    throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+async function patch<T>(path: string, body: unknown): Promise<T> {
+  const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+    throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+async function del<T>(path: string): Promise<T> {
+  const headers = await freshAuthHeaders();
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'DELETE',
+    headers,
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+    throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+  }
+
+  return res.json() as Promise<T>;
+}
+
 async function fetchAuthJson<T>(path: string, authToken: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${authToken}`);
@@ -222,8 +268,30 @@ export const emailApi = {
 };
 
 export const ai = {
-  chat: (messages: ChatMessage[], context?: ChatContext) =>
-    post<{ reply: string }>('/ai/chat', { messages, context }),
+  chat: (messages: ChatMessage[], context?: ChatContext, conversationId?: string) =>
+    post<{ reply: string; conversationId?: string }>('/ai/chat', { messages, context, conversationId }),
+
+  listConversations: (workspaceId: string) =>
+    get<{
+      conversations: Array<{ id: string; title: string | null; scope: string; updated_at: string }>;
+    }>(`/ai/conversations?workspaceId=${encodeURIComponent(workspaceId)}`),
+
+  getConversation: (id: string, workspaceId: string) =>
+    get<{
+      id: string;
+      title: string | null;
+      scope: string;
+      workspaceId: string | null;
+      messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }>;
+    }>(`/ai/conversations/${encodeURIComponent(id)}?workspaceId=${encodeURIComponent(workspaceId)}`),
+
+  renameConversation: (id: string, title: string, workspaceId: string) =>
+    patch<{ ok: true }>(`/ai/conversations/${encodeURIComponent(id)}?workspaceId=${encodeURIComponent(workspaceId)}`, {
+      title,
+    }),
+
+  deleteConversation: (id: string, workspaceId: string) =>
+    del<{ ok: true }>(`/ai/conversations/${encodeURIComponent(id)}?workspaceId=${encodeURIComponent(workspaceId)}`),
 
   summarize: (meetingTitle: string, activities: string[]) =>
     post<{ summary: string }>('/ai/summarize', { meetingTitle, activities }),

@@ -326,6 +326,24 @@ interface AiSuggestionAuditRow {
   created_at: string;
 }
 
+interface AiConversationRow {
+  id: string;
+  user_id: string;
+  workspace_id: string | null;
+  scope: string;
+  title: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface AiMessageRow {
+  id: string;
+  conversation_id: string;
+  role: string;
+  content: string;
+  created_at: string;
+}
+
 interface OAuthClientRow {
   id: string;
   client_id: string;
@@ -586,6 +604,8 @@ export interface Database {
       brain_dump_items: Table<BrainDumpItemRow>;
       brain_dump_sessions: Table<BrainDumpSessionRow>;
       categories: Table<CategoryRow>;
+      ai_conversations: Table<AiConversationRow>;
+      ai_messages: Table<AiMessageRow>;
       ai_suggestion_audit: Table<AiSuggestionAuditRow>;
       feature_flags: Table<FeatureFlagRow>;
       feedback: Table<FeedbackRow>;

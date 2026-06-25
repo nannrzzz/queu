@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
-import { ArrowLeft, Send, Bot, FileText } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { ArrowLeft, Send, Bot, FileText, Plus, History } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -35,21 +35,24 @@ function getQuickActions(projectName?: string) {
 }
 
 type ChatContextWithWorkspace = ChatContext & { workspaceId?: string };
+type ConversationHistoryItem = { id: string; title: string | null; updated_at: string };
 
 export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   const { user } = useUserStore();
   const { tasks } = useTaskStore();
   const { currentWorkspace } = useWorkspaceStore();
   const activeWorkspace = currentWorkspace();
+  const GREETING: ChatMessage = {
+    role: 'assistant',
+    content: `Hey${user.name ? ' ' + user.name.split(' ')[0] : ''} 👋 I'm your Queu AI assistant. Ask me anything about your meetings, tasks, or what to prep for next.`,
+  };
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      role: 'assistant',
-      content: `Hey${user.name ? ' ' + user.name.split(' ')[0] : ''} 👋 I'm your Queu AI assistant. Ask me anything about your meetings, tasks, or what to prep for next.`,
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [history, setHistory] = useState<ConversationHistoryItem[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -76,6 +79,31 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
     },
   });
 
+  const refreshHistory = useCallback(async () => {
+    if (!activeWorkspace?.id) {
+      setHistory([]);
+      return;
+    }
+
+    try {
+      const response = await ai.listConversations(activeWorkspace.id);
+      setHistory(response.conversations);
+    } catch (error) {
+      console.error('[AI Chat] history refresh failed', error);
+    }
+  }, [activeWorkspace?.id]);
+
+  useEffect(() => {
+    void refreshHistory();
+  }, [refreshHistory]);
+
+  const resetToNewChat = () => {
+    setMessages([GREETING]);
+    setConversationId(null);
+    setShowHistory(false);
+    void refreshHistory();
+  };
+
   const sendMessage = async (content: string) => {
     if (!content.trim() || isLoading) return;
 
@@ -86,11 +114,16 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
     setIsLoading(true);
 
     try {
-      const { reply } = await ai.chat(
+      const { reply, conversationId: savedConversationId } = await ai.chat(
         updatedMessages.filter((m) => m.role !== 'system'),
-        buildContext()
+        buildContext(),
+        conversationId ?? undefined
       );
+      if (savedConversationId && !conversationId) {
+        setConversationId(savedConversationId);
+      }
       setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
+      void refreshHistory();
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -102,6 +135,58 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const openConversation = async (id: string) => {
+    if (!activeWorkspace?.id) return;
+    try {
+      const conversation = await ai.getConversation(id, activeWorkspace.id);
+      const restoredMessages: ChatMessage[] = conversation.messages.map((message) => ({
+        role: message.role,
+        content: message.content,
+      }));
+      setMessages(restoredMessages.length > 0 ? restoredMessages : [GREETING]);
+      setConversationId(id);
+      setShowHistory(false);
+    } catch (error) {
+      console.error('[AI Chat] load conversation failed', error);
+    }
+  };
+
+  const handleRenameConversation = async (item: ConversationHistoryItem) => {
+    if (!activeWorkspace?.id) return;
+    const nextTitle = window.prompt('Rename chat', item.title ?? '');
+    if (!nextTitle) return;
+    const trimmedTitle = nextTitle.trim();
+    if (!trimmedTitle) return;
+    try {
+      await ai.renameConversation(item.id, trimmedTitle, activeWorkspace.id);
+      void refreshHistory();
+    } catch (error) {
+      console.error('[AI Chat] rename failed', error);
+    }
+  };
+
+  const handleDeleteConversation = async (item: ConversationHistoryItem) => {
+    if (!activeWorkspace?.id) return;
+    if (!window.confirm('Delete this chat history?')) return;
+    try {
+      await ai.deleteConversation(item.id, activeWorkspace.id);
+      if (conversationId === item.id) {
+        setMessages([GREETING]);
+        setConversationId(null);
+        setShowHistory(false);
+      }
+      void refreshHistory();
+    } catch (error) {
+      console.error('[AI Chat] delete failed', error);
+    }
+  };
+
+  const formatHistoryDate = (value: string) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -146,7 +231,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
   }
 
   return (
-    <div className="min-h-screen bg-muted/30 flex flex-col">
+    <div className="min-h-screen bg-muted/30 flex flex-col relative">
       {/* Header */}
       <div className="bg-card shadow-sm">
         <div className="px-4 py-4">
@@ -164,6 +249,16 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                   <p className="text-sm text-muted-foreground">Powered by AI</p>
                 </div>
               </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={resetToNewChat} className="gap-1">
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                New Chat
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setShowHistory((prev) => !prev)} className="gap-1">
+                <History className="w-4 h-4" aria-hidden="true" />
+                History
+              </Button>
             </div>
           </div>
 
@@ -278,6 +373,79 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
           </div>
         </div>
       </div>
+
+      {showHistory && (
+        <>
+          <button
+            type="button"
+            aria-label="Close history panel"
+            className="absolute inset-0 bg-black/30 z-20"
+            onClick={() => setShowHistory(false)}
+          />
+          <div className="absolute inset-y-0 right-0 z-30 w-full max-w-sm bg-card border-l shadow-xl flex flex-col">
+            <div className="p-4 border-b">
+              <h3 className="font-semibold text-foreground">Chat History</h3>
+              <p className="text-xs text-muted-foreground">Recent conversations</p>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2 space-y-2">
+              {history.length === 0 ? (
+                <Card className="p-3 text-sm text-muted-foreground">No saved chats yet.</Card>
+              ) : (
+                history.map((item) => (
+                  <Card
+                    key={item.id}
+                    className="p-3 hover:bg-muted/50 transition-colors cursor-pointer"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => void openConversation(item.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        void openConversation(item.id);
+                      }
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm text-foreground truncate">{item.title || 'Untitled chat'}</p>
+                        <p className="text-xs text-muted-foreground">{formatHistoryDate(item.updated_at)}</p>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            void handleRenameConversation(item);
+                          }}
+                        >
+                          Rename
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            void handleDeleteConversation(item);
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                ))
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
