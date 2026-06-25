@@ -32,6 +32,23 @@ function emptyCollapsedState(): Record<SectionKey, boolean> {
   };
 }
 
+function formatCompletedLabel(iso: string): string {
+  const completedDate = new Date(iso);
+  if (Number.isNaN(completedDate.getTime())) return '';
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const completedDay = new Date(completedDate);
+  completedDay.setHours(0, 0, 0, 0);
+
+  const dayDiff = Math.round((today.getTime() - completedDay.getTime()) / 86400000);
+  if (dayDiff === 0) return 'today';
+  if (dayDiff === 1) return 'yesterday';
+
+  return completedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 export function TasksList({
   allTasks,
   filteredTasks,
@@ -111,7 +128,14 @@ export function TasksList({
   const todayIso = horizonToIsoDate('today');
   const weekEndIso = horizonToIsoDate('this-week');
   const openTasks = filteredTasks.filter((task) => task.status !== 'completed');
-  const completedTasks = filteredTasks.filter((task) => task.status === 'completed');
+  const completedTasks = filteredTasks
+    .filter((task) => task.status === 'completed')
+    .sort((a, b) => {
+      if (!a.completedAt && !b.completedAt) return 0;
+      if (!a.completedAt) return 1;
+      if (!b.completedAt) return -1;
+      return new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime();
+    });
 
   const buckets: Record<Exclude<SectionKey, 'completed'>, Task[]> = {
     overdue: [],
@@ -158,6 +182,7 @@ export function TasksList({
     const displayDate = isoToDisplayLabel(task.dueDate);
     const overdue = isOverdue(task.dueDate) && task.status !== 'completed';
     const selected = selectedIds.has(task.id);
+    const completedLabel = task.completedAt ? formatCompletedLabel(task.completedAt) : '';
 
     return (
       <Card
@@ -255,6 +280,11 @@ export function TasksList({
               <div className="mt-2 pt-2 border-t border-border/50 text-sm text-muted-foreground whitespace-pre-wrap">
                 {task.description}
               </div>
+            )}
+            {task.status === 'completed' && completedLabel && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Completed {completedLabel}
+              </p>
             )}
             {task.meetingId && getMeeting(task.meetingId) && (
               <button

@@ -67,6 +67,7 @@ export interface Task {
   meetingId?: string;
   workspaceId?: string;
   updatedAt?: string;
+  completedAt?: string;
   assignee?: {
     name: string;
     avatar: string;

@@ -43,6 +43,7 @@ interface DbTask {
   assignment_mode: 'shared' | 'delegated' | null;
   parent_task_id: string | null;
   updated_at: string | null;
+  completed_at: string | null;
   // hydrated after fetch
   task_assignees?: DbTaskAssignee[];
 }
@@ -82,6 +83,7 @@ function dbRowToTask(row: DbTask): Task {
     meetingId: row.meeting_id ?? undefined,
     workspaceId: row.workspace_id,
     updatedAt: row.updated_at ?? undefined,
+    completedAt: row.completed_at ?? undefined,
     assignmentMode: row.assignment_mode ?? null,
     parentTaskId: row.parent_task_id ?? undefined,
     taskAssignees: (row.task_assignees ?? []).map(dbAssigneeToTaskAssignee),
@@ -225,7 +227,18 @@ export const useTaskStore = create<TaskStore>()(
       updateTask: async (id, updates, _userId) => {
         const previous = get().tasks.find((t) => t.id === id);
         set((state) => ({
-          tasks: state.tasks.map((t) => (t.id === id ? { ...t, ...updates } : t)),
+          tasks: state.tasks.map((t) => {
+            if (t.id !== id) return t;
+            return {
+              ...t,
+              ...updates,
+              completedAt: updates.status === undefined
+                ? t.completedAt
+                : updates.status === 'completed'
+                  ? new Date().toISOString()
+                  : undefined,
+            };
+          }),
           isLoaded: true,
         }));
 
@@ -252,11 +265,13 @@ export const useTaskStore = create<TaskStore>()(
       toggleTaskStatus: async (id, userId) => {
         const currentTask = get().tasks.find((task) => task.id === id);
         const previousStatus = currentTask?.status;
+        const previousCompletedAt = currentTask?.completedAt;
         const nextStatus: Task['status'] = currentTask?.status === 'completed' ? 'not-started' : 'completed';
+        const optimisticCompletedAt = nextStatus === 'completed' ? new Date().toISOString() : undefined;
         set((state) => ({
           tasks: state.tasks.map((t) => {
             if (t.id !== id) return t;
-            return { ...t, status: nextStatus };
+            return { ...t, status: nextStatus, completedAt: optimisticCompletedAt };
           }),
           isLoaded: true,
         }));
@@ -275,7 +290,9 @@ export const useTaskStore = create<TaskStore>()(
             // Rollback the status flip.
             if (previousStatus) {
               set((state) => ({
-                tasks: state.tasks.map((t) => (t.id === id ? { ...t, status: previousStatus } : t)),
+                tasks: state.tasks.map((t) => (
+                  t.id === id ? { ...t, status: previousStatus, completedAt: previousCompletedAt } : t
+                )),
               }));
             }
             reportStoreWriteError({

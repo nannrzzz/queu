@@ -140,6 +140,7 @@ interface TaskRow {
   project: string | null;
   created_at: string;
   updated_at: string;
+  completed_at: string | null;
   is_sample: boolean;
   assigned_to_member_id: string | null;
   context_note: string | null;
