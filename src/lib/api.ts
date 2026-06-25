@@ -142,6 +142,8 @@ export interface ChatContext {
   workspaceDescription?: string;
   tasks?: string[];
   activityFeed?: string[];
+  currentDate?: string;
+  timezone?: string;
   userContext?: {
     name?: string;
     role?: string;
