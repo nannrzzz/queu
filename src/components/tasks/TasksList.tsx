@@ -72,6 +72,7 @@ export function TasksList({
   userId,
   onMeetingSelect,
   getStatusColor,
+  onStatusChange,
 }: {
   allTasks: Task[];
   filteredTasks: Task[];
@@ -95,6 +96,7 @@ export function TasksList({
   userId: string;
   onMeetingSelect?: (meetingId: string) => void;
   getStatusColor: (status: string) => string;
+  onStatusChange?: (taskId: string, status: Task['status']) => void;
 }) {
   const [collapsedSections, setCollapsedSections] = useState<Record<SectionKey, boolean>>(emptyCollapsedState());
 
@@ -266,9 +268,58 @@ export function TasksList({
                 {overdue ? <AlertCircle className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
                 <span>{displayDate || 'No due date'}</span>
               </div>
-              <Badge variant="secondary" className={`text-xs ${getStatusColor(task.status)}`}>
-                {task.status.replace('-', ' ')}
-              </Badge>
+              {onStatusChange ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={(e) => e.stopPropagation()}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${getStatusColor(task.status)}`}
+                    >
+                      <span>{task.status.replace('-', ' ')}</span>
+                      <ChevronDown className="w-3 h-3" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStatusChange(task.id, 'backlog');
+                      }}
+                    >
+                      Backlog
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStatusChange(task.id, 'not-started');
+                      }}
+                    >
+                      To Do
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStatusChange(task.id, 'in-progress');
+                      }}
+                    >
+                      In Progress
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStatusChange(task.id, 'completed');
+                      }}
+                    >
+                      Done
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <Badge variant="secondary" className={`text-xs ${getStatusColor(task.status)}`}>
+                  {task.status.replace('-', ' ')}
+                </Badge>
+              )}
               {task.category && (
                 <Badge variant="outline" className="text-xs">{task.category}</Badge>
               )}

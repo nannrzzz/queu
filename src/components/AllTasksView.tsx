@@ -22,6 +22,7 @@ import { TasksToolbar } from './tasks/TasksToolbar';
 import { TasksList } from './tasks/TasksList';
 import { TaskFormDialog } from './TaskFormDialog';
 import type { Task } from '@/store/types';
+import { sortTasksBy } from '@/lib/taskSort';
 
 interface AllTasksViewProps {
   onBack: () => void;
@@ -129,50 +130,7 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
       return matchesSearch && matchesStatus && matchesPriority && matchesGroup && matchesCategory;
     });
 
-  const sortedFilteredTasks = (() => {
-    const tasksCopy = [...filteredTasks];
-    switch (sortBy) {
-      case 'due-date':
-        return tasksCopy.sort((a, b) => {
-          const aHasDate = Boolean(a.dueDate && /^\d{4}-\d{2}-\d{2}/.test(a.dueDate));
-          const bHasDate = Boolean(b.dueDate && /^\d{4}-\d{2}-\d{2}/.test(b.dueDate));
-          if (!aHasDate && !bHasDate) return 0;
-          if (!aHasDate) return 1;
-          if (!bHasDate) return -1;
-          return a.dueDate.localeCompare(b.dueDate);
-        });
-      case 'priority': {
-        const priorityRank: Record<Task['priority'], number> = { high: 0, medium: 1, low: 2 };
-        return tasksCopy.sort((a, b) => {
-          const diff = priorityRank[a.priority] - priorityRank[b.priority];
-          if (diff !== 0) return diff;
-          const aHasDate = Boolean(a.dueDate && /^\d{4}-\d{2}-\d{2}/.test(a.dueDate));
-          const bHasDate = Boolean(b.dueDate && /^\d{4}-\d{2}-\d{2}/.test(b.dueDate));
-          if (!aHasDate && !bHasDate) return 0;
-          if (!aHasDate) return 1;
-          if (!bHasDate) return -1;
-          return a.dueDate.localeCompare(b.dueDate);
-        });
-      }
-      case 'recently-updated':
-        return tasksCopy.sort((a, b) => {
-          const aHas = Boolean(a.updatedAt);
-          const bHas = Boolean(b.updatedAt);
-          if (!aHas && !bHas) return 0;
-          if (!aHas) return 1;
-          if (!bHas) return -1;
-          return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
-        });
-      case 'recently-created':
-      case 'default':
-      default:
-        return tasksCopy.sort((a, b) => {
-          const aCompleted = a.status === 'completed' ? 1 : 0;
-          const bCompleted = b.status === 'completed' ? 1 : 0;
-          return aCompleted - bCompleted;
-        });
-    }
-  })();
+  const sortedFilteredTasks = sortTasksBy(filteredTasks, sortBy);
 
   const completed = nonRequestedTasks.filter((t) => t.status === 'completed').length;
   const progress = nonRequestedTasks.length > 0 ? (completed / nonRequestedTasks.length) * 100 : 0;
@@ -334,6 +292,7 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
             <KanbanBoard
               tasks={nonRequestedTasks.filter((t) => !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase()))}
               projects={projects}
+              sortBy={sortBy}
               onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
               onTaskClick={(task) => setDetailTask({ ...task })}
               onMeetingSelect={onMeetingSelect}
@@ -381,6 +340,7 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
             userId={user.id}
             onMeetingSelect={onMeetingSelect}
             getStatusColor={getStatusColor}
+            onStatusChange={(id, status) => void updateTask(id, { status }, user.id)}
           />
         </div>
       )}

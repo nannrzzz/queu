@@ -24,6 +24,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { TaskDetailDrawer } from '../TaskDetailDrawer';
 import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import type { Task } from '@/store/types';
+import { sortTasksBy, type TaskSort } from '@/lib/taskSort';
 import { kanbanCollision, toDisplayColumn, type DisplayColumn } from './kanbanCollision';
 import { KanbanColumn } from './KanbanColumn';
 import { BulkActionBar } from './BulkActionBar';
@@ -35,6 +36,7 @@ interface KanbanBoardProps {
   onTaskClick?: (task: Task) => void;
   onMeetingSelect?: (meetingId: string) => void;
   projects?: { id: string; name: string }[];
+  sortBy?: TaskSort;
 }
 
 function loadOrder(wsId: string, statusKey: string): string[] {
@@ -56,7 +58,7 @@ function saveOrder(wsId: string, statusKey: string, ids: string[]): void {
   }
 }
 
-export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelect, projects = [] }: KanbanBoardProps) {
+export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelect, projects = [], sortBy = 'default' }: KanbanBoardProps) {
   const workspaceId = useWorkspaceStore((s) => {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId);
     return ws?.id ?? s.workspaces[0]?.id ?? '';
@@ -324,6 +326,7 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelec
               void kanbanOrderTick;
               const colTasks = (() => {
                 const raw = filteredTasks.filter((t) => t.status === col.id);
+                if (sortBy !== 'default') return sortTasksBy(raw, sortBy);
                 const order = loadOrder(workspaceId, col.id);
                 const validIds = new Set(raw.map((t) => t.id));
                 const indexed = new Map(order.filter((id) => validIds.has(id)).map((id, index) => [id, index]));

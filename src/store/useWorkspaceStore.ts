@@ -56,7 +56,7 @@ type WorkspaceLoadRow = {
 };
 
 const WORKSPACE_LIST_COLUMNS =
-  'id, owner_id, created_at, name, type, color, member_count, event_label, brain_dump_default_due, plan, plan_status, plan_renews_at, plan_renewed_at';
+  'id, owner_id, created_at, name, type, color, member_count, event_label, brain_dump_default_due, plan, plan_status, plan_renews_at, plan_renewed_at, palette_id, custom_palette';
 
 const PLACEHOLDER: Workspace = {
   id: '',
