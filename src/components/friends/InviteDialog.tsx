@@ -8,10 +8,13 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   groups: Group[];
+  projects: { id: string; name: string }[];
   inviteEmail: string;
   setInviteEmail: (value: string) => void;
   inviteGroups: string[];
   setInviteGroups: (value: string[] | ((prev: string[]) => string[])) => void;
+  inviteProjects: string[];
+  setInviteProjects: (value: string[] | ((prev: string[]) => string[])) => void;
   onSendInvite: (emails: string[]) => void;
 }
 
@@ -19,10 +22,13 @@ export function InviteDialog({
   open,
   onOpenChange,
   groups,
+  projects,
   inviteEmail,
   setInviteEmail,
   inviteGroups,
   setInviteGroups,
+  inviteProjects,
+  setInviteProjects,
   onSendInvite,
 }: Props) {
   const emails = inviteEmail
@@ -82,6 +88,30 @@ export function InviteDialog({
             ))}
           </div>
         </div>
+        {projects.length > 0 && (
+          <div>
+            <label className="text-sm font-medium mb-2 block">Add to Projects (Optional)</label>
+            <div className="space-y-2 max-h-40 overflow-y-auto">
+              {projects.map((project) => (
+                <label
+                  key={project.id}
+                  className="flex items-center gap-3 p-2 hover:bg-muted/30 rounded cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={inviteProjects.includes(project.id)}
+                    onChange={(e) => {
+                      if (e.target.checked) setInviteProjects([...inviteProjects, project.id]);
+                      else setInviteProjects(inviteProjects.filter((id) => id !== project.id));
+                    }}
+                    className="rounded"
+                  />
+                  <span className="text-sm">{project.name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex gap-2 pt-4">
           <Button onClick={() => onSendInvite(validEmails)} className="flex-1" disabled={validEmails.length === 0}>
             <Mail className="w-4 h-4 mr-2" />

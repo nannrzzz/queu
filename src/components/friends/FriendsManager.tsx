@@ -56,6 +56,7 @@ export function FriendsManager() {
   const [confirmBulkDeleteIds, setConfirmBulkDeleteIds] = useState<string[] | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteGroups, setInviteGroups] = useState<string[]>([]);
+  const [inviteProjects, setInviteProjects] = useState<string[]>([]);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupDescription, setNewGroupDescription] = useState('');
   const [newGroupColor, setNewGroupColor] = useState('bg-blue-500');
@@ -233,6 +234,7 @@ export function FriendsManager() {
           body: JSON.stringify({
             workspaceId,
             email,
+            projectIds: inviteProjects,
             inviterName: user.name || 'Someone',
             workspaceName: activeWorkspace?.name ?? 'Queu',
           }),
@@ -254,6 +256,7 @@ export function FriendsManager() {
 
     setInviteEmail('');
     setInviteGroups([]);
+    setInviteProjects([]);
     setShowInviteDialog(false);
 
     if (success > 0) {
@@ -752,10 +755,13 @@ export function FriendsManager() {
           open={showInviteDialog}
           onOpenChange={setShowInviteDialog}
           groups={groups}
+          projects={referenceProjects as { id: string; name: string }[]}
           inviteEmail={inviteEmail}
           setInviteEmail={setInviteEmail}
           inviteGroups={inviteGroups}
           setInviteGroups={setInviteGroups}
+          inviteProjects={inviteProjects}
+          setInviteProjects={setInviteProjects}
           onSendInvite={sendInvites}
         />
       </Dialog>

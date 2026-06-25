@@ -51,6 +51,7 @@ interface WorkspaceInviteRow {
   status: string;
   accepted_at: string | null;
   created_at: string;
+  project_ids: string[] | null;
 }
 
 interface WorkspaceGroupRow {
@@ -414,6 +415,7 @@ interface WorkspaceInviteRow {
   status: string;
   accepted_at: string | null;
   created_at: string;
+  project_ids: string[] | null;
 }
 
 interface MeetingInviteRow {
