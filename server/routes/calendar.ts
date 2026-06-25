@@ -72,6 +72,17 @@ interface CalendarListRequestBody {
 // Simple in-memory cache for Google tokens (per user, 45min TTL)
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
 
+class GoogleAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GoogleAuthError';
+  }
+}
+
+function clearGoogleTokenCache(userId: string): void {
+  tokenCache.delete(userId);
+}
+
 async function getGoogleAccessToken(userId: string): Promise<string | null> {
   const now = Date.now();
   const cached = tokenCache.get(userId);
@@ -120,6 +131,9 @@ async function fetchCalendarEvents(
 
   if (!response.ok) {
     const err = await response.json() as { error?: { message?: string } };
+    if (response.status === 401 || response.status === 403) {
+      throw new GoogleAuthError(err.error?.message ?? 'Google Calendar authorization expired');
+    }
     throw new Error(err.error?.message ?? `Google Calendar API error for ${calendarId}`);
   }
 
@@ -162,6 +176,11 @@ calendarRouter.post('/list', async (
 
     if (!response.ok) {
       const err = await response.json() as { error?: { message?: string } };
+      if (response.status === 401 || response.status === 403) {
+        clearGoogleTokenCache(result.userId);
+        res.status(401).json({ error: 'Google Calendar authorization expired. Please reconnect Google Calendar to re-enable sync.' });
+        return;
+      }
       res.status(response.status).json({ error: err.error?.message ?? 'Google Calendar API error' });
       return;
     }
@@ -191,6 +210,7 @@ calendarRouter.post('/events', async (
 ) => {
   const { daysAhead = 14, daysBehind = 7, calendarIds, timeZone } = req.body;
   const tz = (typeof timeZone === 'string' && timeZone) ? timeZone : 'UTC';
+  let resolvedUserId: string | undefined;
 
   try {
     const result = await getGoogleTokenForRequest(req);
@@ -199,6 +219,7 @@ calendarRouter.post('/events', async (
       res.status(401).json({ error: 'Google Calendar not connected. Sign in with Google to enable calendar sync.' });
       return;
     }
+    resolvedUserId = result.userId;
 
     const now = new Date();
     const timeMin = new Date(now);
@@ -322,6 +343,11 @@ calendarRouter.post('/events', async (
 
     res.json({ events });
   } catch (err) {
+    if (err instanceof GoogleAuthError) {
+      if (resolvedUserId) clearGoogleTokenCache(resolvedUserId);
+      res.status(401).json({ error: 'Google Calendar authorization expired. Please reconnect Google Calendar to re-enable sync.' });
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
     const stack = err instanceof Error ? err.stack : '';
     console.error('[Calendar /events] CAUGHT ERROR:', message);
