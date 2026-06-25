@@ -137,6 +137,15 @@ function asStringId(value: unknown): string | null {
   return null;
 }
 
+function isMissingCustomerError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; param?: string; message?: string };
+  const code = e.code ?? '';
+  const param = e.param ?? '';
+  const message = e.message ?? '';
+  return code === 'resource_missing' && (param === 'customer' || /no such customer/i.test(message));
+}
+
 function getSubscriptionPeriodBounds(subscription: Stripe.Subscription | Stripe.Response<Stripe.Subscription>): {
   currentPeriodStart: number | null;
   currentPeriodEnd: number | null;
@@ -392,6 +401,27 @@ async function getCustomerIdentity(userId: string): Promise<{ email?: string; na
   return { email, name };
 }
 
+async function createAndPersistStripeCustomer(
+  stripe: Stripe,
+  userId: string,
+  workspaceId: string,
+): Promise<string> {
+  const identity = await getCustomerIdentity(userId);
+  const customer = await stripe.customers.create({
+    email: identity.email,
+    name: identity.name,
+    metadata: { workspace_id: workspaceId, user_id: userId },
+  });
+  const customerId = customer.id;
+  await upsertAccountBilling(userId, { stripe_customer_id: customerId });
+  const { error: wsErr } = await supabaseAdmin
+    .from('workspaces')
+    .update({ stripe_customer_id: customerId })
+    .eq('id', workspaceId);
+  if (wsErr) throw new Error(wsErr.message);
+  return customerId;
+}
+
 stripeRouter.post('/checkout', async (req: Request, res: Response) => {
   const auth = await verifyClerkJwt(req);
   if (!auth) {
@@ -469,13 +499,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
 
     let customerId = ownerAccount.accountBilling?.stripe_customer_id ?? ownerAccount.workspace.stripe_customer_id;
     if (!customerId) {
-      const identity = await getCustomerIdentity(auth.userId);
-      const customer = await stripe.customers.create({
-        email: identity.email,
-        name: identity.name,
-        metadata: { workspace_id: workspaceId, user_id: auth.userId },
-      });
-      customerId = customer.id;
+      customerId = await createAndPersistStripeCustomer(stripe, auth.userId, workspaceId);
     }
 
     if (customerId) {
@@ -522,7 +546,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
       subscriptionData.trial_period_days = 14;
     }
 
-    const session = await stripe.checkout.sessions.create({
+    const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: 'subscription',
       line_items: lineItems,
       customer: customerId ?? undefined,
@@ -538,7 +562,18 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
         extra_workspace_pack: String(normalizedExtraWorkspacePack),
       },
       subscription_data: subscriptionData,
-    });
+    };
+
+    let session: Stripe.Checkout.Session;
+    try {
+      session = await stripe.checkout.sessions.create(sessionParams);
+    } catch (err) {
+      if (!isMissingCustomerError(err)) throw err;
+      console.warn('[stripe] checkout missing customer; recreating', { workspaceId, customerId });
+      customerId = await createAndPersistStripeCustomer(stripe, auth.userId, workspaceId);
+      sessionParams.customer = customerId;
+      session = await stripe.checkout.sessions.create(sessionParams);
+    }
 
     if (!session.url) {
       res.status(500).json({ error: 'Checkout session did not include a redirect URL' });
@@ -596,10 +631,26 @@ stripeRouter.post('/portal', async (req: Request, res: Response) => {
       return;
     }
 
-    const portal = await stripe.billingPortal.sessions.create({
-      customer: customerId,
-      return_url: `${getAppUrl()}/settings?tab=billing`,
-    });
+    let portal: Stripe.BillingPortal.Session;
+    try {
+      portal = await stripe.billingPortal.sessions.create({
+        customer: customerId,
+        return_url: `${getAppUrl()}/settings?tab=billing`,
+      });
+    } catch (err) {
+      if (!isMissingCustomerError(err)) throw err;
+      await upsertAccountBilling(auth.userId, { stripe_customer_id: null });
+      const { error: wsErr } = await supabaseAdmin
+        .from('workspaces')
+        .update({ stripe_customer_id: null })
+        .eq('id', workspaceId);
+      if (wsErr) throw new Error(wsErr.message);
+      res.status(409).json({
+        error: 'No active billing found for this account. Start a subscription from the Upgrade button.',
+        code: 'billing_customer_missing',
+      });
+      return;
+    }
 
     res.json({ url: portal.url });
   } catch (err) {
