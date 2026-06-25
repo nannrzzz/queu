@@ -7,7 +7,7 @@ import { supabaseAdmin } from '../lib/supabase.ts';
 import { createRateLimit } from '../lib/rateLimit.ts';
 import { buildOpenAiTools, runToolCall } from '../lib/aiTools.ts';
 import { getAccountBilling } from '../lib/accountBilling.ts';
-import { getUserTier } from '../lib/mcp.ts';
+import { getUserTier, loadAccessibleWorkspaces } from '../lib/mcp.ts';
 import type { McpContext } from '../lib/mcp.ts';
 import { runDebriefExtraction } from '../lib/debrief.ts';
 import { AI_MODELS } from '../lib/aiModels.ts';
@@ -113,6 +113,7 @@ interface ChatRequestBody {
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
   workspaceId?: string;
   conversationId?: string;
+  scope?: 'workspace' | 'account';
   context?: {
     workspaceId?: string;
     meetingTitle?: string;
@@ -369,9 +370,10 @@ function hydrateWorkspaceIdFromQuery(req: Request, _res: Response, next: NextFun
 }
 
 aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, string>, object, ChatRequestBody>, res: Response) => {
-  const { messages, context, conversationId } = req.body;
+  const { messages, context, conversationId, scope } = req.body;
   const workspaceId = (req as Request & { workspaceId?: string }).workspaceId ?? req.body.workspaceId ?? context?.workspaceId;
   const userId = (req as Request & { authUserId?: string }).authUserId;
+  const chatScope: 'workspace' | 'account' = scope === 'account' ? 'account' : 'workspace';
   if (!messages?.length) {
     res.status(400).json({ error: 'messages array required' });
     return;
@@ -416,7 +418,7 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
           .insert({
             user_id: userId,
             workspace_id: workspaceId,
-            scope: 'workspace',
+            scope: chatScope,
             title,
           })
           .select('id')
@@ -446,7 +448,7 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
 
       const { error: updateConversationError } = await supabaseAdmin
         .from('ai_conversations')
-        .update({ updated_at: new Date().toISOString() })
+        .update({ updated_at: new Date().toISOString(), scope: chatScope })
         .eq('id', cid);
       if (updateConversationError) throw updateConversationError;
 
@@ -467,13 +469,16 @@ aiRouter.post('/chat', requireMember(), async (req: Request<Record<string, strin
       tokenId: 'in-app-chat',
       scope: undefined,
       tier,
-      getAccessibleWorkspaces: async () => [{ id: workspaceId, name: '', role: 'owner' }],
+      getAccessibleWorkspaces: async () =>
+        chatScope === 'account'
+          ? await loadAccessibleWorkspaces(userId)
+          : [{ id: workspaceId, name: '', role: 'owner' }],
     };
     const chatMessages: ChatCompletionMessageParam[] = [
       {
         role: 'system',
         content: withQueuVoiceChat(
-          `${buildSystemPrompt(context)}\n\nYou can take real actions with tools: create/update/complete tasks, schedule meetings, and search the workspace. Use them when the user asks you to do something — don't just describe what you'd do.\nAfter acting, confirm crisply what you did and reference the items by name (e.g. "Done — created 3 tasks: Draft Q3 plan, Email Sara, Book the room.").\nIf a request is ambiguous (missing a due date, unclear which workspace/project), ask one short clarifying question instead of guessing.\nIf a tool call fails or you cannot complete part of the request, say so plainly and explain why — never claim you did something you did not actually do.\nFormatting: this chat renders Markdown, so a short bulleted list is fine when you're listing several items. Keep replies tight — lead with the answer, skip preamble, no walls of text.`
+          `${buildSystemPrompt(context)}${chatScope === 'account' ? "\n\nSCOPE: You have access to ALL of the user's workspaces — use the tools to look across them. When creating items, default to the current workspace unless the user names another." : ''}\n\nYou can take real actions with tools: create/update/complete tasks, schedule meetings, and search the workspace. Use them when the user asks you to do something — don't just describe what you'd do.\nAfter acting, confirm crisply what you did and reference the items by name (e.g. "Done — created 3 tasks: Draft Q3 plan, Email Sara, Book the room.").\nIf a request is ambiguous (missing a due date, unclear which workspace/project), ask one short clarifying question instead of guessing.\nIf a tool call fails or you cannot complete part of the request, say so plainly and explain why — never claim you did something you did not actually do.\nFormatting: this chat renders Markdown, so a short bulleted list is fine when you're listing several items. Keep replies tight — lead with the answer, skip preamble, no walls of text.`
         ),
       },
       ...messages.map((message) => ({ role: message.role, content: message.content }) as ChatCompletionMessageParam),

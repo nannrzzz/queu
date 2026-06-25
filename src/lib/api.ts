@@ -270,8 +270,8 @@ export const emailApi = {
 };
 
 export const ai = {
-  chat: (messages: ChatMessage[], context?: ChatContext, conversationId?: string) =>
-    post<{ reply: string; conversationId?: string }>('/ai/chat', { messages, context, conversationId }),
+  chat: (messages: ChatMessage[], context?: ChatContext, conversationId?: string, scope?: 'workspace' | 'account') =>
+    post<{ reply: string; conversationId?: string }>('/ai/chat', { messages, context, conversationId, scope }),
 
   listConversations: (workspaceId: string) =>
     get<{

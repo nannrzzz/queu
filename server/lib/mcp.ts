@@ -695,7 +695,7 @@ async function handleRpc(req: JsonRpcRequest, ctx: McpContext): Promise<JsonRpcR
   }
 }
 
-async function loadAccessibleWorkspaces(userId: string): Promise<Array<{ id: string; name: string; role: string }>> {
+export async function loadAccessibleWorkspaces(userId: string): Promise<Array<{ id: string; name: string; role: string }>> {
   const [ownedRes, memberRes] = await Promise.all([
     supabaseAdmin.from('workspaces').select('id, name').eq('owner_id', userId),
     supabaseAdmin.from('workspace_members').select('workspace_id, role').eq('user_id', userId).eq('status', 'active'),
