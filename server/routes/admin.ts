@@ -143,6 +143,98 @@ adminRouter.get('/stats', async (req: Request, res: Response) => {
   }
 });
 
+adminRouter.get('/mcp-usage', async (req: Request, res: Response) => {
+  const requestingUserId = await verifyAdminToken(req.headers['authorization']);
+  if (!requestingUserId || !ADMIN_USER_IDS.has(requestingUserId)) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
+  try {
+    const now = Date.now();
+    const since30Iso = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const since7Ms = now - 7 * 24 * 60 * 60 * 1000;
+
+    const [auditAggResult, recentResult, tokensResult] = await Promise.all([
+      supabaseAdmin
+        .from('mcp_audit_log')
+        .select('tool_name, result_status, user_id, created_at')
+        .gte('created_at', since30Iso),
+      supabaseAdmin
+        .from('mcp_audit_log')
+        .select('id, tool_name, result_status, user_id, workspace_id, duration_ms, error_message, created_at')
+        .order('created_at', { ascending: false })
+        .limit(50),
+      supabaseAdmin
+        .from('personal_access_tokens')
+        .select('id, name, token_prefix, user_id, workspace_id, last_used_at, created_at, revoked_at')
+        .order('created_at', { ascending: false })
+        .limit(100),
+    ]);
+
+    const firstError = auditAggResult.error ?? recentResult.error ?? tokensResult.error;
+    if (firstError) {
+      throw firstError;
+    }
+
+    type AuditRow = {
+      tool_name: string;
+      result_status: string;
+      user_id: string | null;
+      created_at: string;
+    };
+
+    const auditRows = (auditAggResult.data ?? []) as AuditRow[];
+    const calls30d = auditRows.length;
+
+    let calls7d = 0;
+    let success = 0;
+    let error = 0;
+    let rateLimited = 0;
+    const toolCounts = new Map<string, number>();
+    const uniqueUsersSet = new Set<string>();
+
+    for (const row of auditRows) {
+      const createdAtMs = new Date(row.created_at).getTime();
+      if (Number.isFinite(createdAtMs) && createdAtMs >= since7Ms) {
+        calls7d += 1;
+      }
+
+      if (row.result_status === 'success') success += 1;
+      else if (row.result_status === 'error') error += 1;
+      else if (row.result_status === 'rate_limited') rateLimited += 1;
+
+      if (row.user_id) uniqueUsersSet.add(row.user_id);
+
+      toolCounts.set(row.tool_name, (toolCounts.get(row.tool_name) ?? 0) + 1);
+    }
+
+    const topTools = Array.from(toolCounts.entries())
+      .map(([tool, count]) => ({ tool, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    res.json({
+      summary: {
+        calls7d,
+        calls30d,
+        success,
+        error,
+        rateLimited,
+        uniqueUsers: uniqueUsersSet.size,
+        topTools,
+      },
+      recent: recentResult.data ?? [],
+      tokens: tokensResult.data ?? [],
+    });
+  } catch (err) {
+    console.error('[admin/mcp-usage]', err);
+    const { captureException } = await import('@sentry/node');
+    captureException(err, { tags: { route: 'admin/mcp-usage' }, extra: { requestingUserId } });
+    res.status(500).json({ error: 'Failed to fetch admin MCP usage' });
+  }
+});
+
 adminRouter.get('/email-preview', async (req: Request, res: Response) => {
   const userId = await verifyAdminToken(req.headers['authorization']);
   if (!userId || !ADMIN_USER_IDS.has(userId)) {
