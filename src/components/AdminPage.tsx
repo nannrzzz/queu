@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3, TrendingUp, Mail } from 'lucide-react';
+import { Bug, Lightbulb, Users, ToggleLeft, ToggleRight, CheckCircle, Clock, X, BarChart3, TrendingUp, Mail, KeyRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUserStore } from '@/store/useUserStore';
 import { Card } from './ui/card';
@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { toast } from 'sonner';
 import { AdminAnalytics } from './AdminAnalytics';
+import { McpUsagePanel } from './admin/McpUsagePanel';
 
 interface Feedback {
   id: string;
@@ -64,7 +65,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export function AdminPage() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'feedback' | 'users' | 'flags' | 'stats' | 'analytics'>('feedback');
+  const [tab, setTab] = useState<'feedback' | 'users' | 'flags' | 'stats' | 'analytics' | 'mcp'>('feedback');
   const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [clerkUsers, setClerkUsers] = useState<ClerkUser[]>([]);
@@ -243,6 +244,7 @@ export function AdminPage() {
     { id: 'users', label: 'Users', icon: Users },
     { id: 'flags', label: 'Feature Flags', icon: ToggleRight },
     { id: 'stats', label: 'Stats', icon: BarChart3 },
+    { id: 'mcp', label: 'API / MCP', icon: KeyRound },
     { id: 'analytics', label: 'Analytics', icon: TrendingUp },
   ] as const;
 
@@ -483,6 +485,7 @@ export function AdminPage() {
             </div>
           )}
 
+          {tab === 'mcp' && <McpUsagePanel />}
           {tab === 'analytics' && <AdminAnalytics />}
         </>
       )}
