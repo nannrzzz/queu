@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useId } from 'react';
 import { bestEffort } from '@/lib/bestEffort';
 import { useAuth } from '@clerk/clerk-react';
-import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, HelpCircle, Sparkles, ChevronUp, ChevronDown, KeyRound } from 'lucide-react';
+import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, HelpCircle, Sparkles, ChevronUp, ChevronDown, KeyRound, Download } from 'lucide-react';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -2236,6 +2236,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const { updateWorkspace, deleteWorkspace, currentWorkspace, workspaces, setBrainDumpDefaultDue, applyPaletteLocal } = useWorkspaceStore();
   const { user, accountBilling } = useUserStore();
   const { getToken } = useAuth();
+  const getFreshToken = useGetFreshClerkToken();
   const isOwner = useIsWorkspaceOwner(workspaceId);
   const isPaid = !!accountBilling?.tier && accountBilling.tier !== 'free';
   const active = currentWorkspace();
@@ -2248,6 +2249,7 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const [description, setDescription] = useState(active?.description ?? '');
   const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [customBuilderOpen, setCustomBuilderOpen] = useState(false);
   const selectedPaletteId = active?.paletteId ?? null;
   const paletteOptions = useMemo(() => ([
@@ -2306,6 +2308,42 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
     await deleteWorkspace(active.id, user.id);
     toast.success('Workspace deleted');
     setConfirmDelete(false);
+  };
+
+  const handleDataExport = async () => {
+    if (exporting) return;
+
+    setExporting(true);
+    try {
+      const token = await getFreshToken();
+      if (!token) {
+        toast.error('Could not authenticate — try again');
+        return;
+      }
+
+      const res = await fetch('/api/account/export', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        toast.error('Export failed — try again');
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `queu-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Your data export has downloaded');
+    } catch {
+      toast.error('Export failed — try again');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handlePaletteSelect = async (paletteId: string | null, isLocked: boolean) => {
@@ -2503,6 +2541,26 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
         workspaceId={workspaceId}
         accountBilling={accountBilling}
       />
+
+      <Card className="p-6 lg:col-span-2">
+        <h3 className="font-semibold text-foreground mb-1">Your data</h3>
+        <p className="text-sm text-muted-foreground mb-4">
+          Download everything Queu stores about your account as a JSON file.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void handleDataExport()}
+          disabled={exporting}
+        >
+          {exporting ? (
+            <div className="w-4 h-4 mr-2 border-2 border-current border-t-transparent rounded-full animate-spin" />
+          ) : (
+            <Download className="w-4 h-4 mr-2" />
+          )}
+          {exporting ? 'Preparing export…' : 'Download my data'}
+        </Button>
+      </Card>
 
       {/* ── Danger zone ── */}
       {workspaces.length > 1 && (

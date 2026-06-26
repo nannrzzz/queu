@@ -19,6 +19,7 @@ import { taskRulesRouter } from './routes/taskRules.ts';
 import { tasksRouter } from './routes/tasks.ts';
 import { tokensRouter } from './routes/tokens.ts';
 import { oauthRouter } from './routes/oauth.ts';
+import { accountRouter } from './routes/account.ts';
 import { stripeRouter, stripeWebhookHandler } from './routes/stripe.ts';
 import { zoomWebhookHandler } from './routes/zoom-webhook.ts';
 import { mcpHandler } from './lib/mcp.ts';
@@ -100,6 +101,7 @@ app.use('/api/meetings', meetingsRouter);
 app.use('/api/workspace', workspaceRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/users', usersRouter);
+app.use('/api/account', accountRouter);
 // Pass U6: /api/beta-gate and /api/beta-invite routers removed alongside
 // the BetaGate UI component. The waitlist + beta_invites flow only made
 // sense pre-Stripe-live; now anyone can sign up directly on the Free tier.
