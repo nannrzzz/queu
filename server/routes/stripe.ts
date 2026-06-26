@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import Stripe from 'stripe';
 import { getClerkUser, verifyClerkJwt } from '../lib/auth.ts';
+import { SUPPORT_EMAIL } from '../lib/support.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import type { Json } from '../../src/lib/database';
 
@@ -470,15 +471,15 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
   const normalizedExtraWorkspacePack = tier === 'pro' ? Math.max(0, Math.floor(Number(extraWorkspacePack) || 0)) : 0;
 
   if (tier === 'pro' && !proPriceId) {
-    res.status(503).json({ error: 'Stripe price temporarily unavailable: pro. Contact support.' });
+    res.status(503).json({ error: `Stripe price temporarily unavailable: pro. Contact ${SUPPORT_EMAIL}.` });
     return;
   }
   if (tier === 'team' && !teamPriceId) {
-    res.status(503).json({ error: 'Stripe price temporarily unavailable: team. Contact support.' });
+    res.status(503).json({ error: `Stripe price temporarily unavailable: team. Contact ${SUPPORT_EMAIL}.` });
     return;
   }
   if (normalizedExtraWorkspacePack > 0 && !extraPackPriceId) {
-    res.status(503).json({ error: 'Add-on temporarily unavailable: extra workspace pack. Contact support.' });
+    res.status(503).json({ error: `Add-on temporarily unavailable: extra workspace pack. Contact ${SUPPORT_EMAIL}.` });
     return;
   }
 
@@ -577,7 +578,7 @@ stripeRouter.post('/checkout', async (req: Request, res: Response) => {
     // session: localhost" in the UI.
     if (err instanceof AppUrlConfigError) {
       console.error('[stripe] checkout aborted: APP_URL misconfigured', { message: err.message });
-      res.status(503).json({ error: 'Server is missing APP_URL — contact support.', code: err.code });
+      res.status(503).json({ error: `Server is missing APP_URL — contact ${SUPPORT_EMAIL}.`, code: err.code });
       return;
     }
     const message = err instanceof Error ? err.message : String(err);
@@ -645,7 +646,7 @@ stripeRouter.post('/portal', async (req: Request, res: Response) => {
   } catch (err) {
     if (err instanceof AppUrlConfigError) {
       console.error('[stripe] portal aborted: APP_URL misconfigured', { message: err.message });
-      res.status(503).json({ error: 'Server is missing APP_URL — contact support.', code: err.code });
+      res.status(503).json({ error: `Server is missing APP_URL — contact ${SUPPORT_EMAIL}.`, code: err.code });
       return;
     }
     const message = err instanceof Error ? err.message : String(err);
