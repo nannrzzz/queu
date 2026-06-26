@@ -1,6 +1,7 @@
 import { Component, type ReactNode, type ErrorInfo } from 'react';
-import { AlertTriangle, RefreshCw, Copy, Check } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Copy, Check, Mail } from 'lucide-react';
 import { Button } from './ui/button';
+import { SUPPORT_EMAIL, supportMailto } from '@/lib/support';
 
 interface Props {
   children: ReactNode;
@@ -114,6 +115,16 @@ export class ErrorBoundary extends Component<Props, State> {
                 }
               </button>
             </div>
+            <a
+              href={supportMailto({
+                subject: `Queu bug report ${errorId}`,
+                body: `Error ID: ${errorId}\nWhat happened: \n\n(Tip: click "Copy" above and paste the details here.)`,
+              })}
+              className="inline-flex items-center gap-1.5 mt-3 text-xs text-primary hover:text-primary/80"
+            >
+              <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+              Email {SUPPORT_EMAIL}
+            </a>
             <p className="text-[10px] text-muted-foreground/50 mt-2">
               Copying includes the error ID, message, and timestamp — nothing personal.
             </p>

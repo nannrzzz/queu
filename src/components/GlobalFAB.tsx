@@ -11,6 +11,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { supabase } from '@/lib/supabase';
+import { SUPPORT_EMAIL, supportMailto } from '@/lib/support';
 import { toast } from 'sonner';
 
 interface GlobalFABProps {
@@ -340,6 +341,10 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
             </Button>
             <Button variant="outline" onClick={() => { reset(); onClose(); }}>Cancel</Button>
           </div>
+          <p className="text-[11px] text-muted-foreground/70 text-center pt-1">
+            Prefer email?{' '}
+            <a href={supportMailto()} className="text-primary hover:underline">{SUPPORT_EMAIL}</a>
+          </p>
         </div>
       </DialogContent>
     </Dialog>
