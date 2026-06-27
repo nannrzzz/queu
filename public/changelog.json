@@ -2,6 +2,15 @@
   "version": "2026-06-19",
   "entries": [
     {
+      "date": "2026-06-27",
+      "title": "Settings now has a Download my data button that exports everything Queu stores about you as one JSON file, support links across the app finally point at a real address (support@queu.app), and admins get a new API / MCP usage panel",
+      "items": [
+        "📦 New: Download my data. Settings → Workspace has a new Your data card with a Download my data button. One click and you get queu-data-export-YYYY-MM-DD.json — a single file with everything we store about your account across roughly 20 tables: profile, workspaces, members, projects, categories, tasks, meetings, attendees, notes, brain dump items, AI conversations and messages, automations, templates, calendars, integrations, personal access tokens (no secrets — only the safe metadata), audit logs, and more. This is your GDPR/CCPA right-to-export — available on every plan, not gated to Pro. The export runs server-side with per-table error isolation, so if one table hiccups the rest still come through with a _warnings note on the affected one. Token hashes are never exposed; personal access tokens come out with explicit safe columns only (id, name, token prefix, last used, created/revoked).",
+        "📧 Support email is now support@queu.app everywhere. The crash screen (when something goes really wrong) has an Email support@queu.app link that pre-fills the bug report with the error ID. The feedback dialog has a Prefer email? footer with the same address. And if Stripe ever returns a 503 during checkout, the error message now names support@queu.app instead of saying a vague contact support. One real address, surfaced in the three places you actually need it.",
+        "🛠️ Admins only: new API / MCP usage panel. The Admin page picks up a new API / MCP tab showing 7-day and 30-day MCP call volume, success/error/rate-limited splits, unique users, the top 8 most-used tools, the 50 most recent calls (with duration and any error message), and every issued personal access token (id, name, token prefix, owner, last used, revoked status — token_hash is never included). Useful for spotting runaway loops, identifying which tools are the workhorses, and seeing at a glance how the MCP layer is being used. Not visible to non-admins."
+      ]
+    },
+    {
       "date": "2026-06-26",
       "title": "Pro now means AI on every workspace you own, the AI chat is persistent with a sidebar and a per-chat workspace-vs-account scope toggle, tasks pick up a Completed Date plus live updates, Kanban filters actually work, invites can drop people straight into projects, and Google Calendar recovers gracefully when its token lapses",
       "items": [
