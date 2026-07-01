@@ -8,11 +8,19 @@ const router = Router();
 
 const FATHOM_AUTHORIZE_URL = 'https://fathom.video/external/v1/oauth2/authorize';
 const FATHOM_TOKEN_URL = 'https://fathom.video/external/v1/oauth2/token';
+const FATHOM_API_BASE = 'https://api.fathom.ai/external/v1';
 const FATHOM_SCOPE = 'public_api';
 const getFathomClientId = () => process.env.FATHOM_CLIENT_ID;
 const getFathomClientSecret = () => process.env.FATHOM_CLIENT_SECRET;
 const getFathomRedirectUri = () =>
   process.env.FATHOM_REDIRECT_URI ?? 'http://localhost:3001/api/fathom/callback';
+function getWebhookPublicBase(): string {
+  try {
+    return new URL(getFathomRedirectUri()).origin;
+  } catch {
+    return 'https://queu.app';
+  }
+}
 
 function getSupabase() {
   return createClient<Database>(
@@ -226,6 +234,40 @@ router.get('/callback', async (req: Request, res: Response) => {
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id,provider' });
 
+    // Register a per-connection Fathom webhook so finished meetings push to us.
+    try {
+      const webhookToken = randomBytes(24).toString('hex');
+      const destinationUrl = `${getWebhookPublicBase()}/api/webhooks/fathom/${webhookToken}`;
+      const whRes = await fetch(`${FATHOM_API_BASE}/webhooks`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          destination_url: destinationUrl,
+          triggered_for: ['my_recordings'],
+          include_summary: true,
+          include_transcript: true,
+          include_action_items: true,
+        }),
+      });
+      if (whRes.ok) {
+        const wh = await whRes.json() as { id?: string; secret?: string };
+        await supabase.from('user_integrations').update({
+          metadata: {
+            connected_at: new Date().toISOString(),
+            scope: tokens.scope ?? FATHOM_SCOPE,
+            webhook_id: wh.id ?? null,
+            webhook_secret: wh.secret ?? null,
+            webhook_token: webhookToken,
+          },
+          updated_at: new Date().toISOString(),
+        }).eq('user_id', row.user_id).eq('provider', 'fathom');
+      } else {
+        console.error('[fathom] webhook registration failed', whRes.status);
+      }
+    } catch (err) {
+      console.error('[fathom] webhook registration error', err);
+    }
+
     await supabase.from('oauth_state').delete().eq('state', state);
     res.redirect(`${frontendUrl}/settings?tab=integrations&fathom=connected`);
   } catch (err) {
@@ -268,7 +310,33 @@ router.delete('/disconnect', async (req: Request, res: Response) => {
     return;
   }
 
-  await getSupabase()
+  const supabase = getSupabase();
+  const { data: integration } = await supabase
+    .from('user_integrations')
+    .select('metadata')
+    .eq('user_id', auth.userId)
+    .eq('provider', 'fathom')
+    .maybeSingle();
+
+  const webhookId = (integration?.metadata as Record<string, unknown> | null)?.webhook_id;
+  if (typeof webhookId === 'string' && webhookId) {
+    try {
+      const token = await getValidFathomToken(auth.userId);
+      if (token) {
+        const deleteRes = await fetch(`${FATHOM_API_BASE}/webhooks/${webhookId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!deleteRes.ok) {
+          console.error('[fathom] webhook delete failed', deleteRes.status);
+        }
+      }
+    } catch (err) {
+      console.error('[fathom] webhook delete error', err);
+    }
+  }
+
+  await supabase
     .from('user_integrations')
     .delete()
     .eq('user_id', auth.userId)
