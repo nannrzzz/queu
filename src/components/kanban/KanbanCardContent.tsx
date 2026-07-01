@@ -140,14 +140,15 @@ export function KanbanCardContent({
         </div>
 
         {!bulkMode && (
-          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
             {columnIndex > 0 && (
               <button
                 onClick={movePrev}
                 className="p-0.5 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80"
                 title={`Move to ${columns[columnIndex - 1].label}`}
+                aria-label={`Move to ${columns[columnIndex - 1].label}`}
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
             {columnIndex < totalColumns - 1 && (
@@ -155,16 +156,18 @@ export function KanbanCardContent({
                 onClick={moveNext}
                 className="p-0.5 rounded hover:bg-muted text-muted-foreground/60 hover:text-foreground/80"
                 title={`Move to ${columns[columnIndex + 1].label}`}
+                aria-label={`Move to ${columns[columnIndex + 1].label}`}
               >
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
             <button
               onClick={(e) => { e.stopPropagation(); onDelete(task); }}
               className="p-0.5 rounded hover:bg-destructive/10 text-muted-foreground/40 hover:text-destructive transition-colors"
               title="Delete task"
+              aria-label="Delete task"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         )}

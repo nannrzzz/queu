@@ -222,18 +222,26 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
         {history.length === 0 ? (
           <p className="px-2 py-4 text-xs text-muted-foreground text-center">No saved chats yet.</p>
         ) : history.map((item) => (
-          <button
+          <div
             key={item.id}
-            type="button"
+            role="button"
+            tabIndex={0}
             onClick={() => void openConversation(item.id)}
-            className={`group w-full text-left rounded-lg px-3 py-2 transition-colors ${item.id === conversationId ? 'bg-muted' : 'hover:bg-muted/50'}`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                void openConversation(item.id);
+              }
+            }}
+            aria-current={item.id === conversationId ? 'true' : undefined}
+            className={`group w-full text-left rounded-lg px-3 py-2 transition-colors cursor-pointer ${item.id === conversationId ? 'bg-muted' : 'hover:bg-muted/50'}`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{item.title || 'Untitled chat'}</p>
                 <p className="text-xs text-muted-foreground">{formatHistoryDate(item.updated_at)}</p>
               </div>
-              <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+              <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
                 <Button
                   type="button"
                   variant="ghost"
@@ -262,7 +270,7 @@ export function ProjectAIChatbot({ onBack, context }: ProjectAIChatbotProps) {
                 </Button>
               </div>
             </div>
-          </button>
+          </div>
         ))}
       </div>
     </>
