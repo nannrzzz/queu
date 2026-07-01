@@ -179,17 +179,22 @@ export function AllTasksView({ onBack, onAIHelp, onBrainDump, onMeetingSelect }:
   }, [wsId, sortBy, sortHydrated]);
 
   useEffect(() => {
+    if (!wsId) return;
     let t: ReturnType<typeof setTimeout> | null = null;
     const debouncedReload = () => {
       if (t) clearTimeout(t);
       t = setTimeout(() => { void reloadTasks(); }, 400);
     };
     const ch = supabase
-      .channel('tasks-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, debouncedReload)
+      .channel(`tasks-realtime:${wsId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tasks', filter: `workspace_id=eq.${wsId}` },
+        debouncedReload,
+      )
       .subscribe();
     return () => { if (t) clearTimeout(t); void supabase.removeChannel(ch); };
-  }, [reloadTasks]);
+  }, [reloadTasks, wsId]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
