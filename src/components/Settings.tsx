@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useId } from 'react';
 import { bestEffort } from '@/lib/bestEffort';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth, useClerk } from '@clerk/clerk-react';
 import { Plus, Edit, Trash2, Save, FolderOpen, Tag, Calendar, Check, Video, GripVertical, Kanban, Clock, UserPlus, X, Building, Home, HelpCircle, Sparkles, ChevronUp, ChevronDown, KeyRound, Download } from 'lucide-react';
 import { colorOptions, colorProps } from './WorkspaceSwitcher';
 import { Button } from './ui/button';
@@ -2232,10 +2232,35 @@ interface WorkspaceSettingsTabProps {
   workspaceName?: string;
 }
 
+interface AccountDeletionPreviewMember {
+  memberId: string;
+  userId: string;
+  name: string;
+  email: string;
+}
+
+interface AccountDeletionPreviewWorkspace {
+  id: string;
+  name: string;
+  requiresChoice: boolean;
+  otherActiveMembers: AccountDeletionPreviewMember[];
+}
+
+interface AccountDeletionPreview {
+  ownedWorkspaces: AccountDeletionPreviewWorkspace[];
+  hasStripeSubscription: boolean;
+}
+
+interface AccountDeletionChoice {
+  action: 'transfer' | 'delete';
+  newOwnerMemberId: string;
+}
+
 function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const { updateWorkspace, deleteWorkspace, currentWorkspace, workspaces, setBrainDumpDefaultDue, applyPaletteLocal } = useWorkspaceStore();
   const { user, accountBilling } = useUserStore();
   const { getToken } = useAuth();
+  const { signOut } = useClerk();
   const getFreshToken = useGetFreshClerkToken();
   const isOwner = useIsWorkspaceOwner(workspaceId);
   const isPaid = !!accountBilling?.tier && accountBilling.tier !== 'free';
@@ -2250,6 +2275,12 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
   const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deletionPreview, setDeletionPreview] = useState<AccountDeletionPreview | null>(null);
+  const [deletionPreviewLoading, setDeletionPreviewLoading] = useState(false);
+  const [deletionChoices, setDeletionChoices] = useState<Record<string, AccountDeletionChoice>>({});
+  const [deleteAccountConfirmText, setDeleteAccountConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [customBuilderOpen, setCustomBuilderOpen] = useState(false);
   const selectedPaletteId = active?.paletteId ?? null;
   const paletteOptions = useMemo(() => ([
@@ -2343,6 +2374,143 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
       toast.error('Export failed — try again');
     } finally {
       setExporting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!deleteAccountOpen) return;
+    let cancelled = false;
+
+    const loadDeletionPreview = async () => {
+      setDeletionPreviewLoading(true);
+      setDeletionPreview(null);
+      setDeletionChoices({});
+      setDeleteAccountConfirmText('');
+
+      try {
+        const token = await getFreshToken();
+        if (!token) {
+          toast.error('Could not authenticate — try again');
+          return;
+        }
+
+        const res = await fetch('/api/account/deletion-preview', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          toast.error('Failed to load deletion preview');
+          return;
+        }
+
+        const payload = (await res.json()) as AccountDeletionPreview;
+        if (cancelled) return;
+        setDeletionPreview(payload);
+      } catch {
+        if (!cancelled) toast.error('Failed to load deletion preview');
+      } finally {
+        if (!cancelled) setDeletionPreviewLoading(false);
+      }
+    };
+
+    void loadDeletionPreview();
+    return () => {
+      cancelled = true;
+    };
+  }, [deleteAccountOpen, getFreshToken]);
+
+  const requiresChoiceWorkspaces = deletionPreview?.ownedWorkspaces.filter((workspace) => workspace.requiresChoice) ?? [];
+  const soloOwnedWorkspaces = deletionPreview?.ownedWorkspaces.filter((workspace) => !workspace.requiresChoice) ?? [];
+  const unresolvedChoiceCount = requiresChoiceWorkspaces.filter((workspace) => {
+    const choice = deletionChoices[workspace.id];
+    if (!choice) return true;
+    if (choice.action === 'transfer' && !choice.newOwnerMemberId) return true;
+    return false;
+  }).length;
+  const canSubmitAccountDeletion =
+    !!deletionPreview &&
+    !deletingAccount &&
+    unresolvedChoiceCount === 0 &&
+    deleteAccountConfirmText === 'DELETE';
+
+  const workspacesToBeDeleted = [
+    ...soloOwnedWorkspaces.map((workspace) => workspace.name),
+    ...requiresChoiceWorkspaces
+      .filter((workspace) => deletionChoices[workspace.id]?.action === 'delete')
+      .map((workspace) => workspace.name),
+  ];
+
+  const updateDeletionChoice = (
+    workspaceId: string,
+    nextChoice: Partial<AccountDeletionChoice> & Pick<AccountDeletionChoice, 'action'>
+  ) => {
+    setDeletionChoices((prev) => {
+      const current = prev[workspaceId] ?? { action: nextChoice.action, newOwnerMemberId: '' };
+      return {
+        ...prev,
+        [workspaceId]: {
+          action: nextChoice.action,
+          newOwnerMemberId: nextChoice.newOwnerMemberId ?? current.newOwnerMemberId ?? '',
+        },
+      };
+    });
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!canSubmitAccountDeletion) return;
+
+    const dispositions = requiresChoiceWorkspaces.map((workspace) => {
+      const choice = deletionChoices[workspace.id]!;
+      return choice.action === 'transfer'
+        ? {
+            workspaceId: workspace.id,
+            action: 'transfer' as const,
+            newOwnerMemberId: choice.newOwnerMemberId,
+          }
+        : {
+            workspaceId: workspace.id,
+            action: 'delete' as const,
+          };
+    });
+
+    setDeletingAccount(true);
+    try {
+      const token = await getFreshToken();
+      if (!token) {
+        toast.error('Could not authenticate — try again');
+        return;
+      }
+
+      const res = await fetch('/api/account', {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ confirm: 'DELETE', dispositions }),
+      });
+
+      if (res.status === 400) {
+        const body = await res.json().catch(() => null);
+        if ((body as { error?: string } | null)?.error === 'unresolved_workspaces') {
+          toast.error('Resolve ownership choices for all shared workspaces');
+        } else {
+          toast.error('Account deletion request is invalid');
+        }
+        return;
+      }
+
+      if (!res.ok) {
+        toast.error('Failed to delete account');
+        return;
+      }
+
+      toast.success('Your account has been deleted');
+      setDeleteAccountOpen(false);
+      await signOut();
+    } catch {
+      toast.error('Failed to delete account');
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -2561,6 +2729,151 @@ function WorkspaceSettingsTab({ workspaceId }: WorkspaceSettingsTabProps) {
           {exporting ? 'Preparing export…' : 'Download my data'}
         </Button>
       </Card>
+
+      <Card className="p-6 border-destructive/30 lg:col-span-2">
+        <h3 className="font-semibold text-foreground mb-1">Delete account</h3>
+        <p className="text-sm text-muted-foreground mb-4">
+          Permanently delete your account and data. This cannot be undone.
+        </p>
+        <Button variant="destructive" size="sm" onClick={() => setDeleteAccountOpen(true)}>
+          <Trash2 className="w-4 h-4 mr-2" />
+          Delete account…
+        </Button>
+      </Card>
+
+      <Dialog
+        open={deleteAccountOpen}
+        onOpenChange={(open) => {
+          setDeleteAccountOpen(open);
+          if (!open) {
+            setDeleteAccountConfirmText('');
+            setDeletingAccount(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Delete your account?</DialogTitle>
+          </DialogHeader>
+
+          {deletionPreviewLoading ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              Loading deletion preview...
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {requiresChoiceWorkspaces.length > 0 ? (
+                <div className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Choose transfer or delete for each shared workspace you own.
+                  </p>
+                  {requiresChoiceWorkspaces.map((workspace) => {
+                    const choice = deletionChoices[workspace.id];
+                    return (
+                      <Card key={workspace.id} className="p-4">
+                        <p className="text-sm font-semibold text-foreground">{workspace.name}</p>
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <button
+                            type="button"
+                            onClick={() => updateDeletionChoice(workspace.id, { action: 'transfer' })}
+                            className={`rounded-md border px-3 py-2 text-sm text-left transition-colors ${
+                              choice?.action === 'transfer'
+                                ? 'border-primary bg-primary/10'
+                                : 'border-border hover:border-primary/40'
+                            }`}
+                          >
+                            Transfer ownership
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateDeletionChoice(workspace.id, { action: 'delete', newOwnerMemberId: '' })}
+                            className={`rounded-md border px-3 py-2 text-sm text-left transition-colors ${
+                              choice?.action === 'delete'
+                                ? 'border-destructive bg-destructive/10'
+                                : 'border-border hover:border-destructive/40'
+                            }`}
+                          >
+                            Delete workspace
+                          </button>
+                        </div>
+
+                        {choice?.action === 'transfer' && (
+                          <div className="mt-3">
+                            <label className="text-xs font-medium text-muted-foreground block mb-1">
+                              New owner
+                            </label>
+                            <select
+                              value={choice.newOwnerMemberId}
+                              onChange={(e) => updateDeletionChoice(workspace.id, {
+                                action: 'transfer',
+                                newOwnerMemberId: e.target.value,
+                              })}
+                              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            >
+                              <option value="">Select a member</option>
+                              {workspace.otherActiveMembers.map((member) => (
+                                <option key={member.memberId} value={member.memberId}>
+                                  {member.name} ({member.email})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </Card>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No shared owned workspaces need transfer choices.
+                </p>
+              )}
+
+              <Card className="p-4 border-destructive/30 bg-destructive/5">
+                <p className="text-sm font-medium text-foreground">Workspaces that will be deleted entirely</p>
+                {workspacesToBeDeleted.length > 0 ? (
+                  <ul className="mt-2 list-disc list-inside text-sm text-muted-foreground space-y-1">
+                    {workspacesToBeDeleted.map((name, index) => (
+                      <li key={`${name}-${index}`}>{name}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">None selected for deletion.</p>
+                )}
+              </Card>
+
+              {deletionPreview?.hasStripeSubscription && (
+                <p className="text-sm text-muted-foreground">
+                  Your active Stripe subscription will be canceled.
+                </p>
+              )}
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Type DELETE to confirm</label>
+                <Input
+                  value={deleteAccountConfirmText}
+                  onChange={(e) => setDeleteAccountConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setDeleteAccountOpen(false)} disabled={deletingAccount}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => void handleDeleteAccount()}
+                  disabled={!canSubmitAccountDeletion}
+                >
+                  {deletingAccount ? 'Deleting account…' : 'Delete account'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* ── Danger zone ── */}
       {workspaces.length > 1 && (
