@@ -28,3 +28,10 @@ export async function findClerkUserByEmail(email: string): Promise<ClerkUserSumm
     return null;
   }
 }
+
+export async function deleteClerkUser(userId: string): Promise<void> {
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (!secretKey) throw new Error('CLERK_SECRET_KEY missing');
+  const clerk = createClerkClient({ secretKey });
+  await clerk.users.deleteUser(userId);
+}
