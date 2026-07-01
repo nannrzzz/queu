@@ -15,12 +15,14 @@ import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { CheckSquare, Filter } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Button } from '../ui/button';
+import { Input } from '../ui/input';
 import { TaskFormDialog } from '../TaskFormDialog';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { useKanbanColumnsStore, useKanbanColumns } from '@/store/useKanbanColumnsStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 import { TaskDetailDrawer } from '../TaskDetailDrawer';
 import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
 import type { Task } from '@/store/types';
@@ -29,8 +31,10 @@ import { kanbanCollision, toDisplayColumn, type DisplayColumn } from './kanbanCo
 import { KanbanColumn } from './KanbanColumn';
 import { BulkActionBar } from './BulkActionBar';
 import { KanbanCardContent } from './KanbanCardContent';
+import { toast } from 'sonner';
 
 interface KanbanBoardProps {
+  workspaceId?: string;
   tasks: Task[];
   onStatusChange: (taskId: string, newStatus: Task['status']) => void;
   onTaskClick?: (task: Task) => void;
@@ -58,16 +62,21 @@ function saveOrder(wsId: string, statusKey: string, ids: string[]): void {
   }
 }
 
-export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelect, projects = [], sortBy = 'default' }: KanbanBoardProps) {
-  const workspaceId = useWorkspaceStore((s) => {
+export function KanbanBoard({ workspaceId: workspaceIdProp, tasks, onStatusChange, onTaskClick, onMeetingSelect, projects = [], sortBy = 'default' }: KanbanBoardProps) {
+  const activeWorkspaceId = useWorkspaceStore((s) => {
     const ws = s.workspaces.find((w) => w.id === s.currentWorkspaceId);
     return ws?.id ?? s.workspaces[0]?.id ?? '';
   });
-  const { loadColumns } = useKanbanColumnsStore();
+  const workspaceId = workspaceIdProp ?? activeWorkspaceId;
+  const { loadColumns, addColumn } = useKanbanColumnsStore();
   const { deleteTask, updateTask } = useTaskStore();
   const { user } = useUserStore();
+  const isOwner = useIsWorkspaceOwner(workspaceId);
 
   const [addingStatus, setAddingStatus] = useState<Task['status'] | null>(null);
+  const [addColumnOpen, setAddColumnOpen] = useState(false);
+  const [newColumnName, setNewColumnName] = useState('');
+  const [addingColumn, setAddingColumn] = useState(false);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [filterProject, setFilterProject] = useState('__all__');
   const [filterGroup, setFilterGroup] = useState('__all__');
@@ -228,6 +237,25 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelec
     setConfirmDelete(null);
   };
 
+  const handleAddColumn = async () => {
+    if (!isOwner || !workspaceId) return;
+    const nextName = newColumnName.trim();
+    if (!nextName) return;
+
+    setAddingColumn(true);
+    try {
+      await addColumn(workspaceId, user.id, nextName, 'bg-blue-400');
+      setNewColumnName('');
+      setAddColumnOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to add column');
+    } finally {
+      setAddingColumn(false);
+    }
+  };
+
+  const columnsByStatus = new Map(rawColumns.map((col) => [col.status_key, col]));
+
   return (
     <>
       <div className="flex items-center gap-3 mb-3 px-1 flex-wrap">
@@ -342,9 +370,11 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelec
               return (
                 <KanbanColumn
                   key={col.id}
+                  workspaceId={workspaceId}
                   col={col}
                   colIndex={colIndex}
                   totalColumns={columns.length}
+                  columnConfig={columnsByStatus.get(col.id)}
                   columns={columns}
                   projects={projects}
                   tasks={colTasks}
@@ -361,6 +391,60 @@ export function KanbanBoard({ tasks, onStatusChange, onTaskClick, onMeetingSelec
                 />
               );
             })}
+            {isOwner && (
+              <div className="flex-shrink-0 min-w-[240px]">
+                {addColumnOpen ? (
+                  <div className="rounded-lg border border-dashed border-border bg-card/80 p-2 space-y-2">
+                    <Input
+                      value={newColumnName}
+                      onChange={(event) => setNewColumnName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          void handleAddColumn();
+                        } else if (event.key === 'Escape') {
+                          setAddColumnOpen(false);
+                          setNewColumnName('');
+                        }
+                      }}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onMouseDown={(event) => event.stopPropagation()}
+                      placeholder="Column name..."
+                      className="h-8 text-sm"
+                      autoFocus
+                    />
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => void handleAddColumn()}
+                        disabled={!newColumnName.trim() || addingColumn}
+                      >
+                        Add
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setAddColumnOpen(false);
+                          setNewColumnName('');
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full h-10 border-dashed"
+                    onClick={() => setAddColumnOpen(true)}
+                  >
+                    + Add column
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
