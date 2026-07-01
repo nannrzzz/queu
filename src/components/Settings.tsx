@@ -15,7 +15,7 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Switch } from './ui/switch';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import { calendar, logActivity, zoom, tokens, type CalendarListItem, type CalendarEvent } from '@/lib/api';
+import { calendar, logActivity, zoom, fathom, tokens, type CalendarListItem, type CalendarEvent } from '@/lib/api';
 import { useGetFreshClerkToken } from '@/lib/getFreshClerkToken';
 import { useMeetingStore } from '@/store/useMeetingStore';
 import { useUserStore } from '@/store/useUserStore';
@@ -1143,8 +1143,11 @@ function CalendarTab({ getGoogleToken }: CalendarTabProps) {
 function IntegrationsTab() {
   const { user } = useUserStore();
   const [zoomStatus, setZoomStatus] = useState<{ connected: boolean; displayName?: string; email?: string }>({ connected: false });
+  const [fathomStatus, setFathomStatus] = useState<{ connected: boolean; connectedAt?: string }>({ connected: false });
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [fathomConnecting, setFathomConnecting] = useState(false);
+  const [fathomDisconnecting, setFathomDisconnecting] = useState(false);
 
   useEffect(() => {
     if (!user.id) return;
@@ -1153,6 +1156,13 @@ function IntegrationsTab() {
       .then((status) => setZoomStatus(status))
       .catch(() => setZoomStatus({ connected: false }))
       .finally(() => setLoadingStatus(false));
+  }, [user.id]);
+
+  useEffect(() => {
+    if (!user.id) return;
+    fathom.getStatus(user.id)
+      .then((status) => setFathomStatus(status))
+      .catch(() => setFathomStatus({ connected: false }));
   }, [user.id]);
 
   // Handle ?zoom=connected / ?zoom=error redirect from OAuth callback
@@ -1176,6 +1186,27 @@ function IntegrationsTab() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Handle ?fathom=connected / ?fathom=error redirect from OAuth callback
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fathomParam = params.get('fathom');
+    if (!fathomParam) return;
+    if (fathomParam === 'connected') {
+      toast.success('Fathom connected successfully!');
+      if (user.id) {
+        fathom.getStatus(user.id)
+          .then((status) => setFathomStatus(status))
+          .catch(bestEffort('[Settings] fathom status load'));
+      }
+    } else if (fathomParam === 'error') {
+      toast.error('Fathom connection failed. Please try again.');
+    }
+    params.delete('fathom');
+    const newUrl = [window.location.pathname, params.toString()].filter(Boolean).join('?');
+    window.history.replaceState({}, '', newUrl);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function handleDisconnect() {
     setDisconnecting(true);
     try {
@@ -1186,6 +1217,30 @@ function IntegrationsTab() {
       toast.error('Failed to disconnect Zoom');
     } finally {
       setDisconnecting(false);
+    }
+  }
+
+  async function handleFathomConnect() {
+    setFathomConnecting(true);
+    try {
+      const { url } = await fathom.connect();
+      window.location.href = url;
+    } catch {
+      toast.error('Could not start Fathom connection');
+      setFathomConnecting(false);
+    }
+  }
+
+  async function handleFathomDisconnect() {
+    setFathomDisconnecting(true);
+    try {
+      await fathom.disconnect(user.id);
+      setFathomStatus({ connected: false });
+      toast.success('Fathom disconnected');
+    } catch {
+      toast.error('Failed to disconnect Fathom');
+    } finally {
+      setFathomDisconnecting(false);
     }
   }
 
@@ -1237,6 +1292,55 @@ function IntegrationsTab() {
             ) : (
               <Button size="sm" variant="outline" disabled>
                 Coming Soon
+              </Button>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      <Card className="p-6">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 bg-violet-500 rounded-lg flex items-center justify-center flex-shrink-0">
+              <Sparkles className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-medium text-foreground">Fathom</h3>
+                {fathomStatus.connected ? (
+                  <Badge variant="secondary" className="bg-green-100 text-green-700 text-xs">Connected</Badge>
+                ) : null}
+              </div>
+              {fathomStatus.connected ? (
+                <div className="text-sm text-muted-foreground mt-0.5">
+                  Connected
+                  {fathomStatus.connectedAt ? ` · ${new Date(fathomStatus.connectedAt).toLocaleDateString()}` : ''}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  Connect Fathom to auto-import meeting summaries, transcripts, and action items.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex-shrink-0">
+            {fathomStatus.connected ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleFathomDisconnect}
+                disabled={fathomDisconnecting}
+              >
+                {fathomDisconnecting ? 'Disconnecting…' : 'Disconnect'}
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleFathomConnect}
+                disabled={fathomConnecting}
+              >
+                {fathomConnecting ? 'Connecting…' : 'Connect'}
               </Button>
             )}
           </div>
