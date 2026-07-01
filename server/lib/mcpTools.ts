@@ -98,6 +98,49 @@ async function getWorkspaceFilter(
   };
 }
 
+async function getProjectVisibility(
+  ctx: McpContext,
+  workspaceIds: string[]
+): Promise<{ fullAccessWorkspaceIds: Set<string>; allowedProjectIds: Set<string> } | null> {
+  const accessible = await ctx.getAccessibleWorkspaces();
+  const roleById = new Map(accessible.map((w) => [w.id, w.role]));
+  const memberWorkspaceIds = workspaceIds.filter((id) => (roleById.get(id) ?? 'member') === 'member');
+  if (memberWorkspaceIds.length === 0) return null;
+
+  const fullAccessWorkspaceIds = new Set(workspaceIds.filter((id) => (roleById.get(id) ?? 'member') !== 'member'));
+
+  const { data: memberRows, error: memberErr } = await supabaseAdmin
+    .from('workspace_members')
+    .select('id, workspace_id')
+    .eq('user_id', ctx.userId)
+    .eq('status', 'active')
+    .in('workspace_id', memberWorkspaceIds);
+  if (memberErr) throw new Error(memberErr.message);
+  const myMemberIds = (memberRows ?? []).map((r) => String(r.id));
+
+  const allowedProjectIds = new Set<string>();
+  if (myMemberIds.length > 0) {
+    const { data: pmRows, error: pmErr } = await supabaseAdmin
+      .from('project_members')
+      .select('project_id')
+      .in('member_id', myMemberIds);
+    if (pmErr) throw new Error(pmErr.message);
+    for (const r of pmRows ?? []) allowedProjectIds.add(String(r.project_id));
+  }
+
+  return { fullAccessWorkspaceIds, allowedProjectIds };
+}
+
+function isProjectVisible(
+  vis: { fullAccessWorkspaceIds: Set<string>; allowedProjectIds: Set<string> } | null,
+  row: { id?: unknown; workspace_id?: unknown }
+): boolean {
+  if (!vis) return true;
+  const wsId = row.workspace_id ? String(row.workspace_id) : '';
+  if (wsId && vis.fullAccessWorkspaceIds.has(wsId)) return true;
+  return row.id ? vis.allowedProjectIds.has(String(row.id)) : false;
+}
+
 function addWorkspaceName<T extends { workspace_id: string | null }>(
   rows: T[],
   workspaceNameById: Map<string, string>
@@ -334,7 +377,9 @@ registerTool(
 
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    const projects = addWorkspaceName((data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>>, workspaceNameById);
+    const vis = await getProjectVisibility(ctx, workspaceIds);
+    const rawProjects = (data ?? []) as Array<{ id?: unknown; workspace_id: string | null } & Record<string, unknown>>;
+    const projects = addWorkspaceName(rawProjects.filter((row) => isProjectVisible(vis, row)), workspaceNameById);
     return withAuditWorkspace(
       {
         projects,
@@ -461,6 +506,7 @@ registerTool(
     if (!q) throw new Error('query is required');
     const { workspaceIds, selectedWorkspaceId, workspaceNameById } = await getWorkspaceFilter(ctx, params.workspace_id);
     const allowedTypes = new Set(params.types?.length ? params.types : ['task', 'meeting', 'note', 'project']);
+    const projectVisibility = allowedTypes.has('project') ? await getProjectVisibility(ctx, workspaceIds) : null;
 
     const ilikePattern = `%${q.replace(/[%_]/g, '\\$&')}%`;
 
@@ -510,7 +556,10 @@ registerTool(
           .in('workspace_id', workspaceIds)
           .or(`name.ilike.${ilikePattern},description.ilike.${ilikePattern}`)
           .limit(20)
-          .then((r) => ({ type: 'project', items: (r.data ?? []) as Array<{ workspace_id: string | null } & Record<string, unknown>> }))
+          .then((r) => {
+            const items = (r.data ?? []) as Array<{ id?: unknown; workspace_id: string | null } & Record<string, unknown>>;
+            return { type: 'project', items: items.filter((row) => isProjectVisible(projectVisibility, row)) };
+          })
       );
     }
 
