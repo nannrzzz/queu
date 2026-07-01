@@ -10,6 +10,7 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
 import { aiRouter } from './routes/ai.ts';
 import { calendarRouter } from './routes/calendar.ts';
 import zoomRouter from './routes/zoom.ts';
+import fathomOAuthRouter from './routes/fathom-oauth.ts';
 import { brainDumpRouter } from './routes/brainDump.ts';
 import { meetingsRouter } from './routes/meetings.ts';
 import { workspaceRouter } from './routes/workspace.ts';
@@ -97,6 +98,7 @@ const emailLimiter = createRateLimit({ windowMs: 60_000, max: 5, name: 'email' }
 app.use('/api/ai', aiRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/zoom', zoomRouter);
+app.use('/api/fathom', fathomOAuthRouter);
 app.use('/api/brain-dump', brainDumpRouter);
 app.use('/api/meetings/send-debrief', emailLimiter);
 app.use('/api/meetings/send-digest', emailLimiter);

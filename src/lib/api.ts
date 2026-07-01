@@ -375,6 +375,32 @@ export const zoom = {
   },
 };
 
+// ─── Fathom integration ───────────────────────────────────────────────────────
+
+export const fathom = {
+  getStatus: async (userId: string): Promise<{ connected: boolean; connectedAt?: string }> => {
+    const headers = await freshAuthHeaders();
+    const res = await fetch(`/api/fathom/status?userId=${encodeURIComponent(userId)}`, { headers });
+    if (!res.ok) throw new Error(`Fathom status error (${res.status})`);
+    return res.json() as Promise<{ connected: boolean; connectedAt?: string }>;
+  },
+  connect: async (): Promise<{ url: string }> => {
+    const headers = await freshAuthHeaders();
+    const res = await fetch('/api/fathom/connect', { headers });
+    if (!res.ok) throw new Error(`Fathom connect error (${res.status})`);
+    return res.json() as Promise<{ url: string }>;
+  },
+  disconnect: async (userId: string): Promise<{ success: boolean }> => {
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch('/api/fathom/disconnect', {
+      method: 'DELETE',
+      headers,
+      body: JSON.stringify({ userId }),
+    });
+    return res.json() as Promise<{ success: boolean }>;
+  },
+};
+
 // ─── Brain Dump ──────────────────────────────────────────────────────────────
 
 export interface BrainDumpItem {
