@@ -25,6 +25,15 @@ interface PersonalAccessTokenExportRow {
   revoked_at: string | null;
 }
 
+interface UserIntegrationExportRow {
+  user_id: string;
+  provider: string;
+  expires_at: string | null;
+  metadata: unknown | null;
+  updated_at: string | null;
+  created_at: string | null;
+}
+
 interface QueryErrorShape {
   message: string;
 }
@@ -46,7 +55,7 @@ export interface AccountDataExport {
   ai_messages: TableRow<'ai_messages'>[];
   feedback: TableRow<'feedback'>[];
   notifications: TableRow<'notifications'>[];
-  integrations: TableRow<'user_integrations'>[];
+  integrations: UserIntegrationExportRow[];
   templates: TableRow<'user_templates'>[];
   flags: TableRow<'user_flags'>[];
   changelog_seen: TableRow<'user_changelog_seen'>[];
@@ -222,10 +231,10 @@ export async function collectAccountData(userId: string): Promise<AccountDataExp
         .select('*')
         .eq(NOTIFICATIONS_USER_KEY, userId)
     )),
-    safeArrayQuery<TableRow<'user_integrations'>>('user_integrations', warnings, async () => (
+    safeArrayQuery<UserIntegrationExportRow>('user_integrations', warnings, async () => (
       supabaseAdmin
         .from('user_integrations')
-        .select('*')
+        .select('user_id, provider, expires_at, metadata, updated_at, created_at')
         .eq(USER_INTEGRATIONS_USER_KEY, userId)
     )),
     safeArrayQuery<TableRow<'user_templates'>>('user_templates', warnings, async () => (

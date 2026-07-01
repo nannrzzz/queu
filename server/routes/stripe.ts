@@ -175,6 +175,16 @@ function getSubscriptionPeriodBounds(subscription: Stripe.Subscription | Stripe.
   return { currentPeriodStart, currentPeriodEnd };
 }
 
+function readLiveTeamSeats(subscription: Stripe.Subscription, metadataSeats: number): number {
+  const teamPriceId = process.env.STRIPE_PRICE_TEAM_PER_SEAT_MONTHLY;
+  if (teamPriceId) {
+    const item = subscription.items?.data?.find((i) => i.price?.id === teamPriceId);
+    const qty = typeof item?.quantity === 'number' ? item.quantity : null;
+    if (qty && qty > 0) return Math.max(3, Math.floor(qty));
+  }
+  return Math.max(3, Math.floor(metadataSeats || 3));
+}
+
 function getInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
   const parentSubscription = invoice.parent?.subscription_details?.subscription;
   if (parentSubscription) return asStringId(parentSubscription);
@@ -869,7 +879,9 @@ async function handleSubscriptionUpdated(event: Stripe.Event): Promise<void> {
   const legacyPlan: 'free' | 'pro' = isEntitled ? 'pro' : 'free';
   const metadata = (subscription.metadata ?? {}) as Record<string, string>;
   const subscriptionTier = metadata.tier === 'team' ? 'team' : 'pro';
-  const subscriptionSeats = Math.max(3, Math.floor(Number(metadata.seats) || 3));
+  const subscriptionSeats = subscriptionTier === 'team'
+    ? readLiveTeamSeats(subscription, Number(metadata.seats))
+    : Math.max(3, Math.floor(Number(metadata.seats) || 3));
   const subscriptionExtraAiWorkspaces = Math.max(0, Math.floor(Number(metadata.extra_ai_workspaces) || 0));
   const subscriptionExtraWorkspacePack = Math.max(0, Math.floor(Number(metadata.extra_workspace_pack) || 0));
   const aiWorkspaceQuota = isEntitled
