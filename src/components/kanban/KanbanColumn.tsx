@@ -4,7 +4,10 @@ import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DisplayColumn } from './kanbanCollision';
 import type { Task } from '@/store/types';
+import type { KanbanColumn as KanbanColumnConfig } from '@/store/useKanbanColumnsStore';
+import { useIsWorkspaceOwner } from '@/hooks/useWorkspaceRole';
 import { SortableKanbanCard } from './SortableKanbanCard';
+import { ColumnHeaderMenu } from './ColumnHeaderMenu';
 
 function DroppableColumnZone({ statusKey, children, isOver }: { statusKey: string; children: ReactNode; isOver: boolean }) {
   const { setNodeRef } = useDroppable({ id: `col:${statusKey}` });
@@ -19,9 +22,11 @@ function DroppableColumnZone({ statusKey, children, isOver }: { statusKey: strin
 }
 
 export function KanbanColumn({
+  workspaceId,
   col,
   colIndex,
   totalColumns,
+  columnConfig,
   columns,
   projects,
   tasks,
@@ -36,9 +41,11 @@ export function KanbanColumn({
   onToggleSelect,
   isOver,
 }: {
+  workspaceId: string;
   col: DisplayColumn;
   colIndex: number;
   totalColumns: number;
+  columnConfig?: KanbanColumnConfig;
   columns: DisplayColumn[];
   projects: { id: string; name: string }[];
   tasks: Task[];
@@ -53,11 +60,21 @@ export function KanbanColumn({
   onToggleSelect: (id: string) => void;
   isOver: boolean;
 }) {
+  const isOwner = useIsWorkspaceOwner(workspaceId);
+
   return (
     <div className="flex flex-col flex-1 min-w-[240px]">
       <div className={`flex items-center justify-between px-3 py-2 rounded-t-lg mb-2 ${col.headerColor}`}>
         <span className="text-xs font-semibold uppercase tracking-wide">{col.label}</span>
         <div className="flex items-center gap-1.5">
+          {isOwner && columnConfig && (
+            <ColumnHeaderMenu
+              workspaceId={workspaceId}
+              column={columnConfig}
+              index={colIndex}
+              total={totalColumns}
+            />
+          )}
           <span className="text-xs font-bold bg-black/10 dark:bg-white/10 px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
             {tasks.length}
           </span>
