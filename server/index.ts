@@ -22,6 +22,7 @@ import { oauthRouter } from './routes/oauth.ts';
 import { accountRouter } from './routes/account.ts';
 import { stripeRouter, stripeWebhookHandler } from './routes/stripe.ts';
 import { zoomWebhookHandler } from './routes/zoom-webhook.ts';
+import { fathomWebhookHandler } from './routes/fathom-webhook.ts';
 import { mcpHandler } from './lib/mcp.ts';
 import { createRateLimit } from './lib/rateLimit.ts';
 import { initServerSentry } from './lib/sentry.ts';
@@ -69,6 +70,7 @@ const app = express();
 app.disable('x-powered-by');
 const PORT = Number(process.env.PORT ?? 3001);
 const zoomWebhookLimiter = createRateLimit({ windowMs: 60_000, max: 20, name: 'zoom-webhook' });
+const fathomWebhookLimiter = createRateLimit({ windowMs: 60_000, max: 60, name: 'fathom-webhook' });
 
 const allowedOrigins = [
   'http://localhost:3000',
@@ -81,6 +83,7 @@ app.use(cors({ origin: allowedOrigins }));
 // Stripe + Zoom webhooks need raw body for signature verification — mount BEFORE express.json()
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
 app.post('/api/zoom/webhooks', zoomWebhookLimiter, express.raw({ type: 'application/json' }), zoomWebhookHandler);
+app.post('/api/webhooks/fathom', fathomWebhookLimiter, express.raw({ type: 'application/json' }), fathomWebhookHandler);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
