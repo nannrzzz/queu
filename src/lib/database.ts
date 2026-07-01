@@ -468,6 +468,38 @@ interface FeatureFlagRow {
   description: string | null;
 }
 
+interface FathomImportRow {
+  id: string;
+  user_id: string;
+  fathom_recording_id: number | null;
+  title: string;
+  summary_markdown: string | null;
+  transcript_text: string | null;
+  fathom_url: string | null;
+  meeting_url: string | null;
+  share_url: string | null;
+  recorded_at: string | null;
+  matched_meeting_id: string | null;
+  workspace_id: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface FathomActionSuggestionRow {
+  id: string;
+  import_id: string;
+  user_id: string;
+  title: string;
+  assignee_name: string | null;
+  playback_url: string | null;
+  source_timestamp: string | null;
+  completed: boolean;
+  status: string;
+  accepted_task_id: string | null;
+  created_at: string;
+}
+
 interface UserFlagRow {
   user_id: string;
   feature: string;
@@ -607,6 +639,8 @@ export interface Database {
       ai_conversations: Table<AiConversationRow>;
       ai_messages: Table<AiMessageRow>;
       ai_suggestion_audit: Table<AiSuggestionAuditRow>;
+      fathom_imports: Table<FathomImportRow>;
+      fathom_action_suggestions: Table<FathomActionSuggestionRow>;
       feature_flags: Table<FeatureFlagRow>;
       feedback: Table<FeedbackRow>;
       kanban_columns: Table<KanbanColumnRow>;

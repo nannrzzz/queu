@@ -84,7 +84,7 @@ app.use(cors({ origin: allowedOrigins }));
 // Stripe + Zoom webhooks need raw body for signature verification — mount BEFORE express.json()
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
 app.post('/api/zoom/webhooks', zoomWebhookLimiter, express.raw({ type: 'application/json' }), zoomWebhookHandler);
-app.post('/api/webhooks/fathom', fathomWebhookLimiter, express.raw({ type: 'application/json' }), fathomWebhookHandler);
+app.post('/api/webhooks/fathom/:token', fathomWebhookLimiter, express.raw({ type: 'application/json' }), fathomWebhookHandler);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
