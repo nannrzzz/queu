@@ -329,7 +329,7 @@ export function TaskFormDialog({ open, onClose, defaultStatus, editTask }: TaskF
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>{editTask ? 'Edit Task' : 'New Task'}</DialogTitle></DialogHeader>
 
-        <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
+        <div className="flex-1 min-h-0 space-y-4 overflow-y-auto pr-1">
           <div className="space-y-2">
             <Input
               placeholder="What needs to be done?"
