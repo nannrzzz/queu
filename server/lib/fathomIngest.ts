@@ -88,39 +88,48 @@ export async function ingestFathomMeeting(
 
     const nowIso = new Date().toISOString();
     if (!matchedMeetingId) {
-      const newMeetingId = randomUUID();
-      const recordedDate = recordedAt ? new Date(recordedAt) : new Date(nowIso);
-      const meetingStart = Number.isNaN(recordedDate.getTime())
-        ? nowIso
-        : recordedDate.toISOString();
-      const dateLabel = new Date(meetingStart).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        timeZone: 'UTC',
-      });
-      const timeLabel = new Date(meetingStart).toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZone: 'UTC',
-      });
+      // meetings.workspace_id is NOT NULL (Pass 73c). An impromptu Fathom call
+      // has no matched project/workspace, so anchor the created meeting to the
+      // user's default (first-owned) workspace. The import stays unreconciled
+      // ('New from Fathom') until the user files it to the right place.
+      const meetingWorkspaceId = workspaceId ?? (await findDefaultFathomWorkspaceId(supabase, userId));
+      if (!meetingWorkspaceId) {
+        console.warn('[fathom] no workspace to anchor imported meeting; storing import without a meeting', { userId });
+      } else {
+        const newMeetingId = randomUUID();
+        const recordedDate = recordedAt ? new Date(recordedAt) : new Date(nowIso);
+        const meetingStart = Number.isNaN(recordedDate.getTime())
+          ? nowIso
+          : recordedDate.toISOString();
+        const dateLabel = new Date(meetingStart).toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC',
+        });
+        const timeLabel = new Date(meetingStart).toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'UTC',
+        });
 
-      const { error: meetingInsertError } = await (supabase as any).from('meetings').insert({
-        id: newMeetingId,
-        user_id: userId,
-        title: normalized.title,
-        raw_start: meetingStart,
-        date_label: dateLabel,
-        time_label: timeLabel,
-        is_past: true,
-        workspace_id: null,
-        project_id: null,
-        description: 'Imported from Fathom',
-        created_at: nowIso,
-        updated_at: nowIso,
-      });
-      if (meetingInsertError) throw meetingInsertError;
+        const { error: meetingInsertError } = await (supabase as any).from('meetings').insert({
+          id: newMeetingId,
+          user_id: userId,
+          title: normalized.title,
+          raw_start: meetingStart,
+          date_label: dateLabel,
+          time_label: timeLabel,
+          is_past: true,
+          workspace_id: meetingWorkspaceId,
+          project_id: null,
+          description: 'Imported from Fathom',
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+        if (meetingInsertError) throw meetingInsertError;
 
-      matchedMeetingId = newMeetingId;
+        matchedMeetingId = newMeetingId;
+      }
     }
 
     const importPayload = {
@@ -191,6 +200,24 @@ export async function ingestFathomMeeting(
     console.error('[fathom] ingest failed', err);
     return null;
   }
+}
+
+async function findDefaultFathomWorkspaceId(
+  supabase: SupabaseClient<Database>,
+  userId: string
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('workspaces')
+    .select('id')
+    .eq('owner_id', userId)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error('[fathom] default workspace lookup failed', error);
+    return null;
+  }
+  return data?.id ? String(data.id) : null;
 }
 
 export async function materializeFathomDebrief(
