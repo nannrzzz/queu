@@ -25,6 +25,7 @@ import { supabase } from '@/lib/supabase';
 import { getTaskStatusStripe, getTaskPriorityBorder, getMeetingStripe } from '@/lib/cardClassNames';
 import { DailyBriefCard } from './DailyBriefCard';
 import { WeeklyDigestWidget } from './WeeklyDigestWidget';
+import { FathomInboxSection } from '@/components/fathom/FathomInboxSection';
 import { HorizonPicker } from './HorizonPicker';
 import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { formatMeetingWhen } from '@/lib/meetingFormat';
@@ -1053,6 +1054,7 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
       <div className="mb-6">
         <h1 className="text-xl md:text-3xl font-bold text-foreground mb-1">{getGreeting(user.name)}</h1>
         <p className="text-sm md:text-base font-semibold text-primary/80 tracking-wide mb-3 md:mb-4">{getProminentDate()}</p>
+        <FathomInboxSection />
 
         {/* Widgets render in user-configured order. When tasks-due-today and tasks-due-this-week
              are both enabled and adjacent, pair them into a 2-column grid. */}
