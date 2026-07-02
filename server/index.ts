@@ -84,8 +84,11 @@ const allowedOrigins = [
 app.use(cors({ origin: allowedOrigins }));
 // Stripe + Zoom webhooks need raw body for signature verification — mount BEFORE express.json()
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
-app.post('/api/zoom/webhooks', zoomWebhookLimiter, express.raw({ type: 'application/json' }), zoomWebhookHandler);
-app.post('/api/webhooks/fathom/:token', fathomWebhookLimiter, express.raw({ type: 'application/json' }), fathomWebhookHandler);
+// Fathom/Zoom webhooks carry full meeting transcripts, which routinely exceed
+// body-parser's default 100kb limit -> PayloadTooLargeError (413) before the
+// handler runs, so nothing ingests. Raise the raw-body cap for these two.
+app.post('/api/zoom/webhooks', zoomWebhookLimiter, express.raw({ type: 'application/json', limit: '10mb' }), zoomWebhookHandler);
+app.post('/api/webhooks/fathom/:token', fathomWebhookLimiter, express.raw({ type: 'application/json', limit: '10mb' }), fathomWebhookHandler);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
