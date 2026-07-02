@@ -10,7 +10,7 @@ create table if not exists public.fathom_imports (
   meeting_url text,
   share_url text,
   recorded_at timestamptz,
-  matched_meeting_id uuid references public.meetings(id) on delete set null,
+  matched_meeting_id text references public.meetings(id) on delete set null,  -- meetings.id is text (Google Calendar event IDs)
   workspace_id uuid references public.workspaces(id) on delete set null,
   status text not null default 'pending',
   created_at timestamptz not null default now(),
