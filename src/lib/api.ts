@@ -465,6 +465,22 @@ export const fathom = {
     }
     return res.json() as Promise<{ import: FathomImportDetail; suggestions: FathomSuggestion[] }>;
   },
+  assignImport: async (
+    id: string,
+    body: { workspace_id: string; project_id?: string | null }
+  ): Promise<{ import: FathomImportDetail; meeting: unknown }> => {
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch(`/api/fathom/imports/${encodeURIComponent(id)}/assign`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+    }
+    return res.json() as Promise<{ import: FathomImportDetail; meeting: unknown }>;
+  },
   acceptSuggestion: async (
     id: string,
     body: { workspace_id: string; project_id?: string | null; title?: string }
