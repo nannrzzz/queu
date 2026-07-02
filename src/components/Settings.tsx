@@ -34,6 +34,7 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { emailApi } from '@/lib/api';
 import { defaultLayoutFor, mergeLayout, WIDGET_REGISTRY, type HomeWidgetConfig, type HomeWidgetId } from '@/lib/homeWidgets';
 import { applyPalette } from '@/lib/colors';
+import { APP_VERSION, BUILD_ID } from '@/lib/version';
 import { DEFAULT_CUSTOM, getPalette, PALETTES, type CustomPalette } from '@/lib/theme/palettes';
 import { BillingTab } from '@/components/settings/BillingTab';
 import { PaletteBuilder } from '@/components/settings/PaletteBuilder';
@@ -976,6 +977,7 @@ function ProfileTab() {
           </Button>
         </div>
       </Card>
+      <p className="px-1 text-xs text-muted-foreground/70">Queu v{APP_VERSION} · {BUILD_ID}</p>
     </div>
   );
 }

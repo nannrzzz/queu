@@ -23,6 +23,7 @@ import { PersonalWorkspaceSetup } from './components/PersonalWorkspaceSetup';
 import { ActivityTicker } from './components/ActivityTicker';
 import { CommandPalette } from './components/CommandPalette';
 import { ShortcutHelpOverlay } from './components/ShortcutHelpOverlay';
+import { UpdateBanner } from './components/UpdateBanner';
 import Spinner from './components/ui/Spinner';
 import { useGlobalShortcuts } from './lib/useGlobalShortcuts';
 import { useUserStore } from './store/useUserStore';
@@ -548,6 +549,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         open={showShortcutHelp}
         onOpenChange={setShowShortcutHelp}
       />
+      <UpdateBanner />
 
       {/* Personal workspace nudge — fires after first task complete (invited users) */}
       {showPersonalNudge && (
