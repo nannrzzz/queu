@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useTaskStore } from '@/store/useTaskStore';
+import { useFathomStore } from '@/store/useFathomStore';
 import { useUIStore } from '@/store/useUIStore';
 import { Button } from './ui/button';
 import { CreateProjectModal } from './projects/CreateProjectModal';
@@ -18,6 +19,7 @@ interface SidebarProject {
 export function SidebarProjects() {
   const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
   const { tasks } = useTaskStore();
+  const unreconciledCount = useFathomStore((state) => state.unreconciledCount());
   const { selectedProjectId, setSelectedProjectId, clearProjectFilter } = useUIStore();
   const location = useLocation();
   const navigate = useNavigate();
@@ -129,6 +131,11 @@ export function SidebarProjects() {
         >
           <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/40" />
           <span className="flex-1 text-left">Unassigned</span>
+          {unreconciledCount > 0 && (
+            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${selectedProjectId === 'unassigned' ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'}`}>
+              {unreconciledCount}
+            </span>
+          )}
         </button>
 
         {projects.map((project) => {

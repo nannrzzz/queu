@@ -27,6 +27,7 @@ import Spinner from './components/ui/Spinner';
 import { useGlobalShortcuts } from './lib/useGlobalShortcuts';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
+import { useFathomStore } from './store/useFathomStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
 import { useBrainDumpStore } from './store/useBrainDumpStore';
 import { usePreferencesStore } from './store/usePreferencesStore';
@@ -575,6 +576,7 @@ function AuthenticatedApp() {
   const { session } = useSession();
   const { setUser } = useUserStore();
   const { loadFromSupabase: loadTasksFromSupabase } = useTaskStore();
+  const { loadImports } = useFathomStore();
   const { loadFromSupabase: loadWorkspacesFromSupabase, setCurrentWorkspace: switchWorkspace } = useWorkspaceStore();
   const { defaultWorkspaceId } = usePreferencesStore();
   const { loadPending: loadBrainDumpPending } = useBrainDumpStore();
@@ -664,6 +666,7 @@ function AuthenticatedApp() {
         if (exists) switchWorkspace(defaultWorkspaceId);
       }
       void loadTasksFromSupabase();
+      void loadImports();
       void loadBrainDumpPending(user.id);
     };
 
