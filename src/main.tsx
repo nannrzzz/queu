@@ -13,6 +13,16 @@ import { initSentry } from './lib/sentry';
 import { initPostHog } from './lib/posthog';
 import './index.css';
 
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  const KEY = 'queu:chunk-reload-at';
+  const last = Number(sessionStorage.getItem(KEY) || 0);
+  if (Date.now() - last > 10_000) {
+    sessionStorage.setItem(KEY, String(Date.now()));
+    window.location.reload();
+  }
+});
+
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const path = window.location.pathname;
 
