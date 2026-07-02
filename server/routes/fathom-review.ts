@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { verifyClerkJwt } from '../lib/auth.ts';
+import { materializeFathomDebrief } from '../lib/fathomIngest.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import type { Database } from '../../src/lib/database';
 
@@ -206,6 +207,94 @@ fathomReviewRouter.get('/imports/:id', async (req: Request, res: Response) => {
     });
   } catch (err) {
     await handleRouteError(res, 'imports/:id', err, auth.userId, 'Failed to load Fathom import');
+  }
+});
+
+fathomReviewRouter.post('/imports/:id/assign', async (req: Request, res: Response) => {
+  const auth = await verifyClerkJwt(req);
+  if (!auth) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  try {
+    const { id } = req.params;
+    const body = (req.body ?? {}) as { workspace_id?: string; project_id?: string | null };
+    const { data: importData, error: importError } = await supabaseAdmin
+      .from('fathom_imports')
+      .select('*')
+      .eq('id', id)
+      .eq('user_id', auth.userId)
+      .maybeSingle();
+    if (importError) throw importError;
+    if (!importData) {
+      res.status(404).json({ error: 'Import not found' });
+      return;
+    }
+
+    const importRow = importData as FathomImportRow;
+    const workspaceId = typeof body.workspace_id === 'string' ? body.workspace_id.trim() : '';
+    if (!workspaceId) {
+      res.status(400).json({ error: 'workspace_id required' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+
+    const { data: updatedImportData, error: updatedImportError } = await supabaseAdmin
+      .from('fathom_imports')
+      .update({
+        workspace_id: workspaceId,
+        status: 'assigned',
+        updated_at: nowIso,
+      })
+      .eq('id', importRow.id)
+      .eq('user_id', auth.userId)
+      .select('*')
+      .maybeSingle();
+    if (updatedImportError) throw updatedImportError;
+    if (!updatedImportData) {
+      res.status(404).json({ error: 'Import not found' });
+      return;
+    }
+
+    const updatedImport = updatedImportData as FathomImportRow;
+    let updatedMeeting: MeetingRow | null = null;
+
+    if (importRow.matched_meeting_id) {
+      const { data: updatedMeetingData, error: updatedMeetingError } = await (supabaseAdmin as any)
+        .from('meetings')
+        .update({
+          workspace_id: workspaceId,
+          project_id: body.project_id ?? null,
+          updated_at: nowIso,
+        })
+        .eq('id', importRow.matched_meeting_id)
+        .eq('user_id', auth.userId)
+        .select('*')
+        .maybeSingle();
+      if (updatedMeetingError) throw updatedMeetingError;
+
+      updatedMeeting = (updatedMeetingData as MeetingRow | null) ?? null;
+
+      await materializeFathomDebrief(supabaseAdmin, {
+        meetingId: importRow.matched_meeting_id,
+        userId: auth.userId,
+        workspaceId,
+        summaryMarkdown: updatedImport.summary_markdown,
+        transcriptText: updatedImport.transcript_text,
+      });
+    }
+
+    res.status(200).json({ import: updatedImport, meeting: updatedMeeting });
+  } catch (err) {
+    await handleRouteError(
+      res,
+      'imports/:id/assign',
+      err,
+      auth.userId,
+      'Failed to assign Fathom import'
+    );
   }
 });
 

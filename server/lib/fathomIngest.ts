@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../../src/lib/database';
 import {
@@ -86,6 +87,42 @@ export async function ingestFathomMeeting(
     }
 
     const nowIso = new Date().toISOString();
+    if (!matchedMeetingId) {
+      const newMeetingId = randomUUID();
+      const recordedDate = recordedAt ? new Date(recordedAt) : new Date(nowIso);
+      const meetingStart = Number.isNaN(recordedDate.getTime())
+        ? nowIso
+        : recordedDate.toISOString();
+      const dateLabel = new Date(meetingStart).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+      });
+      const timeLabel = new Date(meetingStart).toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone: 'UTC',
+      });
+
+      const { error: meetingInsertError } = await (supabase as any).from('meetings').insert({
+        id: newMeetingId,
+        user_id: userId,
+        title: normalized.title,
+        raw_start: meetingStart,
+        date_label: dateLabel,
+        time_label: timeLabel,
+        is_past: true,
+        workspace_id: null,
+        project_id: null,
+        description: 'Imported from Fathom',
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+      if (meetingInsertError) throw meetingInsertError;
+
+      matchedMeetingId = newMeetingId;
+    }
+
     const importPayload = {
       user_id: userId,
       fathom_recording_id: normalized.recordingId,
@@ -139,9 +176,81 @@ export async function ingestFathomMeeting(
       if (suggestionInsertError) throw suggestionInsertError;
     }
 
+    if (typeof workspaceId === 'string' && workspaceId && matchedMeetingId) {
+      await materializeFathomDebrief(supabase, {
+        meetingId: matchedMeetingId,
+        userId,
+        workspaceId,
+        summaryMarkdown: normalized.summaryMarkdown,
+        transcriptText: normalized.transcriptText,
+      });
+    }
+
     return { importId, suggestionCount: actionItems.length, matchedMeetingId };
   } catch (err) {
     console.error('[fathom] ingest failed', err);
     return null;
+  }
+}
+
+export async function materializeFathomDebrief(
+  supabase: SupabaseClient<Database>,
+  args: {
+    meetingId: string;
+    userId: string;
+    workspaceId: string;
+    summaryMarkdown: string | null;
+    transcriptText: string | null;
+  }
+): Promise<void> {
+  try {
+    const { meetingId, userId, workspaceId, summaryMarkdown, transcriptText } = args;
+
+    // Never clobber an existing (possibly user-authored) debrief. Only materialize
+    // Fathom notes onto a meeting that has no debrief yet.
+    const existing = await (supabase as any)
+      .from('meeting_debrief')
+      .select('id')
+      .eq('meeting_id', meetingId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (existing?.error) {
+      console.error('[fathom] debrief existing-check failed', existing.error);
+      return;
+    }
+    if (existing?.data) return;
+
+    const { error: upsertError } = await (supabase as unknown as {
+      from: (t: string) => {
+        upsert: (
+          v: Record<string, unknown>,
+          o?: { onConflict?: string }
+        ) => Promise<{ error: { message: string } | null }>;
+      };
+    })
+      .from('meeting_debrief')
+      .upsert(
+        {
+          meeting_id: meetingId,
+          user_id: userId,
+          workspace_id: workspaceId,
+          entry_type: 'ai',
+          raw_input: transcriptText,
+          topics: [] as unknown as Array<Record<string, unknown>>,
+          broad_summary: summaryMarkdown ?? '',
+          open_loops: [] as unknown as Array<Record<string, unknown>>,
+          action_items: [] as unknown as Array<Record<string, unknown>>,
+          source: 'auto_fathom',
+          status: 'pending_review',
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'meeting_id,user_id' }
+      );
+
+    if (upsertError) {
+      console.error('[fathom] debrief upsert failed', upsertError);
+    }
+  } catch (err) {
+    console.error('[fathom] debrief materialize failed', err);
   }
 }
