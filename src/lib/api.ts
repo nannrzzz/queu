@@ -377,6 +377,54 @@ export const zoom = {
 
 // ─── Fathom integration ───────────────────────────────────────────────────────
 
+export interface FathomImportSummary {
+  id: string;
+  fathom_recording_id: number | null;
+  title: string;
+  fathom_url: string | null;
+  meeting_url: string | null;
+  share_url: string | null;
+  recorded_at: string | null;
+  matched_meeting_id: string | null;
+  matched_meeting_title: string | null;
+  workspace_id: string | null;
+  status: string;
+  created_at: string;
+  pending_suggestion_count: number;
+  total_suggestion_count: number;
+}
+
+export interface FathomImportDetail {
+  id: string;
+  fathom_recording_id: number | null;
+  title: string;
+  summary_markdown: string | null;
+  transcript_text: string | null;
+  fathom_url: string | null;
+  meeting_url: string | null;
+  share_url: string | null;
+  recorded_at: string | null;
+  matched_meeting_id: string | null;
+  matched_meeting_title: string | null;
+  workspace_id: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface FathomSuggestion {
+  id: string;
+  import_id: string;
+  user_id: string;
+  title: string;
+  assignee_name: string | null;
+  playback_url: string | null;
+  source_timestamp: string | null;
+  completed: boolean;
+  status: string;
+  accepted_task_id: string | null;
+  created_at: string;
+}
+
 export const fathom = {
   getStatus: async (userId: string): Promise<{ connected: boolean; connectedAt?: string }> => {
     const headers = await freshAuthHeaders();
@@ -398,6 +446,68 @@ export const fathom = {
       body: JSON.stringify({ userId }),
     });
     return res.json() as Promise<{ success: boolean }>;
+  },
+  listImports: async (): Promise<{ imports: FathomImportSummary[] }> => {
+    const headers = await freshAuthHeaders();
+    const res = await fetch('/api/fathom/imports', { method: 'GET', headers });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+    }
+    return res.json() as Promise<{ imports: FathomImportSummary[] }>;
+  },
+  getImport: async (id: string): Promise<{ import: FathomImportDetail; suggestions: FathomSuggestion[] }> => {
+    const headers = await freshAuthHeaders();
+    const res = await fetch(`/api/fathom/imports/${encodeURIComponent(id)}`, { method: 'GET', headers });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+    }
+    return res.json() as Promise<{ import: FathomImportDetail; suggestions: FathomSuggestion[] }>;
+  },
+  acceptSuggestion: async (
+    id: string,
+    body: { workspace_id: string; project_id?: string | null; title?: string }
+  ): Promise<{ task: unknown; suggestion: FathomSuggestion }> => {
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch(`/api/fathom/suggestions/${encodeURIComponent(id)}/accept`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+    }
+    return res.json() as Promise<{ task: unknown; suggestion: FathomSuggestion }>;
+  },
+  dismissSuggestion: async (id: string): Promise<{ suggestion: FathomSuggestion }> => {
+    const headers = await freshAuthHeaders();
+    const res = await fetch(`/api/fathom/suggestions/${encodeURIComponent(id)}/dismiss`, {
+      method: 'POST',
+      headers,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+    }
+    return res.json() as Promise<{ suggestion: FathomSuggestion }>;
+  },
+  editSuggestion: async (
+    id: string,
+    body: { title?: string; assignee_name?: string }
+  ): Promise<{ suggestion: FathomSuggestion }> => {
+    const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch(`/api/fathom/suggestions/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error((err as { error?: string }).error ?? `API error ${res.status}`);
+    }
+    return res.json() as Promise<{ suggestion: FathomSuggestion }>;
   },
 };
 
