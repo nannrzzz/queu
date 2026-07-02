@@ -24,7 +24,7 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
-  const { setMeetings, meetings, loadFromSupabase, assignProject } = useMeetingStore();
+  const { setMeetings, loadFromSupabase, assignProject } = useMeetingStore();
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
 
@@ -107,16 +107,23 @@ export function useCalendarSync(options: CalendarSyncOptions = {}) {
   }, [setMeetings, user.id, applyRules, isLoading]);
 
   useEffect(() => {
+    if (!user.id) return;            // wait until the signed-in user is known
     if (hasSynced.current) return;
     hasSynced.current = true;
 
+    // Always show meetings we've already saved first (previously-synced Google
+    // events are persisted to Supabase), so a refresh never looks empty even if
+    // the Google token isn't ready yet.
+    void loadFromSupabase(user.id);
+
+    // Then refresh from Google in the background — best-effort. If the token
+    // isn't ready this bails harmlessly and the Supabase-loaded meetings stay,
+    // instead of the old behavior where nothing loaded until a manual sync.
     if (getTokenRef.current) {
       void sync();
-    } else if (meetings.length === 0 && user.id) {
-      void loadFromSupabase(user.id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sync]);
+  }, [sync, user.id]);
 
   return { sync, isLoading, error, lastSynced };
 }
