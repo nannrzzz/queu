@@ -185,14 +185,28 @@ export async function ingestFathomMeeting(
       if (suggestionInsertError) throw suggestionInsertError;
     }
 
-    if (typeof workspaceId === 'string' && workspaceId && matchedMeetingId) {
-      await materializeFathomDebrief(supabase, {
-        meetingId: matchedMeetingId,
-        userId,
-        workspaceId,
-        summaryMarkdown: normalized.summaryMarkdown,
-        transcriptText: normalized.transcriptText,
-      });
+    // Materialize the Fathom summary/transcript onto the meeting's debrief so the
+    // notes are tied to the meeting immediately — for matched AND unmatched calls.
+    // `workspaceId` is null for unreconciled imports, so use the meeting's own
+    // workspace (every meeting row has a non-null workspace_id). materializeFathomDebrief
+    // already no-ops when a debrief already exists, so this never clobbers user notes.
+    if (matchedMeetingId) {
+      const { data: debriefMeeting } = await supabase
+        .from('meetings')
+        .select('workspace_id')
+        .eq('id', matchedMeetingId)
+        .maybeSingle();
+      const debriefWorkspaceId =
+        (debriefMeeting as { workspace_id?: string | null } | null)?.workspace_id ?? workspaceId ?? null;
+      if (debriefWorkspaceId) {
+        await materializeFathomDebrief(supabase, {
+          meetingId: matchedMeetingId,
+          userId,
+          workspaceId: debriefWorkspaceId,
+          summaryMarkdown: normalized.summaryMarkdown,
+          transcriptText: normalized.transcriptText,
+        });
+      }
     }
 
     return { importId, suggestionCount: actionItems.length, matchedMeetingId };

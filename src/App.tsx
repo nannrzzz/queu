@@ -204,7 +204,10 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   }, [navigate, routeForScreen]);
 
   const handleMeetingSelect = useCallback((meetingId: string) => {
-    navigate(`/meeting/${encodeURIComponent(meetingId)}/prep`);
+    // Open the meeting hub (MeetingView), which shows the Prep/Debrief tabs and
+    // defaults to Debrief for past meetings. Previously this dropped users on the
+    // standalone /prep screen, which is a dead-end for past/Fathom calls.
+    navigate(`/meeting/${encodeURIComponent(meetingId)}`);
   }, [navigate]);
 
   const goBackOr = useCallback((fallback: string) => {
