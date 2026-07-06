@@ -18,8 +18,14 @@ interface FathomStore {
   assignImport: (importId: string, workspaceId: string, projectId?: string | null) => Promise<void>;
   acceptSuggestion: (
     id: string,
-    body: { workspace_id: string; project_id?: string | null; title?: string }
-  ) => Promise<void>;
+    body: {
+      workspace_id: string;
+      project_id?: string | null;
+      title?: string;
+      priority?: 'low' | 'medium' | 'high';
+      due_date?: string | null;
+    }
+  ) => Promise<{ task: unknown; suggestion: FathomSuggestion }>;
   dismissSuggestion: (id: string) => Promise<void>;
   editSuggestion: (id: string, body: { title?: string; assignee_name?: string }) => Promise<void>;
   unreconciledCount: () => number;
@@ -57,8 +63,9 @@ export const useFathomStore = create<FathomStore>()(
       },
 
       acceptSuggestion: async (id, body) => {
-        await fathom.acceptSuggestion(id, body);
+        const result = await fathom.acceptSuggestion(id, body);
         await get().loadImports();
+        return result;
       },
 
       dismissSuggestion: async (id) => {

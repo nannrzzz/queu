@@ -316,6 +316,8 @@ fathomReviewRouter.post('/suggestions/:id/accept', async (req: Request, res: Res
       workspace_id?: string;
       project_id?: string | null;
       title?: string;
+      priority?: string;
+      due_date?: string | null;
     };
     const workspaceId = typeof body.workspace_id === 'string' ? body.workspace_id.trim() : '';
     if (!workspaceId) {
@@ -364,9 +366,13 @@ fathomReviewRouter.post('/suggestions/:id/accept', async (req: Request, res: Res
       workspace_id: workspaceId,
       title: body.title?.trim() || suggestion.title,
       description: null,
-      priority: 'medium',
+      priority:
+        body.priority === 'low' || body.priority === 'high' ? body.priority : 'medium',
       status: 'not-started',
-      due_date: null,
+      due_date:
+        typeof body.due_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.due_date.trim())
+          ? body.due_date.trim()
+          : null,
       project_id: body.project_id ?? null,
       source_meeting_id: parentImport?.matched_meeting_id ?? null,
       assigned_by_name: 'Fathom',

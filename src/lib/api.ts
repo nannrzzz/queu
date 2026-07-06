@@ -483,7 +483,13 @@ export const fathom = {
   },
   acceptSuggestion: async (
     id: string,
-    body: { workspace_id: string; project_id?: string | null; title?: string }
+    body: {
+      workspace_id: string;
+      project_id?: string | null;
+      title?: string;
+      priority?: 'low' | 'medium' | 'high';
+      due_date?: string | null;
+    }
   ): Promise<{ task: unknown; suggestion: FathomSuggestion }> => {
     const headers = await freshAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`/api/fathom/suggestions/${encodeURIComponent(id)}/accept`, {
