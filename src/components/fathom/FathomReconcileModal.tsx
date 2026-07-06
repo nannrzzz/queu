@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calendar, Check, ExternalLink, Loader2, Pencil, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowUpRight, Calendar, Check, ExternalLink, Loader2, Plus, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -26,6 +27,21 @@ interface ProjectOption {
   color: string;
 }
 
+interface ItemTaskForm {
+  title: string;
+  workspaceId: string;
+  projectId: string; // '_none' or a project id
+  priority: 'low' | 'medium' | 'high';
+  dueDate: string; // '' or 'YYYY-MM-DD'
+}
+
+interface AcceptedDestination {
+  workspaceId: string;
+  workspaceName: string;
+  projectName: string | null;
+  taskId: string | null;
+}
+
 function formatRecordedAt(value: string | null): string {
   if (!value) return 'Date unavailable';
   const date = new Date(value);
@@ -46,15 +62,15 @@ function suggestionBadgeClasses(status: string): string {
 }
 
 export function FathomReconcileModal({ importId, onClose }: FathomReconcileModalProps) {
+  const navigate = useNavigate();
   const { user } = useUserStore();
-  const { workspaces, currentWorkspaceId } = useWorkspaceStore();
+  const { workspaces, currentWorkspaceId, setCurrentWorkspace } = useWorkspaceStore();
   const { loadFromSupabase: reloadMeetings } = useMeetingStore();
   const {
     getImport,
     assignImport,
     acceptSuggestion,
     dismissSuggestion,
-    editSuggestion,
   } = useFathomStore();
 
   const [importDetail, setImportDetail] = useState<FathomImportDetail | null>(null);
@@ -66,8 +82,10 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
   const [activeProjects, setActiveProjects] = useState<ProjectOption[]>([]);
   const [assigning, setAssigning] = useState(false);
   const [busySuggestionIds, setBusySuggestionIds] = useState<string[]>([]);
-  const [editingSuggestionId, setEditingSuggestionId] = useState<string | null>(null);
-  const [editingTitle, setEditingTitle] = useState('');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [itemForms, setItemForms] = useState<Record<string, ItemTaskForm>>({});
+  const [projectsByWorkspace, setProjectsByWorkspace] = useState<Record<string, ProjectOption[]>>({});
+  const [acceptedDests, setAcceptedDests] = useState<Record<string, AcceptedDestination>>({});
 
   const openInFathomUrl = useMemo(
     () => importDetail?.fathom_url ?? importDetail?.share_url ?? null,
@@ -101,13 +119,17 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
       setSuggestions([]);
       setLoading(false);
       setLoadingError(null);
-      setEditingSuggestionId(null);
-      setEditingTitle('');
+      setExpandedId(null);
+      setItemForms({});
+      setAcceptedDests({});
       return;
     }
 
     setSelectedWorkspaceId(currentWorkspaceId || workspaces[0]?.id || '');
     setSelectedProjectId('_none');
+    setExpandedId(null);
+    setItemForms({});
+    setAcceptedDests({});
     void loadImportDetail(importId);
   }, [currentWorkspaceId, importId, loadImportDetail, workspaces]);
 
@@ -139,6 +161,7 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
 
       const rows = (data ?? []) as ProjectOption[];
       setActiveProjects(rows);
+      setProjectsByWorkspace((prev) => ({ ...prev, [selectedWorkspaceId]: rows }));
 
       if (selectedProjectId !== '_none' && !rows.some((project) => project.id === selectedProjectId)) {
         setSelectedProjectId('_none');
@@ -152,6 +175,22 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
     };
   }, [importId, selectedProjectId, selectedWorkspaceId]);
 
+  const loadProjectsFor = useCallback(async (workspaceId: string) => {
+    if (!workspaceId) return;
+    const { data, error } = await supabase
+      .from('projects')
+      .select('id, name, color')
+      .eq('workspace_id', workspaceId)
+      .eq('status', 'active')
+      .order('name');
+    if (error) {
+      console.error('[FathomReconcileModal] loadProjectsFor:', error);
+      setProjectsByWorkspace((prev) => ({ ...prev, [workspaceId]: prev[workspaceId] ?? [] }));
+      return;
+    }
+    setProjectsByWorkspace((prev) => ({ ...prev, [workspaceId]: (data ?? []) as ProjectOption[] }));
+  }, []);
+
   const withBusySuggestion = async (suggestionId: string, fn: () => Promise<void>) => {
     setBusySuggestionIds((prev) => [...prev, suggestionId]);
     try {
@@ -161,20 +200,69 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
     }
   };
 
-  const handleAcceptSuggestion = async (suggestion: FathomSuggestion) => {
-    if (!importId || !selectedWorkspaceId) return;
+  const openItemForm = (suggestion: FathomSuggestion) => {
+    const wsId = selectedWorkspaceId || currentWorkspaceId || workspaces[0]?.id || '';
+    setItemForms((prev) => ({
+      ...prev,
+      [suggestion.id]: prev[suggestion.id] ?? {
+        title: suggestion.title,
+        workspaceId: wsId,
+        projectId: '_none',
+        priority: 'medium',
+        dueDate: '',
+      },
+    }));
+    setExpandedId(suggestion.id);
+    if (wsId) void loadProjectsFor(wsId);
+  };
+
+  const updateItemForm = (id: string, patch: Partial<ItemTaskForm>) => {
+    setItemForms((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  };
+
+  const handleItemWorkspaceChange = (id: string, workspaceId: string) => {
+    updateItemForm(id, { workspaceId, projectId: '_none' });
+    if (workspaceId) void loadProjectsFor(workspaceId);
+  };
+
+  const handleAddToTasks = async (suggestion: FathomSuggestion) => {
+    if (!importId) return;
+    const form = itemForms[suggestion.id];
+    if (!form) return;
+    const title = form.title.trim();
+    if (!title) {
+      toast.error('Title is required');
+      return;
+    }
+    if (!form.workspaceId) {
+      toast.error('Pick a workspace');
+      return;
+    }
 
     await withBusySuggestion(suggestion.id, async () => {
       try {
-        await acceptSuggestion(suggestion.id, {
-          workspace_id: selectedWorkspaceId,
-          project_id: selectedProjectId === '_none' ? null : selectedProjectId,
-          title: suggestion.title,
+        const { task } = await acceptSuggestion(suggestion.id, {
+          workspace_id: form.workspaceId,
+          project_id: form.projectId === '_none' ? null : form.projectId,
+          title,
+          priority: form.priority,
+          due_date: form.dueDate ? form.dueDate : null,
         });
-        toast.success('Added to tasks');
+        const wsName = workspaces.find((w) => w.id === form.workspaceId)?.name ?? 'workspace';
+        const projName =
+          form.projectId === '_none'
+            ? null
+            : projectsByWorkspace[form.workspaceId]?.find((p) => p.id === form.projectId)?.name ?? null;
+        const taskId = (task as { id?: string } | null)?.id ?? null;
+        setAcceptedDests((prev) => ({
+          ...prev,
+          [suggestion.id]: { workspaceId: form.workspaceId, workspaceName: wsName, projectName: projName, taskId },
+        }));
+        toast.success(`Added to ${wsName}${projName ? ` › ${projName}` : ''}`);
+        setExpandedId((cur) => (cur === suggestion.id ? null : cur));
         await loadImportDetail(importId, { silent: true });
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Failed to accept suggestion');
+        toast.error(error instanceof Error ? error.message : 'Failed to add task');
       }
     });
   };
@@ -186,6 +274,7 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
       try {
         await dismissSuggestion(suggestion.id);
         toast.success('Suggestion dismissed');
+        setExpandedId((cur) => (cur === suggestion.id ? null : cur));
         await loadImportDetail(importId, { silent: true });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Failed to dismiss suggestion');
@@ -193,25 +282,10 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
     });
   };
 
-  const handleSaveSuggestionTitle = async (suggestionId: string) => {
-    if (!importId) return;
-    const title = editingTitle.trim();
-    if (!title) {
-      toast.error('Title is required');
-      return;
-    }
-
-    await withBusySuggestion(suggestionId, async () => {
-      try {
-        await editSuggestion(suggestionId, { title });
-        toast.success('Suggestion updated');
-        setEditingSuggestionId(null);
-        setEditingTitle('');
-        await loadImportDetail(importId, { silent: true });
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Failed to update suggestion');
-      }
-    });
+  const handleViewTask = (dest: AcceptedDestination) => {
+    if (dest.workspaceId) setCurrentWorkspace(dest.workspaceId);
+    onClose();
+    navigate('/tasks');
   };
 
   const handleAssignAndFile = async () => {
@@ -294,11 +368,11 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
 
               <Card className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="font-semibold text-foreground">Suggestions</h4>
+                  <h4 className="font-semibold text-foreground">Action items</h4>
                   <p className="text-xs text-muted-foreground">{suggestions.length} total</p>
                 </div>
                 {suggestions.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No suggestions found for this call.</p>
+                  <p className="text-sm text-muted-foreground">No action items found for this call.</p>
                 ) : (
                   <div className="space-y-3">
                     {suggestions.map((suggestion) => {
@@ -306,7 +380,10 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
                       const accepted = suggestion.status === 'accepted';
                       const dismissed = suggestion.status === 'dismissed';
                       const pending = !accepted && !dismissed;
-                      const editing = editingSuggestionId === suggestion.id;
+                      const expanded = expandedId === suggestion.id;
+                      const form = itemForms[suggestion.id];
+                      const dest = acceptedDests[suggestion.id];
+                      const formProjects = form ? projectsByWorkspace[form.workspaceId] ?? [] : [];
 
                       return (
                         <div
@@ -315,75 +392,162 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
-                              {editing ? (
-                                <div className="space-y-2">
-                                  <Input
-                                    value={editingTitle}
-                                    onChange={(event) => setEditingTitle(event.target.value)}
-                                    disabled={busy}
-                                    autoFocus
-                                  />
-                                  <div className="flex items-center gap-2">
-                                    <Button
-                                      size="sm"
-                                      onClick={() => void handleSaveSuggestionTitle(suggestion.id)}
-                                      disabled={busy || !editingTitle.trim()}
-                                    >
-                                      Save
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() => {
-                                        setEditingSuggestionId(null);
-                                        setEditingTitle('');
-                                      }}
-                                      disabled={busy}
-                                    >
-                                      Cancel
-                                    </Button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <p className="text-sm font-medium text-foreground">{suggestion.title}</p>
+                              <p className={`text-sm font-medium ${dismissed ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
+                                {suggestion.title}
+                              </p>
+                              {accepted && dest && (
+                                <p className="mt-1 text-xs text-success flex items-center gap-1 flex-wrap">
+                                  <Check className="w-3.5 h-3.5" />
+                                  Added to {dest.workspaceName}{dest.projectName ? ` › ${dest.projectName}` : ''}
+                                </p>
                               )}
                             </div>
                             <Badge variant="outline" className={suggestionBadgeClasses(suggestion.status)}>
-                              {accepted ? 'Accepted' : dismissed ? 'Dismissed' : 'Pending'}
+                              {accepted ? 'Added' : dismissed ? 'Dismissed' : 'Pending'}
                             </Badge>
                           </div>
 
-                          {!editing && (
+                          {accepted && dest && (
+                            <div className="mt-3">
+                              <Button size="sm" variant="outline" onClick={() => handleViewTask(dest)}>
+                                <ArrowUpRight className="w-3.5 h-3.5 mr-1" />
+                                View in Tasks
+                              </Button>
+                            </div>
+                          )}
+
+                          {pending && !expanded && (
                             <div className="mt-3 flex items-center gap-2 flex-wrap">
-                              <Button
-                                size="sm"
-                                onClick={() => void handleAcceptSuggestion(suggestion)}
-                                disabled={!selectedWorkspaceId || !pending || busy}
-                              >
-                                <Check className="w-3.5 h-3.5 mr-1" />
-                                Accept
+                              <Button size="sm" onClick={() => openItemForm(suggestion)} disabled={busy}>
+                                <Plus className="w-3.5 h-3.5 mr-1" />
+                                Add to tasks
                               </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
                                 onClick={() => void handleDismissSuggestion(suggestion)}
-                                disabled={!pending || busy}
+                                disabled={busy}
                               >
                                 <X className="w-3.5 h-3.5 mr-1" />
                                 Dismiss
                               </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => {
-                                  setEditingSuggestionId(suggestion.id);
-                                  setEditingTitle(suggestion.title);
-                                }}
-                                disabled={!pending || busy}
-                              >
-                                <Pencil className="w-3.5 h-3.5 mr-1" />
-                                Edit title
-                              </Button>
+                            </div>
+                          )}
+
+                          {pending && expanded && form && (
+                            <div className="mt-3 space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3">
+                              <div>
+                                <label className="text-xs font-medium text-muted-foreground mb-1 block">Task title</label>
+                                <Input
+                                  value={form.title}
+                                  onChange={(event) => updateItemForm(suggestion.id, { title: event.target.value })}
+                                  disabled={busy}
+                                  autoFocus
+                                />
+                              </div>
+
+                              <div className="grid gap-3 md:grid-cols-2">
+                                <div>
+                                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Workspace</label>
+                                  <Select
+                                    value={form.workspaceId}
+                                    onValueChange={(value) => handleItemWorkspaceChange(suggestion.id, value)}
+                                  >
+                                    <SelectTrigger>
+                                      <SelectValue placeholder="Pick a workspace" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {workspaces.map((workspace) => (
+                                        <SelectItem key={workspace.id} value={workspace.id}>
+                                          <div className="flex items-center gap-2">
+                                            <div className={`w-2.5 h-2.5 ${workspace.color} rounded-full`} />
+                                            {workspace.name}
+                                          </div>
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+
+                                <div>
+                                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Project</label>
+                                  <Select
+                                    value={form.projectId}
+                                    onValueChange={(value) => updateItemForm(suggestion.id, { projectId: value })}
+                                  >
+                                    <SelectTrigger>
+                                      <SelectValue placeholder="No project" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="_none">No project</SelectItem>
+                                      {formProjects.map((project) => (
+                                        <SelectItem key={project.id} value={project.id}>
+                                          <div className="flex items-center gap-2">
+                                            <div className={`w-2.5 h-2.5 ${project.color} rounded-full`} />
+                                            {project.name}
+                                          </div>
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                              </div>
+
+                              <div className="grid gap-3 md:grid-cols-2">
+                                <div>
+                                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Priority</label>
+                                  <Select
+                                    value={form.priority}
+                                    onValueChange={(value: ItemTaskForm['priority']) => updateItemForm(suggestion.id, { priority: value })}
+                                  >
+                                    <SelectTrigger>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="low">Low</SelectItem>
+                                      <SelectItem value="medium">Medium</SelectItem>
+                                      <SelectItem value="high">High</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+
+                                <div>
+                                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Due date</label>
+                                  <div className="flex items-center gap-2">
+                                    <Input
+                                      type="date"
+                                      value={form.dueDate}
+                                      onChange={(event) => updateItemForm(suggestion.id, { dueDate: event.target.value })}
+                                      disabled={busy}
+                                    />
+                                    {form.dueDate && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => updateItemForm(suggestion.id, { dueDate: '' })}
+                                        disabled={busy}
+                                      >
+                                        Clear
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 pt-1">
+                                <Button
+                                  size="sm"
+                                  onClick={() => void handleAddToTasks(suggestion)}
+                                  disabled={busy || !form.title.trim() || !form.workspaceId}
+                                >
+                                  {busy ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Check className="w-3.5 h-3.5 mr-1" />}
+                                  Add to tasks
+                                </Button>
+                                <Button size="sm" variant="outline" onClick={() => setExpandedId(null)} disabled={busy}>
+                                  Cancel
+                                </Button>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -395,6 +559,7 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
 
               <Card className="p-4 space-y-3">
                 <h4 className="font-semibold text-foreground">Assign this call</h4>
+                <p className="text-xs text-muted-foreground">Files the call itself (summary + debrief) into a workspace. Action items above are added separately.</p>
                 <div className="grid gap-3 md:grid-cols-2">
                   <div>
                     <label className="text-xs font-medium text-muted-foreground mb-1 block">Workspace</label>
