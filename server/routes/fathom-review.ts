@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { Router, type Request, type Response } from 'express';
-import { verifyClerkJwt } from '../lib/auth.ts';
+import { assertWorkspaceMember, verifyClerkJwt } from '../lib/auth.ts';
 import { materializeFathomDebrief } from '../lib/fathomIngest.ts';
 import { supabaseAdmin } from '../lib/supabase.ts';
 import type { Database } from '../../src/lib/database';
@@ -239,6 +239,11 @@ fathomReviewRouter.post('/imports/:id/assign', async (req: Request, res: Respons
       return;
     }
 
+    if (!(await assertWorkspaceMember(supabaseAdmin, auth.userId, workspaceId))) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+
     const nowIso = new Date().toISOString();
 
     const { data: updatedImportData, error: updatedImportError } = await supabaseAdmin
@@ -315,6 +320,11 @@ fathomReviewRouter.post('/suggestions/:id/accept', async (req: Request, res: Res
     const workspaceId = typeof body.workspace_id === 'string' ? body.workspace_id.trim() : '';
     if (!workspaceId) {
       res.status(400).json({ error: 'workspace_id required' });
+      return;
+    }
+
+    if (!(await assertWorkspaceMember(supabaseAdmin, auth.userId, workspaceId))) {
+      res.status(403).json({ error: 'Forbidden' });
       return;
     }
 

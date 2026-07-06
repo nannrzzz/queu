@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { renderMarkdownToSafeHtml } from '@/lib/renderMarkdown';
 import { supabase } from '@/lib/supabase';
 import { type FathomImportDetail, type FathomSuggestion } from '@/lib/api';
 import { useFathomStore } from '@/store/useFathomStore';
@@ -73,18 +74,24 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
     [importDetail?.fathom_url, importDetail?.share_url]
   );
 
-  const loadImportDetail = useCallback(async (id: string) => {
-    setLoading(true);
-    setLoadingError(null);
+  const loadImportDetail = useCallback(async (id: string, opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      setLoading(true);
+      setLoadingError(null);
+    }
     try {
       const payload = await getImport(id);
       setImportDetail(payload.import);
       setSuggestions(payload.suggestions);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to load import';
-      setLoadingError(message);
+      if (opts?.silent) {
+        toast.error(message);
+      } else {
+        setLoadingError(message);
+      }
     } finally {
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     }
   }, [getImport]);
 
@@ -165,7 +172,7 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
           title: suggestion.title,
         });
         toast.success('Added to tasks');
-        await loadImportDetail(importId);
+        await loadImportDetail(importId, { silent: true });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Failed to accept suggestion');
       }
@@ -179,7 +186,7 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
       try {
         await dismissSuggestion(suggestion.id);
         toast.success('Suggestion dismissed');
-        await loadImportDetail(importId);
+        await loadImportDetail(importId, { silent: true });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Failed to dismiss suggestion');
       }
@@ -200,7 +207,7 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
         toast.success('Suggestion updated');
         setEditingSuggestionId(null);
         setEditingTitle('');
-        await loadImportDetail(importId);
+        await loadImportDetail(importId, { silent: true });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Failed to update suggestion');
       }
@@ -273,9 +280,16 @@ export function FathomReconcileModal({ importId, onClose }: FathomReconcileModal
                     </a>
                   )}
                 </div>
-                <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-sm text-foreground/90 whitespace-pre-wrap">
-                  {importDetail.summary_markdown?.trim() || 'No summary available.'}
-                </div>
+                {importDetail.summary_markdown?.trim() ? (
+                  <div
+                    className="prose prose-sm dark:prose-invert max-w-none rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-sm prose-headings:text-foreground prose-strong:text-foreground prose-a:text-primary prose-li:my-0.5 prose-p:my-1.5"
+                    dangerouslySetInnerHTML={{ __html: renderMarkdownToSafeHtml(importDetail.summary_markdown) }}
+                  />
+                ) : (
+                  <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
+                    No summary available.
+                  </div>
+                )}
               </Card>
 
               <Card className="p-4 space-y-3">
