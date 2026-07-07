@@ -1,6 +1,18 @@
 {
-  "version": "2026-07-02",
+  "version": "2026-07-07",
   "entries": [
+    {
+      "date": "2026-07-07",
+      "title": "Fathom's reconcile modal grows up — per-item task-details forms with workspace, project, priority and due date on every action item; the modal stops scroll-resetting on every click; the call summary finally renders as proper formatted text; and tapping a meeting from Home now opens the full meeting hub instead of the dead-end prep screen",
+      "items": [
+        "📝 Turning a Fathom action item into a task is no longer a black box. Each pending action item in the reconcile modal now expands to an inline task-details form — editable title, workspace (defaults to the call's, changeable), project (per-item, so same-call items can go to different projects), priority (Low/Med/High), and an optional due date. Hit confirm and the row flips to a persistent ✓ Added to Workspace › Project pill with a View in Tasks button that jumps you straight to that workspace's task list. No more one-click filing into the current workspace at hardcoded Medium priority with no project and only a fleeting toast — the flow now mirrors Brain Dump.",
+        "🎨 The Fathom call summary now renders as actual formatted text. Headings, bold, bullets and links come through the way Fathom wrote them, sanitized. No more raw asterisks and hash marks leaking into the modal — that was a whitespace-pre-wrap gap and it's fixed.",
+        "📜 The reconcile modal stops jumping back to the top every time you accept or dismiss an item. Behind the scenes, the refetch after each action now runs silently and reuses the existing modal state instead of unmounting and remounting the whole body. Scroll position stays exactly where you left it, so you can burn through a long action-item list without losing your place.",
+        "🧭 Tapping a meeting from the Home Feed now opens the full meeting hub with Prep and Debrief tabs, defaulting to Debrief for past meetings. Before, Home was routing you to the standalone prep screen — a dead-end for Fathom-imported and past calls where you had to use the back arrow to get to the debrief. One tap now lands you exactly where you want to be.",
+        "🎙️ Impromptu Fathom calls now actually get their summary and transcript written into the meeting debrief. There was a gate that silently skipped debrief materialization for any call without a matched project workspace — which meant every unmatched Fathom call landed with an empty debrief. That's fixed: the debrief workspace is now resolved from the meeting itself (always present), so summaries land for matched and unmatched calls alike. Existing user notes are never clobbered.",
+        "🔒 Behind the scenes: extra workspace-membership check on the Fathom assign and accept endpoints, so a workspace id passed by the client is always verified against your actual membership before any service-role write happens. Silent to users, closes a defense-in-depth gap."
+      ]
+    },
     {
       "date": "2026-07-02",
       "title": "Fathom now lands in Queu end-to-end — a New from Fathom inbox on Home, a reconcile modal to file each call into a workspace and turn its action items into tasks, an Unassigned filter with an unread badge, an app version stamp with a gentle refresh nudge when a new build ships, and your saved meetings finally show on refresh instead of blanking until manual sync",
