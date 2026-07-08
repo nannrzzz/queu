@@ -22,10 +22,12 @@ import { PersonalWorkspaceNudge } from './components/PersonalWorkspaceNudge';
 import { PersonalWorkspaceSetup } from './components/PersonalWorkspaceSetup';
 import { ActivityTicker } from './components/ActivityTicker';
 import { CommandPalette } from './components/CommandPalette';
+import { MeetingDrawer } from './components/MeetingDrawer';
 import { ShortcutHelpOverlay } from './components/ShortcutHelpOverlay';
 import { UpdateBanner } from './components/UpdateBanner';
 import Spinner from './components/ui/Spinner';
 import { useGlobalShortcuts } from './lib/useGlobalShortcuts';
+import { useUIStore } from '@/store/useUIStore';
 import { useUserStore } from './store/useUserStore';
 import { useTaskStore } from './store/useTaskStore';
 import { useFathomStore } from './store/useFathomStore';
@@ -164,6 +166,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   const [personalSetupWsId, setPersonalSetupWsId] = useState('');
   // Tracks whether the nudge should be visible — triggered by first task complete
   const [showPersonalNudge, setShowPersonalNudge] = useState(false);
+  const openMeeting = useUIStore((s) => s.openMeeting);
   const { theme, setTheme } = useTheme();
   const { pendingCount } = useBrainDumpStore();
   const { user } = useUserStore();
@@ -204,11 +207,8 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
   }, [navigate, routeForScreen]);
 
   const handleMeetingSelect = useCallback((meetingId: string) => {
-    // Open the meeting hub (MeetingView), which shows the Prep/Debrief tabs and
-    // defaults to Debrief for past meetings. Previously this dropped users on the
-    // standalone /prep screen, which is a dead-end for past/Fathom calls.
-    navigate(`/meeting/${encodeURIComponent(meetingId)}`);
-  }, [navigate]);
+    openMeeting(meetingId);
+  }, [openMeeting]);
 
   const goBackOr = useCallback((fallback: string) => {
     if (window.history.length > 1) {
@@ -548,6 +548,7 @@ export function AppShell({ getGoogleToken }: AppShellProps = {}) {
         onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         isAdmin={isAdmin}
       />
+      <MeetingDrawer />
       <ShortcutHelpOverlay
         open={showShortcutHelp}
         onOpenChange={setShowShortcutHelp}
