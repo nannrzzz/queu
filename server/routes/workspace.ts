@@ -678,7 +678,7 @@ workspaceRouter.post('/decline-invite', async (req: Request, res: Response) => {
 });
 
 interface UpdateWorkspacePaletteBody {
-  paletteId?: string;
+  paletteId?: string | null;
   customPalette?: unknown;
 }
 
@@ -707,6 +707,25 @@ workspaceRouter.post('/:workspaceId/palette', async (req: Request, res: Response
   }
 
   const { paletteId, customPalette } = req.body as UpdateWorkspacePaletteBody;
+
+  // paletteId === null means "reset to the default theme" (the Default swatch in
+  // Settings sends null). Clear both palette_id and any saved custom palette.
+  if (paletteId === null) {
+    const { error } = await supabase
+      .from('workspaces')
+      .update({ palette_id: null, custom_palette: null })
+      .eq('id', workspaceId)
+      .eq('owner_id', auth.userId);
+
+    if (error) {
+      res.status(500).json({ error: 'Failed to update palette' });
+      return;
+    }
+
+    res.json({ ok: true });
+    return;
+  }
+
   if (typeof paletteId !== 'string' || !ALLOWED_PALETTE_IDS.has(paletteId)) {
     res.status(400).json({ error: 'Unknown palette' });
     return;
