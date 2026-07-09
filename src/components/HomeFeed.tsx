@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, Fragment, type ReactNode } from 'react';
-import { Calendar, Users, Plus, ChevronRight, ChevronDown, ChevronUp, Clock, User, AlertCircle, Repeat, X, Star, ArrowRight, Flame, Brain, LayoutGrid } from 'lucide-react';
+import { Calendar, Users, Plus, ChevronRight, ChevronDown, Repeat, X, ArrowRight, Flame, Brain, LayoutGrid } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -18,17 +18,17 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { useWorkspaceVisibility } from '@/hooks/useWorkspaceVisibility';
 import { useWorkspaceReferenceData } from '@/hooks/useWorkspaceReferenceData';
-import { usePreferencesStore } from '@/store/usePreferencesStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useEventLabel } from '@/hooks/useEventLabel';
 import { supabase } from '@/lib/supabase';
 import { getTaskStatusStripe, getTaskPriorityBorder, getMeetingStripe } from '@/lib/cardClassNames';
 import { DailyBriefCard } from './DailyBriefCard';
 import { WeeklyDigestWidget } from './WeeklyDigestWidget';
+import { HomeTaskList } from './HomeTaskList';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
+import { TaskFormDialog } from './TaskFormDialog';
 import { FathomInboxSection } from '@/components/fathom/FathomInboxSection';
-import { HomeQueue } from '@/components/HomeQueue';
 import { HorizonPicker } from './HorizonPicker';
-import { isoToDisplayLabel, isOverdue } from '@/lib/horizons';
 import { formatMeetingWhen } from '@/lib/meetingFormat';
 import { toast } from 'sonner';
 import type { Task } from '@/store/types';
@@ -83,204 +83,6 @@ interface Category {
   color: string;
 }
 
-// ─── End-of-week helper ──────────────────────────────────────────────────────
-function getEndOfWeek(todayStr: string): string {
-  const d = new Date(todayStr);
-  const day = d.getDay(); // 0=Sun
-  const daysUntilSunday = day === 0 ? 6 : 7 - day;
-  d.setDate(d.getDate() + daysUntilSunday);
-  return d.toISOString().slice(0, 10);
-}
-
-// ─── TaskColumn ───────────────────────────────────────────────────────────────
-interface TaskColumnProps {
-  title: string;
-  tasks: Task[];
-  isLoaded: boolean;
-  loadError?: string | null;
-  onRetry?: () => void;
-  bucket: 'today' | 'week';
-  todayStr: string;
-  pinnedTaskIds: string[];
-  completedPulse: string | null;
-  expandedTaskId: string | null;
-  inlineDateTaskId: string | null;
-  inlineDateDraft: string;
-  onInlineDateDraftChange: (value: string) => void;
-  onToggle: (id: string) => void;
-  onExpand: (id: string) => void;
-  onInlineDate: (id: string, date: string) => void;
-  onInlineSave: (id: string) => void;
-  onInlineCancel: () => void;
-  onPin: (id: string) => void;
-  onMeetingSelect: (id: string) => void;
-  getMeeting: (id: string) => { title: string } | undefined;
-  onAddTask: () => void;
-  onViewAll: () => void;
-}
-
-function TaskColumn({
-  title, tasks, isLoaded, loadError, onRetry, bucket, todayStr, pinnedTaskIds, completedPulse,
-  expandedTaskId, inlineDateTaskId, inlineDateDraft,
-  onToggle, onExpand, onInlineDate, onInlineSave, onInlineCancel, onInlineDateDraftChange,
-  onPin, onMeetingSelect, getMeeting, onAddTask, onViewAll,
-}: TaskColumnProps) {
-  const endOfWeek = getEndOfWeek(todayStr);
-
-  const filtered = [...tasks]
-    .filter((t) => t.status !== 'completed')
-    .filter((t) => {
-      if (!t.dueDate || t.dueDate === 'No due date') return false;
-      const d = t.dueDate.slice(0, 10);
-      if (bucket === 'today') return d <= todayStr;
-      // week: tomorrow through end of week (exclude today — already in Due Today)
-      const tomorrow = new Date(todayStr);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const tomorrowStr = tomorrow.toISOString().slice(0, 10);
-      return d >= tomorrowStr && d <= endOfWeek;
-    })
-    .sort((a, b) => {
-      const aPin = pinnedTaskIds.includes(a.id) ? 0 : 1;
-      const bPin = pinnedTaskIds.includes(b.id) ? 0 : 1;
-      if (aPin !== bPin) return aPin - bPin;
-      const pa = { high: 0, medium: 1, low: 2 }[a.priority] ?? 1;
-      const pb = { high: 0, medium: 1, low: 2 }[b.priority] ?? 1;
-      return pa - pb;
-    });
-
-  const shown = filtered.slice(0, 6);
-  const overflow = filtered.length - shown.length;
-
-  return (
-    <div className="flex flex-col">
-      {/* Column header */}
-      <div className="flex items-center justify-between mb-2">
-        <h3 className="text-sm font-semibold text-foreground/80">{title}</h3>
-        <button
-          onClick={onViewAll}
-          className="text-xs text-muted-foreground/60 hover:text-primary flex items-center gap-0.5 transition-colors"
-        >
-          All <ArrowRight className="w-3 h-3" />
-        </button>
-      </div>
-
-      {/* Task list */}
-      <div className="flex-1">
-        <DataState
-          isLoaded={isLoaded}
-          error={loadError}
-          onRetry={onRetry}
-          isEmpty={shown.length === 0}
-          empty={(
-            <div className="flex flex-col items-center justify-center py-4 rounded-xl border border-dashed border-border/50 text-center gap-2">
-              <p className="text-xs text-muted-foreground/50">
-                {bucket === 'today' ? 'Nothing due today 🎉' : 'Nothing due this week'}
-              </p>
-              <button onClick={onAddTask} className="text-xs font-semibold text-primary hover:underline">+ Add task</button>
-            </div>
-          )}
-        >
-          <div className="space-y-2">
-            {shown.map((task) => {
-              const isPinned = pinnedTaskIds.includes(task.id);
-              return (
-                <Card
-                  key={task.id}
-                  className={`p-3 border-l-4 ${getTaskStatusStripe(task)} ${getTaskPriorityBorder(task.priority)} hover:shadow-sm transition-all group ${
-                    isPinned ? 'ring-1 ring-primary/20' : ''
-                  }`}
-                >
-                  <div className="flex items-start gap-2">
-                    <div className="relative mt-0.5 flex-shrink-0">
-                      <Checkbox
-                        checked={task.status === 'completed'}
-                        onCheckedChange={() => onToggle(task.id)}
-                        className={completedPulse === task.id ? 'scale-125 transition-transform duration-150' : 'transition-transform duration-150'}
-                      />
-                      {completedPulse === task.id && (
-                        <span className="absolute inset-0 rounded-sm animate-ping bg-success/40 pointer-events-none" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start gap-1">
-                        <h4
-                          className="text-sm font-medium flex items-center gap-1 cursor-pointer flex-1 min-w-0 text-foreground"
-                          onClick={() => onExpand(task.id)}
-                        >
-                          {isPinned && <Star className="w-3 h-3 text-amber-400 flex-shrink-0 fill-amber-400" />}
-                          <span className="truncate">{task.title}</span>
-                          {task.description && (
-                            expandedTaskId === task.id
-                              ? <ChevronUp className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
-                              : <ChevronDown className="w-3 h-3 text-muted-foreground/60 flex-shrink-0" />
-                          )}
-                        </h4>
-                        <button
-                          onClick={() => onPin(task.id)}
-                          className={`p-0.5 rounded flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ${
-                            isPinned ? 'text-amber-400' : 'text-muted-foreground/30 hover:text-amber-400'
-                          }`}
-                          title={isPinned ? 'Unpin' : 'Pin to top'}
-                        >
-                          <Star className={`w-3 h-3 ${isPinned ? 'fill-amber-400' : ''}`} />
-                        </button>
-                      </div>
-                      {expandedTaskId === task.id && task.description && (
-                        <p className="text-xs text-muted-foreground mt-1 mb-1.5 whitespace-pre-wrap">{task.description}</p>
-                      )}
-                      <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground flex-wrap">
-                        {inlineDateTaskId === task.id ? (
-                          <div className="w-full" onClick={(e) => e.stopPropagation()}>
-                            <HorizonPicker value={inlineDateDraft} onChange={onInlineDateDraftChange} />
-                            <div className="flex gap-2 mt-1">
-                              <button onClick={() => onInlineSave(task.id)} className="text-xs font-semibold text-primary hover:underline">Save</button>
-                              <button onClick={onInlineCancel} className="text-xs text-muted-foreground hover:underline">Cancel</button>
-                            </div>
-                          </div>
-                        ) : (
-                          <button
-                            className={`flex items-center gap-1 hover:text-primary transition-colors ${
-                              isOverdue(task.dueDate) && task.status !== 'completed' ? 'text-destructive' : ''
-                            }`}
-                            onClick={() => onInlineDate(task.id, task.dueDate)}
-                          >
-                            {isOverdue(task.dueDate) && task.status !== 'completed'
-                              ? <AlertCircle className="w-3 h-3" />
-                              : <Clock className="w-3 h-3" />}
-                            {isoToDisplayLabel(task.dueDate)}
-                          </button>
-                        )}
-                        {task.category && <Badge variant="outline" className="text-[10px] py-0">{task.category}</Badge>}
-                        {task.meetingId && getMeeting(task.meetingId) && (
-                          <button
-                            className="flex items-center gap-1 text-muted-foreground/50 hover:text-primary"
-                            onClick={() => onMeetingSelect(task.meetingId!)}
-                          >
-                            <Calendar className="w-3 h-3" />
-                            <span className="truncate max-w-[80px]">{getMeeting(task.meetingId!)?.title}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
-            {overflow > 0 && (
-              <button
-                onClick={onViewAll}
-                className="w-full text-xs text-muted-foreground/60 hover:text-primary py-1.5 flex items-center justify-center gap-1 transition-colors"
-              >
-                +{overflow} more <ArrowRight className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-        </DataState>
-      </div>
-    </div>
-  );
-}
-
 function getGreeting(name: string): string {
   const hour = new Date().getHours();
   const first = name.split(' ')[0];
@@ -311,10 +113,11 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   const [newTaskProject, setNewTaskProject] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [projects, setProjects] = useState<{id: string, name: string}[]>([]);
-  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [detailTask, setDetailTask] = useState<Task | null>(null);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
 
   const { meetings: allStoreMeetings, isLoaded: isMeetingsLoaded, loadError: meetingsLoadError, loadFromSupabase: reloadMeetings, getUpcoming, getPast, getMeeting } = useMeetingStore();
-  const { tasks, isLoaded: isTasksLoaded, loadError: tasksLoadError, loadFromSupabase: reloadTasks, addTask, toggleTaskStatus, updateTask } = useTaskStore();
+  const { tasks, isLoaded: isTasksLoaded, loadError: tasksLoadError, loadFromSupabase: reloadTasks, addTask, toggleTaskStatus, updateTask, deleteTask } = useTaskStore();
   const { pendingCount, loadPending } = useBrainDumpStore();
   const { user } = useUserStore();
   const { currentWorkspace, currentWorkspaceId } = useWorkspaceStore();
@@ -329,13 +132,9 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   );
   const { canSeeAll } = useWorkspaceVisibility(activeWorkspace?.id);
   const { members, projectMembers } = useWorkspaceReferenceData(currentWorkspaceId);
-  const { confettiOnComplete, pinnedTaskIds, pinTask, unpinTask } = usePreferencesStore();
   const selectedProjectId = useUIStore((state) => state.selectedProjectId);
   const { singular: eventSingular, plural: eventPlural } = useEventLabel();
-  const [inlineDateTaskId, setInlineDateTaskId] = useState<string | null>(null);
-  const [inlineDateDraft, setInlineDateDraft] = useState<string>('');
   const [showCompletedSection, setShowCompletedSection] = useState(false);
-  const [completedPulse, setCompletedPulse] = useState<string | null>(null);
   const [workspaceScope, setWorkspaceScope] = useState<'current' | 'all'>(() => {
     if (typeof window === 'undefined') return 'current';
     return (window.localStorage.getItem('queu-homefeed-workspace-scope') as 'current' | 'all' | null) ?? 'current';
@@ -521,10 +320,6 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
 
   const handleToggleTask = (taskId: string) => {
     void toggleTaskStatus(taskId, user.id);
-    if (confettiOnComplete) {
-      setCompletedPulse(taskId);
-      setTimeout(() => setCompletedPulse(null), 600);
-    }
   };
 
   const createTask = () => {
@@ -554,10 +349,10 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
   };
 
   const enabledWidgetIds = layout.filter((w) => w.enabled).map((w) => w.id);
-  const CONTENT_WIDGET_IDS: HomeWidgetId[] = ['meetings-list', 'tasks-due-today', 'tasks-due-this-week', 'completed-tasks'];
+  const CONTENT_WIDGET_IDS: HomeWidgetId[] = ['meetings-list', 'tasks-due-today', 'completed-tasks'];
   const hasContentWidget = enabledWidgetIds.some((id) => (CONTENT_WIDGET_IDS as string[]).includes(id));
   const firstTasksWidgetId = enabledWidgetIds.find(
-    (id) => id === 'tasks-due-today' || id === 'tasks-due-this-week' || id === 'completed-tasks'
+    (id) => id === 'tasks-due-today' || id === 'completed-tasks'
   );
 
   const tasksSectionHeader: ReactNode = firstTasksWidgetId ? (
@@ -893,118 +688,15 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     </div>
   );
 
-  const tasksDueTodayWidget: ReactNode = firstTasksWidgetId === 'tasks-due-today' ? (
+  const tasksDueTodayWidget: ReactNode = (
     <>
-      {tasksSectionHeader}
-      <TaskColumn
-        title="Due Today"
+      {firstTasksWidgetId === 'tasks-due-today' && tasksSectionHeader}
+      <HomeTaskList
         tasks={projectScopedTasks}
-        isLoaded={isTasksLoaded}
-        loadError={tasksLoadError}
-        onRetry={() => { if (user.id) void reloadTasks(); }}
-        bucket="today"
-        todayStr={todayStr}
-        pinnedTaskIds={pinnedTaskIds}
-        completedPulse={completedPulse}
-        expandedTaskId={expandedTaskId}
-        inlineDateTaskId={inlineDateTaskId}
-        inlineDateDraft={inlineDateDraft}
-        onInlineDateDraftChange={setInlineDateDraft}
-        onToggle={handleToggleTask}
-        onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
-        onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
-        onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
-        onInlineCancel={() => setInlineDateTaskId(null)}
-        onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
-        onMeetingSelect={onMeetingSelect}
-        getMeeting={getMeeting}
-        onAddTask={() => setShowCreateTaskDialog(true)}
+        onOpenTask={(task) => setDetailTask({ ...task })}
         onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
       />
     </>
-  ) : (
-    <TaskColumn
-      title="Due Today"
-      tasks={projectScopedTasks}
-      isLoaded={isTasksLoaded}
-      loadError={tasksLoadError}
-      onRetry={() => { if (user.id) void reloadTasks(); }}
-      bucket="today"
-      todayStr={todayStr}
-      pinnedTaskIds={pinnedTaskIds}
-      completedPulse={completedPulse}
-      expandedTaskId={expandedTaskId}
-      inlineDateTaskId={inlineDateTaskId}
-      inlineDateDraft={inlineDateDraft}
-      onInlineDateDraftChange={setInlineDateDraft}
-      onToggle={handleToggleTask}
-      onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
-      onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
-      onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
-      onInlineCancel={() => setInlineDateTaskId(null)}
-      onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
-      onMeetingSelect={onMeetingSelect}
-      getMeeting={getMeeting}
-      onAddTask={() => setShowCreateTaskDialog(true)}
-      onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
-    />
-  );
-
-  const tasksDueThisWeekWidget: ReactNode = firstTasksWidgetId === 'tasks-due-this-week' ? (
-    <>
-      {tasksSectionHeader}
-      <TaskColumn
-        title="Due This Week"
-        tasks={projectScopedTasks}
-        isLoaded={isTasksLoaded}
-        loadError={tasksLoadError}
-        onRetry={() => { if (user.id) void reloadTasks(); }}
-        bucket="week"
-        todayStr={todayStr}
-        pinnedTaskIds={pinnedTaskIds}
-        completedPulse={completedPulse}
-        expandedTaskId={expandedTaskId}
-        inlineDateTaskId={inlineDateTaskId}
-        inlineDateDraft={inlineDateDraft}
-        onInlineDateDraftChange={setInlineDateDraft}
-        onToggle={handleToggleTask}
-        onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
-        onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
-        onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
-        onInlineCancel={() => setInlineDateTaskId(null)}
-        onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
-        onMeetingSelect={onMeetingSelect}
-        getMeeting={getMeeting}
-        onAddTask={() => setShowCreateTaskDialog(true)}
-        onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
-      />
-    </>
-  ) : (
-    <TaskColumn
-      title="Due This Week"
-      tasks={projectScopedTasks}
-      isLoaded={isTasksLoaded}
-      loadError={tasksLoadError}
-      onRetry={() => { if (user.id) void reloadTasks(); }}
-      bucket="week"
-      todayStr={todayStr}
-      pinnedTaskIds={pinnedTaskIds}
-      completedPulse={completedPulse}
-      expandedTaskId={expandedTaskId}
-      inlineDateTaskId={inlineDateTaskId}
-      inlineDateDraft={inlineDateDraft}
-      onInlineDateDraftChange={setInlineDateDraft}
-      onToggle={handleToggleTask}
-      onExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
-      onInlineDate={(id, date) => { setInlineDateTaskId(id); setInlineDateDraft(date); }}
-      onInlineSave={(id) => { void updateTask(id, { dueDate: inlineDateDraft }, user.id); setInlineDateTaskId(null); }}
-      onInlineCancel={() => setInlineDateTaskId(null)}
-      onPin={(id) => pinnedTaskIds.includes(id) ? unpinTask(id) : pinTask(id)}
-      onMeetingSelect={onMeetingSelect}
-      getMeeting={getMeeting}
-      onAddTask={() => setShowCreateTaskDialog(true)}
-      onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
-    />
   );
 
   const completedTasksWidget: ReactNode = (() => {
@@ -1045,7 +737,6 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
     'filter-bar': filterBarWidget,
     'meetings-list': meetingsListWidget,
     'tasks-due-today': tasksDueTodayWidget,
-    'tasks-due-this-week': tasksDueThisWeekWidget,
     'completed-tasks': completedTasksWidget,
   };
 
@@ -1057,39 +748,11 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
         <p className="text-sm md:text-base font-semibold text-primary/80 tracking-wide mb-3 md:mb-4">{getProminentDate()}</p>
         <FathomInboxSection />
 
-        <div className="mb-6">
-          <HomeQueue
-            tasks={projectScopedTasks}
-            onViewAll={() => window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }))}
-          />
-        </div>
-
-        {/* Widgets render in user-configured order. When tasks-due-today and tasks-due-this-week
-             are both enabled and adjacent, pair them into a 2-column grid. */}
+        {/* Widgets render in user-configured order. */}
         <div className="space-y-4">
-          {(() => {
-            const enabled = layout.filter((w) => w.enabled);
-            const out: ReactNode[] = [];
-            for (let i = 0; i < enabled.length; i++) {
-              const w = enabled[i];
-              const next = enabled[i + 1];
-              const isPair =
-                (w.id === 'tasks-due-today' && next?.id === 'tasks-due-this-week') ||
-                (w.id === 'tasks-due-this-week' && next?.id === 'tasks-due-today');
-              if (isPair) {
-                out.push(
-                  <div key={`${w.id}+${next!.id}`} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>{widgetMap[w.id]}</div>
-                    <div>{widgetMap[next!.id]}</div>
-                  </div>
-                );
-                i++; // skip the next, we just consumed it
-              } else {
-                out.push(<Fragment key={w.id}>{widgetMap[w.id]}</Fragment>);
-              }
-            }
-            return out;
-          })()}
+          {layout.filter((w) => w.enabled).map((w) => (
+            <Fragment key={w.id}>{widgetMap[w.id]}</Fragment>
+          ))}
         </div>
 
         {!hasContentWidget && (
@@ -1209,6 +872,23 @@ export function HomeFeed({ onMeetingSelect, calendarError, hasGoogleToken, onGoT
           </div>
         </DialogContent>
       </Dialog>
+
+      <TaskFormDialog
+        open={!!editingTask}
+        onClose={() => setEditingTask(null)}
+        editTask={editingTask ?? undefined}
+      />
+
+      <TaskDetailDrawer
+        task={detailTask}
+        currentUserId={user.id}
+        onClose={() => setDetailTask(null)}
+        onEdit={(task) => { setDetailTask(null); setEditingTask({ ...task }); }}
+        onDelete={(task) => { setDetailTask(null); void deleteTask(task.id, user.id); toast.success('Task deleted'); }}
+        onToggleComplete={(task) => { handleToggleTask(task.id); setDetailTask(null); }}
+        onOpenMeeting={onMeetingSelect}
+        onOpenInAllTasks={() => { setDetailTask(null); window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' })); }}
+      />
     </div>
   );
 }

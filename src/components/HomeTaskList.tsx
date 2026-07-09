@@ -5,12 +5,14 @@ import type { Task } from '@/store/types';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 
-interface HomeQueueProps {
+interface HomeTaskListProps {
   tasks: Task[];
+  onOpenTask: (task: Task) => void;
   onViewAll: () => void;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
 function parseIsoDateOnly(value: string): Date | null {
   if (!value) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.slice(0, 10));
@@ -57,11 +59,11 @@ function dueLabel(dueDate: string): string {
   return due.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export function HomeQueue({ tasks, onViewAll }: HomeQueueProps) {
+export function HomeTaskList({ tasks, onOpenTask, onViewAll }: HomeTaskListProps) {
   const { toggleTaskStatus } = useTaskStore();
   const { user } = useUserStore();
 
-  const queue = useMemo(() => {
+  const sorted = useMemo(() => {
     return tasks
       .filter((task) => task.status === 'not-started' || task.status === 'in-progress')
       .sort((a, b) => {
@@ -73,33 +75,21 @@ export function HomeQueue({ tasks, onViewAll }: HomeQueueProps) {
         if (priorityDiff !== 0) return priorityDiff;
 
         return a.title.localeCompare(b.title);
-      })
-      .slice(0, 5);
+      });
   }, [tasks]);
+
+  const shown = sorted.slice(0, 8);
+  const hiddenCount = sorted.length - shown.length;
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-wide text-primary">Up next</div>
-          <div className="text-xs text-muted-foreground">the queue</div>
-        </div>
-        <button
-          type="button"
-          onClick={onViewAll}
-          className="shrink-0 text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground"
-        >
-          View all {'\u2192'}
-        </button>
-      </div>
-
-      {queue.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="rounded-xl border border-border bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
-          You&apos;re all caught up — nothing in the queue.
+          You&apos;re all caught up — nothing to work on.
         </div>
       ) : (
         <div className="space-y-2.5">
-          {queue.map((task, index) => {
+          {shown.map((task, index) => {
             const label = dueLabel(task.dueDate);
             const isOverdue = label === 'Overdue';
             const isToday = label === 'Today';
@@ -110,11 +100,11 @@ export function HomeQueue({ tasks, onViewAll }: HomeQueueProps) {
                 key={task.id}
                 role="button"
                 tabIndex={0}
-                onClick={onViewAll}
+                onClick={() => onOpenTask(task)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
-                    onViewAll();
+                    onOpenTask(task);
                   }
                 }}
                 className={[
@@ -169,6 +159,16 @@ export function HomeQueue({ tasks, onViewAll }: HomeQueueProps) {
               </div>
             );
           })}
+
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={onViewAll}
+              className="w-full rounded-xl border border-dashed border-border px-3 py-2 text-xs font-medium text-muted-foreground transition-colors duration-200 hover:bg-muted/40 hover:text-foreground"
+            >
+              +{hiddenCount} more in All Tasks {'\u2192'}
+            </button>
+          )}
         </div>
       )}
     </section>
