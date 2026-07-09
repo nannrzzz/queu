@@ -2,6 +2,14 @@
   "version": "2026-07-07",
   "entries": [
     {
+      "date": "2026-07-09",
+      "title": "Meetings now open in a slide-in drawer instead of navigating away from your current page, and the Default theme swatch finally does what it says on the tin",
+      "items": [
+        "📋 Tapping a meeting from anywhere in the app — Home Feed, Calendar, task links, search — now opens the meeting in a slide-in drawer over your current page instead of yanking you off to a full route. Prep and Debrief still work exactly the same inside the drawer. Overlay-tap, Escape, or the back arrow close it and drop you right back where you were, with your scroll position intact. Deep links (/meeting/:id, /prep, /debrief) still open the full page, so bookmarks and shared URLs are unaffected.",
+        "🎨 The Default swatch in the theme picker now actually resets your workspace to the default palette. Selecting Default — or resetting from a custom or preset theme back to Default — used to fail silently with a 400 error under the hood; the server was only accepting string palette ids and rejecting the null that Default sends. Fixed. Pick Default and both the palette and any saved custom colors are cleared cleanly."
+      ]
+    },
+    {
       "date": "2026-07-07",
       "title": "Fathom's reconcile modal grows up — per-item task-details forms with workspace, project, priority and due date on every action item; the modal stops scroll-resetting on every click; the call summary finally renders as proper formatted text; and tapping a meeting from Home now opens the full meeting hub instead of the dead-end prep screen",
       "items": [
