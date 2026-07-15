@@ -7,7 +7,6 @@ export type HomeWidgetId =
   | 'filter-bar'
   | 'meetings-list'
   | 'tasks-due-today'
-  | 'tasks-due-this-week'
   | 'completed-tasks';
 
 export interface HomeWidgetConfig {
@@ -74,14 +73,8 @@ export const WIDGET_REGISTRY: Record<HomeWidgetId, HomeWidgetMeta> = {
   },
   'tasks-due-today': {
     id: 'tasks-due-today',
-    label: 'Due Today',
-    description: 'Tasks due today, prioritized.',
-    defaultForTypes: ['work', 'personal'],
-  },
-  'tasks-due-this-week': {
-    id: 'tasks-due-this-week',
-    label: 'Due This Week',
-    description: 'Tasks due before end of week.',
+    label: 'Tasks',
+    description: 'Your prioritized task list — what to work on next.',
     defaultForTypes: ['work', 'personal'],
   },
   'completed-tasks': {
@@ -101,7 +94,6 @@ export const DEFAULT_ORDER: HomeWidgetId[] = [
   'filter-bar',
   'meetings-list',
   'tasks-due-today',
-  'tasks-due-this-week',
   'completed-tasks',
 ];
 

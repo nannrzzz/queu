@@ -30,6 +30,7 @@ interface TaskDetailDrawerProps {
   onDelete: (task: Task) => void;
   onToggleComplete?: (task: Task) => void;
   onOpenMeeting?: (meetingId: string) => void;
+  onOpenInAllTasks?: () => void;
 }
 
 const PRIORITY_COLORS = {
@@ -66,6 +67,7 @@ export function TaskDetailDrawer({
   onDelete,
   onToggleComplete,
   onOpenMeeting,
+  onOpenInAllTasks,
 }: TaskDetailDrawerProps) {
   const { updateTask } = useTaskStore();
   const { getMeeting } = useMeetingStore();
@@ -297,39 +299,51 @@ export function TaskDetailDrawer({
           </div>
         </div>
 
-        <div className="p-4 border-t border-border/70 flex gap-2">
-          <Button className="flex-1" onClick={() => onEdit(task)}>
-            <Edit2 className="w-4 h-4 mr-2" />
-            Edit Task
-          </Button>
-
-          {!confirmingDelete ? (
+        <div className="p-4 border-t border-border/70 space-y-2">
+          {onOpenInAllTasks && (
             <Button
               variant="outline"
-              size="sm"
-              className="text-destructive hover:text-destructive hover:bg-destructive/10 border-border"
-              onClick={() => setConfirmingDelete(true)}
+              className="w-full"
+              onClick={onOpenInAllTasks}
             >
-              <Trash2 className="w-4 h-4" />
+              <ArrowUpRight className="w-4 h-4 mr-2" />
+              Open in All Tasks
             </Button>
-          ) : (
-            <div className="flex gap-1">
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => { onDelete(task); setConfirmingDelete(false); }}
-              >
-                Delete
-              </Button>
+          )}
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={() => onEdit(task)}>
+              <Edit2 className="w-4 h-4 mr-2" />
+              Edit Task
+            </Button>
+
+            {!confirmingDelete ? (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setConfirmingDelete(false)}
+                className="text-destructive hover:text-destructive hover:bg-destructive/10 border-border"
+                onClick={() => setConfirmingDelete(true)}
               >
-                Cancel
+                <Trash2 className="w-4 h-4" />
               </Button>
-            </div>
-          )}
+            ) : (
+              <div className="flex gap-1">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => { onDelete(task); setConfirmingDelete(false); }}
+                >
+                  Delete
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setConfirmingDelete(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </>
