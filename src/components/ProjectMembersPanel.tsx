@@ -12,7 +12,7 @@ import { useState, useEffect } from 'react';
 import { UserPlus, X } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { supabase } from '@/lib/supabase';
-import { logActivity } from '@/lib/api';
+import { logActivity, notificationsApi } from '@/lib/api';
 import { useUserStore } from '@/store/useUserStore';
 import { toast } from 'sonner';
 
@@ -132,15 +132,13 @@ export function ProjectMembersPanel({
     // Notify the added member
     const wsMember = wsMembers.find((m) => m.id === memberId);
     if (wsMember) {
-      void supabase.from('notifications').insert({
+      void notificationsApi.create(workspaceId, [{
         user_id: wsMember.email,
-        actor_name: user.name,
-        actor_avatar: user.avatar ?? null,
         type: 'project_added',
         meeting_id: projectId,
         meeting_title: memberName,
         content: `${user.name} added you to a project.`,
-      });
+      }]).catch(() => {});
     }
     toast.success(`${memberName} added to project`);
     void logActivity({ workspaceId, eventType: 'project_member_added', entityTitle: memberName, projectId });

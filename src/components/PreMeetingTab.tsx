@@ -13,6 +13,7 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { formatMeetingWhen } from '@/lib/meetingFormat';
 import { sanitizeStorageFilename } from '@/lib/storageFilename';
+import { notificationsApi } from '@/lib/api';
 import { toast } from 'sonner';
 import type { Task } from '@/store/types';
 
@@ -355,10 +356,8 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
         if (error) throw error;
 
         if (assignee?.user_id && data?.id) {
-          await supabase.from('notifications').insert({
+          await notificationsApi.create(workspaceIdToUse, [{
             user_id: assignee.user_id,
-            actor_name: user.name,
-            actor_avatar: user.avatar,
             type: 'meeting_assignment',
             meeting_id: meetingId,
             meeting_title: meetingTitle,
@@ -371,7 +370,7 @@ export function PreMeetingTab({ meetingId, onBack, onViewTasks, hideHeader = fal
               type: prepType,
               excerpt: content.length > 80 ? `${content.slice(0, 77)}...` : content,
             },
-          });
+          }]);
         }
       }
 
