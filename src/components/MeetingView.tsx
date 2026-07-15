@@ -25,7 +25,7 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { supabase } from '@/lib/supabase';
-import { ai } from '@/lib/api';
+import { ai, notificationsApi } from '@/lib/api';
 import { sanitizeStorageFilename } from '@/lib/storageFilename';
 import { DebriefView } from './DebriefView';
 import { EditMeetingModal } from './EditMeetingModal';
@@ -457,6 +457,7 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
   const { user } = useUserStore();
   const { currentWorkspace } = useWorkspaceStore();
   const meeting = getMeeting(meetingId);
+  const wsId = meeting?.workspaceId ?? currentWorkspace()?.id ?? '';
 
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -545,17 +546,14 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
       const otherAttendees = meeting.attendees.filter((a) => a.name !== user.name);
       if (otherAttendees.length > 0) {
         // Best-effort — non-fatal
-        void supabase.from('notifications').insert(
-          otherAttendees.map((a) => ({
+        void notificationsApi.create(wsId, otherAttendees.map((a) => ({
             user_id: a.id,
-            actor_name: user.name,
-            actor_avatar: user.avatar ?? null,
             type: typeLabel,
             meeting_id: meetingId,
             meeting_title: meeting.title,
             content: preview,
           }))
-        );
+        ).catch(() => {});
       }
     }
   };
@@ -586,8 +584,8 @@ function PrepTab({ meetingId, onViewTasks }: { meetingId: string; onViewTasks: (
   };
 
   const handleAddActionItem = async (title: string) => {
-    const wsId = currentWorkspace()?.id ?? 'default';
-    await addTask({ title, assignedBy: { name: user.name, avatar: user.avatar }, dueDate: '', priority: 'medium', status: 'not-started', meetingId, workspaceId: wsId }, user.id, wsId);
+    const taskWorkspaceId = wsId || 'default';
+    await addTask({ title, assignedBy: { name: user.name, avatar: user.avatar }, dueDate: '', priority: 'medium', status: 'not-started', meetingId, workspaceId: taskWorkspaceId }, user.id, taskWorkspaceId);
     toast.success('Action item added');
   };
 

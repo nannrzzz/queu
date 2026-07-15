@@ -1,3 +1,5 @@
+import type { Json } from '@/lib/database';
+
 const API_BASE = '/api';
 
 // ─── Clerk token stash ───────────────────────────────────────────────────────
@@ -644,6 +646,21 @@ export const brainDump = {
     suggestion: string;
     action: 'accepted' | 'rejected' | 'edited';
   }) => post('/brain-dump/audit', params),
+};
+
+export type NotificationInput = {
+  user_id: string;
+  type: string;
+  meeting_id?: string | null;
+  meeting_title?: string | null;
+  content: string;
+  is_read?: boolean;
+  metadata?: Json | null;
+};
+
+export const notificationsApi = {
+  create: (workspaceId: string, items: NotificationInput[]) =>
+    post<{ inserted: number }>('/notifications', { workspaceId, notifications: items }),
 };
 
 export const tokens = {

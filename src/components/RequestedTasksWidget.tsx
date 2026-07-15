@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { HorizonPicker } from './HorizonPicker';
 import { useTaskStore } from '@/store/useTaskStore';
 import { useUserStore } from '@/store/useUserStore';
-import { supabase } from '@/lib/supabase';
+import { notificationsApi } from '@/lib/api';
 import { getTaskStatusStripe } from '@/lib/cardClassNames';
 import { toast } from 'sonner';
 import { isoToDisplayLabel } from '@/lib/horizons';
@@ -26,10 +26,11 @@ interface RequestedTasksWidgetProps {
 
 interface DeclineModalProps {
   task: Task;
+  workspaceId: string;
   onClose: () => void;
 }
 
-function DeclineModal({ task, onClose }: DeclineModalProps) {
+function DeclineModal({ task, workspaceId, onClose }: DeclineModalProps) {
   const { updateTask, deleteTask } = useTaskStore();
   const { user } = useUserStore();
   const [note, setNote] = useState('');
@@ -40,10 +41,8 @@ function DeclineModal({ task, onClose }: DeclineModalProps) {
     try {
       // Notify the assigner via notifications table
       if (task.assigneeUserId && task.id) {
-        await supabase.from('notifications').insert({
+        await notificationsApi.create(workspaceId, [{
           user_id: task.user_id ?? task.assigneeUserId, // notify the creator
-          actor_name: user.name ?? 'Someone',
-          actor_avatar: user.avatar ?? null,
           type: 'task_declined',
           meeting_id: task.meetingId ?? task.id,
           meeting_title: task.title,
@@ -51,7 +50,7 @@ function DeclineModal({ task, onClose }: DeclineModalProps) {
             ? `Declined: "${note.trim()}"`
             : `Declined your task request.`,
           is_read: false,
-        });
+        }]);
       }
       // Remove the task from the assignee's view
       await deleteTask(task.id, user.id);
@@ -335,7 +334,7 @@ export function RequestedTasksWidget({ tasks, workspaceId }: RequestedTasksWidge
 
       {/* Modals */}
       {decliningTask && (
-        <DeclineModal task={decliningTask} onClose={() => setDecliningTask(null)} />
+        <DeclineModal task={decliningTask} workspaceId={workspaceId} onClose={() => setDecliningTask(null)} />
       )}
       {addingTask && (
         <AddToTasksModal task={addingTask} onClose={() => setAddingTask(null)} />
