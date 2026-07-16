@@ -1,6 +1,18 @@
 {
-  "version": "2026-07-07",
+  "version": "2026-07-16",
   "entries": [
+    {
+      "date": "2026-07-16",
+      "title": "Home tasks collapse into one prioritized list with a proper 'Next' emphasis and a new sidebar-on-click flow, plus the notification bell, Personal Access Tokens and meeting-rules pages all come back to life after a Clerk-safe security sweep",
+      "items": [
+        "🧭 The two task widgets on Home — Due Today and Due This Week — are now a single prioritized list called Tasks. It's ordered exactly how a next-action list should read: overdue first, then today, then upcoming, then no-date. Each row is numbered, the top one is flagged as Next, and every row completes in place with a single tap. No more scanning two side-by-side columns and mentally merging them — the ordering is done for you and the list ends at 5, so it's a real triage surface instead of a wall.",
+        "🗂️ Tapping a task from the Home Feed now opens the Task Detail Drawer on the right side instead of jumping you off to the Kanban board. You can change status, priority, and due date inline right there, mark it complete, or hit Edit for the full modal — all without leaving Home. If you actually want to see the task in the wider list, the drawer now has an Open in All Tasks button at the top that takes you there with the task still selected.",
+        "🔔 The notification bell shows notifications again. If you signed in through the standard email/Google flow, the bell had been silently showing zero for a while — the read policy behind it was written against an older auth format that didn't match the current login system, so every fetch was returning nothing. Rewritten to match the current sign-in system; open the bell and you'll see your latest activity.",
+        "🔑 Personal Access Tokens page is fixed. Listing your tokens was returning an error and creating a new one was crashing outright — a database column the app expected wasn't there. Column added, list loads, create works. If you use Queu's AI connection tokens, Settings → API is clean again.",
+        "📋 Meeting Rules load again in Settings → Automations. Same class of problem as the bell — the check that gates whether you can see your workspace's meeting rules was written for an older auth format and was failing for everyone signed in with the current one. Fixed alongside the bell in the same sweep.",
+        "🔒 Behind the scenes: a broader security tightening across notifications, note sharing, meeting activity, and admin feedback. Nothing you'll see, but the short version is that a handful of write paths that were technically open — a user could, in principle, insert data scoped to somebody else's workspace — are now locked to only your own workspaces at the database layer. No known abuse; this is defense-in-depth cleanup ahead of any future audit. And we added a regression test suite on top of it, so the guards can't quietly regress in a future refactor."
+      ]
+    },
     {
       "date": "2026-07-09",
       "title": "Meetings now open in a slide-in drawer instead of navigating away from your current page, and the Default theme swatch finally does what it says on the tin",
